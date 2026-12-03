@@ -18,8 +18,6 @@ import {
   Trash2,
   FileText,
   Settings as SettingsIcon,
-  Shield,
-  ShieldCheck,
   ShieldQuestion,
   Database,
   RotateCcw,
@@ -40,7 +38,6 @@ import {
 } from '../../../../shared/form';
 import { ConfirmDialog } from '../../../../shared/form/ConfirmDialog';
 
-import { isFirewallSupportedFormat } from '../../../../../../utils/firewallFormats';
 import { isHostedRepoEvaluationSupportedFormat } from '../../../../../../utils/hostedRepoEvaluationFormats';
 
 import { useRepositoryForm } from './useRepositoryForm';
@@ -69,7 +66,6 @@ import { HuggingFaceFacet } from './facets/HuggingFaceFacet';
 import { PyPiFacet } from './facets/PyPiFacet';
 import { RawFacet } from './facets/RawFacet';
 import { RoutingRuleFacet } from './facets/RoutingRuleFacet';
-import { RepositoryFirewallConfigTab } from './RepositoryFirewallConfigTab';
 import { RepositoryAuditTab } from './RepositoryAuditTab';
 import { RepositoryTasksCapabilitiesTab } from './RepositoryTasksCapabilitiesTab';
 import { RepositoryAccessSecurityTab } from './RepositoryAccessSecurityTab';
@@ -117,7 +113,6 @@ export function RepositoryForm({
 }: RepositoryFormProps & { onSubmitRef?: React.MutableRefObject<(() => void) | null> }) {
   const {
     form,
-    hasFirewallLicense,
     isCloud,
     activeTab,
     setActiveTab,
@@ -158,13 +153,6 @@ export function RepositoryForm({
   const evalSaveRef = useRef<(() => Promise<void>) | null>(null);
   const evalCancelRef = useRef<(() => void) | null>(null);
 
-  // Firewall tab plugs into the same toolbar (FIRE-958): selecting a protection level only
-  // stages a pending change, and Save Changes / Cancel commit or discard it via these refs.
-  const [firewallDirty, setFirewallDirty] = useState(false);
-  const [firewallSaving, setFirewallSaving] = useState(false);
-  const firewallSaveRef = useRef<((onCommitted?: () => void) => Promise<void>) | null>(null);
-  const firewallCancelRef = useRef<(() => void) | null>(null);
-
   const [xetConfirmOpen, setXetConfirmOpen] = useState(false);
 
   const handleSubmit = useCallback(() => {
@@ -181,31 +169,12 @@ export function RepositoryForm({
     }
   }, [isCreate, recipe.format, recipe.type, formData.xet?.enabled, pristineData?.xet?.enabled, form]);
 
-  // Save Changes on the Firewall tab also saves pending edits from the Settings tab (e.g. turning
-  // XET off). The firewall level is committed first, and the main form is submitted only once it
-  // has been applied, so a cancelled confirmation or failed commit leaves both changes pending.
-  // Committing first also means the form's save (which navigates away) runs last.
-  const handleFirewallTabSave = () => {
-    if (form.isPristine) {
-      firewallSaveRef.current?.();
-      return;
-    }
-    if (form.hasValidationErrors) {
-      // Surface the Settings-tab errors instead of committing only half of the change.
-      setActiveTab('settings');
-      form.send('SUBMIT');
-      return;
-    }
-    firewallSaveRef.current?.(handleSubmit);
-  };
-
   // Lookup of per-tab dirty/saving state + save/cancel handlers for tabs that plug into the
   // page-level toolbar instead of the form machine's own SUBMIT/pristine. Keyed by activeTab
   // value; only populated for tabs that are actually rendered for this repository (mirrors the
   // Tabs.Content gating below) so a stale activeTab value can never activate a hidden tab's
   // save/cancel handlers. Tabs not present here (e.g. Settings) go through the normal form
   // machine path.
-  const showFirewallTab = recipe.type === 'proxy' && isFirewallSupportedFormat(recipe.format);
   const tabControls: Record<
     string,
     { dirty: boolean; saving: boolean; onSave: () => void; onCancel: () => void }
@@ -217,14 +186,6 @@ export function RepositoryForm({
         // With no staged evaluation change, Save Changes saves the pending Settings-tab edits.
         onSave: () => { if (evalDirty) evalSaveRef.current?.(); else handleSubmit(); },
         onCancel: () => { evalCancelRef.current?.(); },
-      },
-    }),
-    ...(showFirewallTab && {
-      firewall: {
-        dirty: firewallDirty,
-        saving: firewallSaving || !!form.isSaving,
-        onSave: handleFirewallTabSave,
-        onCancel: () => { firewallCancelRef.current?.(); },
       },
     }),
   };
@@ -397,7 +358,7 @@ export function RepositoryForm({
           />
         )}
 
-        {/* npm proxies: no format-specific config in new UI. Use Firewall tab's PCCS button instead. */}
+        {/* npm proxies: no format-specific config in new UI. */}
 
         {recipe.format === 'huggingface' && recipe.type === 'proxy' && (
           <HuggingFaceFacet
@@ -528,18 +489,6 @@ export function RepositoryForm({
             <Tabs.Trigger value="usage">
               <Activity size={16} /> {FORM_STRINGS.TABS.usage}
             </Tabs.Trigger>
-            {recipe.type === 'proxy' && (
-              <>
-                {isFirewallSupportedFormat(recipe.format) && (
-                  <Tabs.Trigger value="firewall">
-                    <Shield size={16} /> {FORM_STRINGS.TABS.firewall}
-                  </Tabs.Trigger>
-                )}
-                <Tabs.Trigger value="health-check">
-                  <ShieldCheck size={16} /> {FORM_STRINGS.TABS.healthCheck}
-                </Tabs.Trigger>
-              </>
-            )}
             {auditEnabled && hasAuditRead && (
               <Tabs.Trigger value="audit">
                 <ScrollText size={16} /> {FORM_STRINGS.TABS.audit}
@@ -583,33 +532,6 @@ export function RepositoryForm({
               />
             </Tabs.Content>
 
-            {recipe.type === 'proxy' && (
-              <>
-                {isFirewallSupportedFormat(recipe.format) && (
-                  <Tabs.Content value="firewall">
-                    <RepositoryFirewallConfigTab
-                      repositoryName={repository.name}
-                      hasFirewallLicense={hasFirewallLicense}
-                      showHealthCheck={false}
-                      format={recipe.format}
-                      onDirtyChange={setFirewallDirty}
-                      onSavingChange={setFirewallSaving}
-                      onSaveRef={firewallSaveRef}
-                      onCancelRef={firewallCancelRef}
-                      xetEnabled={formData.xet?.enabled}
-                    />
-                  </Tabs.Content>
-                )}
-                <Tabs.Content value="health-check">
-                  <RepositoryFirewallConfigTab
-                    repositoryName={repository.name}
-                    hasFirewallLicense={hasFirewallLicense}
-                    showFirewall={false}
-                    format={recipe.format}
-                  />
-                </Tabs.Content>
-              </>
-            )}
             {auditEnabled && hasAuditRead && (
               <Tabs.Content value="audit">
                 <RepositoryAuditTab

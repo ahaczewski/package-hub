@@ -33,7 +33,6 @@ import {
   ChevronDown,
   Copy,
   Download,
-  ExternalLink,
   Tag,
   Trash2,
 } from 'lucide-react';
@@ -61,7 +60,7 @@ import type {
 import { useComponentIntelligence } from '../../search/details/useComponentIntelligence';
 import { buildIntelligenceRows, renderIntelligenceValue } from '../../search/details/intelligenceRows';
 import { LifecycleIframe, useLifecycleEntitlement } from './LifecycleIframe';
-import { DeepResearchLink, DeleteConfirmationModal, useToast } from '../../../shared';
+import { DeleteConfirmationModal, useToast } from '../../../shared';
 import { useIsLicensedEdition } from '../../../shared/hooks';
 import {
   formatAttributeValue,
@@ -81,8 +80,6 @@ const STRINGS = {
 
   /** Shared detail-action labels/tooltips (AC3/AC4, NEXUS-54502). */
   actions: {
-    researchInGuide: 'Research in Guide',
-    researchInGuideTooltip: 'Research this component in Sonatype Guide',
     download: 'Download',
     downloadTooltip: 'Download this asset',
     deleteTooltip: 'Delete this item',
@@ -350,8 +347,8 @@ function FacetSection({
 }
 
 /**
- * Right-aligned row of detail actions rendered in each variant's header (Research in Guide,
- * Download, Delete). Each action is an independent, optional child so a given variant renders only
+ * Right-aligned row of detail actions rendered in each variant's header (Download,
+ * Delete). Each action is an independent, optional child so a given variant renders only
  * the ones that apply, and the shape stays easy to extend. Keeping the actions in the header (rather
  * than a footer below the content) means large tiles no longer push them off the bottom.
  */
@@ -360,41 +357,6 @@ function DetailHeaderActions({ children }: { children: React.ReactNode }): JSX.E
     <Flex gap="2" align="center" justify="end" wrap="wrap" className="detail-panel__header-actions">
       {children}
     </Flex>
-  );
-}
-
-/**
- * "Research in Guide" action button linking to the Sonatype Guide component page. Rendered as an
- * anchor so it is a real link (new tab, noopener). The Guide URL uses `maven` (not `maven2`) and
- * encodes the group:name coordinate for maven, matching the existing Guide deep-link shape.
- */
-function ResearchInGuideButton({
-  format,
-  group,
-  name,
-  version,
-}: {
-  format: string;
-  group: string | null | undefined;
-  name: string;
-  version: string;
-}): JSX.Element {
-  const guideFormat = format === 'maven2' ? 'maven' : format;
-  const componentPath =
-    format === 'maven2' && group
-      ? `${encodeURIComponent(group)}%3A${encodeURIComponent(name)}`
-      : encodeURIComponent(name);
-  const href = `https://guide.sonatype.com/component/${guideFormat}/${componentPath}/${encodeURIComponent(version)}`;
-
-  return (
-    <Tooltip content={STRINGS.actions.researchInGuideTooltip}>
-      <Button variant="soft" size="2" asChild>
-        <a href={href} target="_blank" rel="noopener noreferrer">
-          <ExternalLink size={14} />
-          {STRINGS.actions.researchInGuide}
-        </a>
-      </Button>
-    </Tooltip>
   );
 }
 
@@ -1138,24 +1100,11 @@ function ComponentDetails({
     componentData?.version,
   );
 
-  const guideName = componentData?.name || node.text;
-
   return (
     <Card>
-      {/* Header — title plus right-aligned actions (Research in Guide + Delete). Research in Guide is
-          gated only on having a version; Delete alone is gated on canDelete, so a read-only user can
-          still research but not delete. */}
       <Flex p="3" className="detail-panel__header" align="start" justify="between" gap="3" wrap="wrap">
         <Heading size="5">{node.text}</Heading>
         <DetailHeaderActions>
-          {componentData?.version && componentData.format && (
-            <ResearchInGuideButton
-              format={componentData.format}
-              group={componentData.group}
-              name={guideName}
-              version={componentData.version}
-            />
-          )}
           {canDelete && (
             <DeleteButton label={STRINGS.component.deleteButton} onClick={onDeleteClick} />
           )}
@@ -1432,18 +1381,10 @@ function AssetDetails({
 
   return (
     <Card>
-      {/* Header — title plus right-aligned actions (Research in Guide + Download + Delete). */}
+      {/* Header — title plus right-aligned actions (Download + Delete). */}
       <Flex p="3" className="detail-panel__header" align="start" justify="between" gap="3" wrap="wrap">
         <Heading size="5" className="detail-panel__header-title">{node.text}</Heading>
         <DetailHeaderActions>
-          {componentData?.version && (
-            <ResearchInGuideButton
-              format={assetData?.format || componentData.format}
-              group={componentData.group}
-              name={componentData.name}
-              version={componentData.version}
-            />
-          )}
           <DownloadButton onClick={onDownloadClick} />
           {canDelete && <DeleteButton label={STRINGS.asset.deleteButton} onClick={onDeleteClick} />}
         </DetailHeaderActions>
@@ -1541,29 +1482,7 @@ function AssetDetails({
             {componentData && (
               <>
                 <DetailRow label="Group" value={componentData.group} />
-                <Flex className="detail-panel__row" justify="between" py="2">
-                  <Text size="2" color="gray" className="detail-panel__label">
-                    Name
-                  </Text>
-                  <Flex align="center" gap="2" className="detail-panel__value">
-                    <Text size="2">{componentData.name || '-'}</Text>
-                    {componentData.version && (
-                      <Box onClick={(e) => e.stopPropagation()}>
-                        <DeepResearchLink
-                          ecosystem={assetData?.format || componentData.format}
-                          packageName={
-                            assetData?.format === 'maven2' && componentData.group
-                              ? `${componentData.group}:${componentData.name}`
-                              : componentData.name
-                          }
-                          version={componentData.version}
-                          iconOnly
-                          size="1"
-                        />
-                      </Box>
-                    )}
-                  </Flex>
-                </Flex>
+                <DetailRow label="Name" value={componentData.name} />
                 <DetailRow label="Version" value={componentData.version} />
               </>
             )}

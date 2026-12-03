@@ -49,7 +49,6 @@ export default function SettingsHubClassicPage() {
         <DirectoryList.DirectoryListItem text="Routing Rules" description="Control component access by path patterns" routeName={ADMIN.REPOSITORY.ROUTINGRULES.LIST} />
         <DirectoryList.DirectoryListItem text="Content Selectors" description="Define content filtering expressions" routeName={ADMIN.REPOSITORY.SELECTORS.LIST} />
         <DirectoryList.DirectoryListItem text="Data Store" description="Configure repository metadata database" routeName={ADMIN.REPOSITORY.DATASTORE.ROOT} />
-        <DirectoryList.DirectoryListItem text="Proprietary" description="Manage proprietary component settings" routeName={ADMIN.REPOSITORY.PROPRIETARY.ROOT} />
       </DirectoryList>
 
       <h3 style={sectionHeadingStyle}>System</h3>
@@ -64,7 +63,6 @@ export default function SettingsHubClassicPage() {
         {isReactCapabilitiesEnabled() &&
           <DirectoryList.DirectoryListItem text="Capabilities" description="Configure system capabilities and integrations" routeName={ADMIN.SYSTEM.CAPABILITIES.LIST} />
         }
-        <DirectoryList.DirectoryListItem text="Nodes" description="View cluster nodes and status" routeName={ADMIN.SYSTEM.NODES.ROOT} />
         <DirectoryList.DirectoryListItem text="Nexus One UI" description="Configure Nexus One UI settings and features" routeName={ADMIN.SYSTEM.PREVIEWUI.ROOT} />
       </DirectoryList>
 

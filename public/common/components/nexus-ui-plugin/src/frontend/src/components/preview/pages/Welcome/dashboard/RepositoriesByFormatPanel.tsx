@@ -12,51 +12,14 @@
  */
 
 import React from 'react';
-import { Table, Text, Flex, Box, Heading, Button, Inset, Skeleton, Badge, Tooltip } from '@radix-ui/themes';
-import { AlertTriangle, RefreshCw, Skull } from 'lucide-react';
+import { Table, Text, Flex, Box, Heading, Button, Inset, Skeleton } from '@radix-ui/themes';
+import { AlertTriangle, RefreshCw } from 'lucide-react';
 
 // Import types from simplified.types.ts - REAL DATA ONLY
-import type { RepositoriesByFormatPanelProps, RepositoryFormatSummary } from './simplified.types';
+import type { RepositoriesByFormatPanelProps } from './simplified.types';
 import { FormatBadge } from '../../../shared';
 
 import './RepositoriesByFormatPanel.scss';
-
-function ThreatsCell({ row }: { row: RepositoryFormatSummary }) {
-  if (row.malwareCountsAvailable !== true) {
-    return <Text size="2" color="gray">-</Text>;
-  }
-
-  if (!row.rhcSupported || row.proxyCount === 0) {
-    return (
-      <Tooltip content="Malicious package scanning not available for this format">
-        <Text size="2" color="gray">N/A</Text>
-      </Tooltip>
-    );
-  }
-
-  const hcEnabled = row.hcEnabledProxyCount ?? 0;
-  if (hcEnabled === 0) {
-    return (
-      <Tooltip content="Enable Health Check to scan for malicious packages">
-        <Text size="2" color="gray">N/A</Text>
-      </Tooltip>
-    );
-  }
-
-  const malwareCount = row.malwareCount ?? 0;
-  if (malwareCount > 0) {
-    return (
-      <Badge color="red" variant="soft" size="1">
-        <Flex align="center" gap="1" justify="center">
-          <Skull size={12} strokeWidth={2} aria-hidden />
-          <Text as="span" size="1" weight="medium">{malwareCount}</Text>
-        </Flex>
-      </Badge>
-    );
-  }
-
-  return <Text size="2" color="gray">0</Text>;
-}
 
 /**
  * Repositories by Format Panel - SIMPLIFIED
@@ -65,7 +28,6 @@ function ThreatsCell({ row }: { row: RepositoryFormatSummary }) {
  * - Format name
  * - Proxy/Hosted/Group counts
  * - Total count
- * - Malware aggregates (when Health Check malware API is available)
  * - Online/offline counts per format
  */
 export function RepositoriesByFormatPanel({
@@ -91,13 +53,6 @@ export function RepositoriesByFormatPanel({
                       <Table.ColumnHeaderCell justify="center">Hosted</Table.ColumnHeaderCell>
                       <Table.ColumnHeaderCell justify="center">Group</Table.ColumnHeaderCell>
                       <Table.ColumnHeaderCell justify="center">Total</Table.ColumnHeaderCell>
-                      <Table.ColumnHeaderCell justify="center">
-                        <Tooltip content="Malicious packages detected by Health Check">
-                          <Text as="span" size="2" weight="medium" style={{ cursor: 'help' }}>
-                            Threats
-                          </Text>
-                        </Tooltip>
-                      </Table.ColumnHeaderCell>
                       <Table.ColumnHeaderCell justify="center">Online / Offline</Table.ColumnHeaderCell>
                   </Table.Row>
                 </Table.Header>
@@ -109,7 +64,6 @@ export function RepositoriesByFormatPanel({
                         <Table.Cell justify="center"><Skeleton width={32} height={20} /></Table.Cell>
                         <Table.Cell justify="center"><Skeleton width={32} height={20} /></Table.Cell>
                         <Table.Cell justify="center"><Skeleton width={32} height={20} /></Table.Cell>
-                        <Table.Cell justify="center"><Skeleton width={48} height={20} /></Table.Cell>
                         <Table.Cell justify="center"><Skeleton width={56} height={20} /></Table.Cell>
                       </Table.Row>
                     ))}
@@ -172,13 +126,6 @@ export function RepositoriesByFormatPanel({
                     <Table.ColumnHeaderCell justify="center">Hosted</Table.ColumnHeaderCell>
                     <Table.ColumnHeaderCell justify="center">Group</Table.ColumnHeaderCell>
                     <Table.ColumnHeaderCell justify="center">Total</Table.ColumnHeaderCell>
-                    <Table.ColumnHeaderCell justify="center">
-                      <Tooltip content="Malicious packages detected by Health Check">
-                        <Text as="span" size="2" weight="medium" style={{ cursor: 'help' }}>
-                          Threats
-                        </Text>
-                      </Tooltip>
-                    </Table.ColumnHeaderCell>
                     <Table.ColumnHeaderCell justify="center">Online / Offline</Table.ColumnHeaderCell>
                   </Table.Row>
                 </Table.Header>
@@ -213,12 +160,6 @@ export function RepositoriesByFormatPanel({
                       {/* Total count - plain text, center */}
                       <Table.Cell justify="center">
                         <Text size="2" color="gray" weight="medium">{row.totalCount}</Text>
-                      </Table.Cell>
-
-                      <Table.Cell justify="center">
-                        <Flex justify="center">
-                          <ThreatsCell row={row} />
-                        </Flex>
                       </Table.Cell>
 
                       <Table.Cell justify="center" className="repos-by-format-panel__online-cell">

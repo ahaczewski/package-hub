@@ -37,19 +37,12 @@ import {
   withCloudExcluded,
   SettingsPageLayoutRadix,
   SettingsHubPage,
-  SonatypeTestHub,
-  SonatypeInternalTestDashboard,
-  SonatypeInternalTestMalwareDefense,
-  SonatypeInternalTestSearchFw,
-  SonatypeInternalTestSearchHc,
-  MalwareDashboardScenarioPage,
   RepositoriesPage,
   BlobStoresPage,
   ContentSelectorsPage,
   CleanupPoliciesPage,
   RoutingRulesPage,
   DataStorePage,
-  ProprietaryPage,
   PrivilegesPage,
   RolesPage,
   UsersPage,
@@ -67,7 +60,6 @@ import {
   LoggingConfigPage as LoggingConfigPageRaw,
   SystemInfoPage,
   MetricHealthPage,
-  RecoveryModePage,
   SupportRequestPage,
   SupportZipPage,
   TasksPage,
@@ -75,7 +67,6 @@ import {
   PreviewUiSettingsPage,
   EmailPage,
   HttpPage as HttpPageRaw,
-  NodesPage,
   PRO_AND_COMMUNITY_EDITIONS,
   PRO_FAMILY_EDITIONS,
 } from '@sonatype/nexus-ui-plugin';
@@ -83,58 +74,6 @@ import {lazyLoad} from './lazyLoad';
 
 const IpAllowListPage = lazyLoad(() => import('@sonatype/nexus-ui-plugin').then(m => ({ default: m.IpAllowList })));
 // ui-plugin already exports these as React.lazy(); wrapping with lazyLoad() would double-wrap them.
-
-// Sonatype-internal scenario route wraps MalwareDashboardScenarioPage with
-// a transition-param unwrapper. The named export from ui-plugin is the
-// underlying (non-default) export from MalwareDashboardTestPage.
-const SonatypeInternalTestScenario = ({ transition }) => {
-  const id = transition?.params?.().scenarioId ?? 'A';
-  return React.createElement(MalwareDashboardScenarioPage, { scenarioId: id });
-};
-
-const sonatypeInternalRoutes = [
-  // Hub — index of all test pages
-  {
-    name: 'preview.test',
-    url: '/test',
-    component: SonatypeTestHub,
-    data: { title: '[Internal] Test Hub' },
-  },
-  // Dashboard / MalwareStatusCard
-  {
-    name: 'preview.test-dashboard',
-    url: '/test-dashboard',
-    component: SonatypeInternalTestDashboard,
-    data: { title: '[Internal] Test — Dashboard' },
-  },
-  {
-    name: 'preview.test-dashboard.scenario',
-    url: '/test-dashboard/scenario/:scenarioId',
-    component: SonatypeInternalTestScenario,
-    data: { title: '[Internal] Dashboard Scenario' },
-  },
-  // Malware Defense page states
-  {
-    name: 'preview.test-malware-defense',
-    url: '/test-malware-defense',
-    component: SonatypeInternalTestMalwareDefense,
-    data: { title: '[Internal] Test — Malware Defense' },
-  },
-  // Firewall cell permutations
-  {
-    name: 'preview.test-search-fw',
-    url: '/test-search-fw',
-    component: SonatypeInternalTestSearchFw,
-    data: { title: '[Internal] Test — Firewall Cell' },
-  },
-  // Health Check cell permutations
-  {
-    name: 'preview.test-search-hc',
-    url: '/test-search-hc',
-    component: SonatypeInternalTestSearchHc,
-    data: { title: '[Internal] Test — Health Check Cell' },
-  },
-];
 
 // =============================================================================
 // CLOUD-EXCLUDED PAGES
@@ -154,10 +93,6 @@ const HttpPage = withCloudExcluded(HttpPageRaw, 'HTTP');
 // Route names MUST match default admin routes (preview.admin.repository.repositories, etc.)
 // URLs are flat at the admin level
 // =============================================================================
-
-// Exported separately so test pages can be registered at the preview.* level
-// (not preview.admin.*) — they render standalone without the Settings sidebar.
-export const sonatypeInternalTestRoutes = sonatypeInternalRoutes;
 
 export const previewAdminRoutes = [
   // =============================================================================
@@ -444,17 +379,6 @@ export const previewAdminRoutes = [
         bundle: 'nexus-pro-datastore-plugin',
         requiresPermission: Permissions.ADMIN,
         editions: PRO_AND_COMMUNITY_EDITIONS,
-      },
-    },
-  },
-  {
-    name: 'preview.admin.repository.proprietary',
-    url: '/proprietary',
-    component: ProprietaryPage,
-    data: {
-      title: 'Proprietary Repositories',
-      visibilityRequirements: {
-        requiresPermission: Permissions.SETTINGS.READ,
       },
     },
   },
@@ -889,17 +813,6 @@ export const previewAdminRoutes = [
     },
   },
   {
-    name: 'preview.admin.support.recoverymode',
-    url: '/recoverymode',
-    component: RecoveryModePage,
-    data: {
-      title: 'Recovery Mode',
-      visibilityRequirements: {
-        permissions: [Permissions.ADMIN],
-      },
-    },
-  },
-  {
     name: 'preview.admin.support.supportrequest',
     url: '/supportrequest',
     component: SupportRequestPage,
@@ -1045,52 +958,6 @@ export const previewAdminRoutes = [
         requiresPermission: Permissions.SETTINGS.READ,
       },
     },
-  },
-  {
-    name: 'preview.admin.system.nodes',
-    url: '/nodes',
-    component: NodesPage,
-    data: {
-      title: 'Nodes',
-      visibilityRequirements: {
-        // NEXUS-54048: match Classic/Default UI (adminRoutes.js NODES.ROOT), which gates on
-        // nexus:* — the Nodes screen is an admin-only screen.
-        requiresPermission: Permissions.ADMIN,
-      },
-    },
-  },
-
-  // =============================================================================
-  // SONATYPE INTERNAL TEST PAGES — now registered at preview.test* level
-  // (standalone, outside SettingsPageLayoutRadix) via sonatypeInternalTestRoutes
-  // export in routerConfig.js — removed from here (xtrz).
-  //
-  // Redirect stubs so bookmarked #preview/admin/test* URLs still work.
-  // =============================================================================
-  {
-    name: 'preview.admin.test',
-    url: '/test',
-    redirectTo: 'preview.test',
-  },
-  {
-    name: 'preview.admin.test-dashboard',
-    url: '/test-dashboard',
-    redirectTo: 'preview.test-dashboard',
-  },
-  {
-    name: 'preview.admin.test-malware-defense',
-    url: '/test-malware-defense',
-    redirectTo: 'preview.test-malware-defense',
-  },
-  {
-    name: 'preview.admin.test-search-fw',
-    url: '/test-search-fw',
-    redirectTo: 'preview.test-search-fw',
-  },
-  {
-    name: 'preview.admin.test-search-hc',
-    url: '/test-search-hc',
-    redirectTo: 'preview.test-search-hc',
   },
 
   // =============================================================================

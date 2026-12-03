@@ -180,6 +180,7 @@ export function RepositoriesList({ onSelect, onCreate, onDelete }: RepositoriesL
   const canDelete = ExtJS.checkPermission('nexus:repository-admin:*:*:delete');
 
   const fetchHealthCheck = useCallback(async () => {
+    if (!shouldShowHealthCheckColumn()) return {};
     try {
       const data = await restClient.get<Array<HealthCheckStatus & { repositoryName: string }>>(ENDPOINTS.HEALTH_CHECK);
       return (data || []).reduce<Record<string, HealthCheckStatus>>((acc, item) => {
@@ -192,6 +193,7 @@ export function RepositoriesList({ onSelect, onCreate, onDelete }: RepositoriesL
   }, []);
 
   const fetchFirewallStatus = useCallback(async () => {
+    if (!isIqServerEnabled()) return {};
     try {
       const data = await restClient.get<FirewallStatusData[]>(ENDPOINTS.FIREWALL_STATUS_SUMMARY);
       return (data || []).reduce<Record<string, FirewallStatusData>>((acc, item) => {

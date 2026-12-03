@@ -13,18 +13,9 @@
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { restClient, parseApiError } from '../../../../../interface/api';
-import { isHealthCheckSupportedFormat } from '../../../../../utils/healthCheckFormats';
 
 // Import types from simplified.types.ts - REAL DATA ONLY
 import type { Repository, RepositoryFormatSummary } from './simplified.types';
-
-/** Response from GET /service/rest/internal/ui/malware/counts */
-interface MalwareCountsApiResponse {
-  counts: Record<string, number>;
-  totalCount: number;
-  hdsAvailable: boolean;
-  hcEnabledRepos: string[];
-}
 
 /**
  * Return type for useRepositoriesByFormat hook.
@@ -72,23 +63,8 @@ const FORMAT_NAMES: Record<string, string> = {
  * 
  * @returns Object containing aggregated data, loading state, error, and refetch function
  */
-async function fetchMalwareCountsSafe(): Promise<MalwareCountsApiResponse | null> {
-  try {
-    return await restClient.get<MalwareCountsApiResponse>(
-      '/service/rest/internal/ui/malware/counts'
-    );
-  } catch (err) {
-    // 404 when endpoint or plugin is unavailable (e.g. CE); omit malware aggregates for any failure
-    void parseApiError(err);
-    return null;
-  }
-}
-
 export function useRepositoriesByFormat(): UseRepositoriesByFormatResult {
   const [repositories, setRepositories] = useState<Repository[]>([]);
-  const [malwareCounts, setMalwareCounts] = useState<MalwareCountsApiResponse | null | undefined>(
-    undefined
-  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | undefined>();
 
@@ -97,16 +73,11 @@ export function useRepositoriesByFormat(): UseRepositoriesByFormatResult {
     setError(undefined);
 
     try {
-      const [repoData, malwareData] = await Promise.all([
-        restClient.get<Repository[]>('/service/rest/v1/repositories'),
-        fetchMalwareCountsSafe(),
-      ]);
+      const repoData = await restClient.get<Repository[]>('/service/rest/v1/repositories');
       setRepositories(repoData || []);
-      setMalwareCounts(malwareData);
     } catch (err) {
       const apiError = parseApiError(err);
       setError(apiError.message);
-      setMalwareCounts(undefined);
     } finally {
       setLoading(false);
     }
@@ -122,18 +93,12 @@ export function useRepositoriesByFormat(): UseRepositoriesByFormatResult {
       return [];
     }
 
-    const malwareAvailable = malwareCounts != null;
-    const countByRepo = malwareCounts?.counts ?? {};
-    const hcEnabledSet = new Set(malwareCounts?.hcEnabledRepos ?? []);
-
     const groups = new Map<string, {
       proxy: number;
       hosted: number;
       group: number;
       online: number;
       offline: number;
-      malwareSum: number;
-      hcProxyCount: number;
     }>();
 
     for (const repo of repositories) {
@@ -144,25 +109,15 @@ export function useRepositoriesByFormat(): UseRepositoriesByFormatResult {
         group: 0,
         online: 0,
         offline: 0,
-        malwareSum: 0,
-        hcProxyCount: 0,
       };
 
       // Count by type
       if (repo.type === 'proxy') {
         existing.proxy++;
-        if (malwareAvailable && hcEnabledSet.has(repo.name)) {
-          existing.hcProxyCount++;
-        }
       } else if (repo.type === 'hosted') {
         existing.hosted++;
       } else if (repo.type === 'group') {
         existing.group++;
-      }
-
-      if (malwareAvailable) {
-        const n = countByRepo[repo.name];
-        existing.malwareSum += typeof n === 'number' ? n : Number(n ?? 0);
       }
 
       // Count online/offline (default to online if status not specified)
@@ -187,17 +142,9 @@ export function useRepositoriesByFormat(): UseRepositoriesByFormatResult {
         totalCount: counts.proxy + counts.hosted + counts.group,
         onlineCount: counts.online,
         offlineCount: counts.offline,
-        rhcSupported: isHealthCheckSupportedFormat(formatCode),
-        ...(malwareAvailable
-          ? {
-              malwareCountsAvailable: true,
-              malwareCount: counts.malwareSum,
-              hcEnabledProxyCount: counts.hcProxyCount,
-            }
-          : { malwareCountsAvailable: false }),
       }))
       .sort((a, b) => b.totalCount - a.totalCount);
-  }, [repositories, malwareCounts]);
+  }, [repositories]);
 
   return { data, loading, error, refetch: fetchRepositories };
 }

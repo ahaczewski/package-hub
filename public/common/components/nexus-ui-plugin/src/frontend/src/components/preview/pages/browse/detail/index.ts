@@ -22,8 +22,6 @@
 export { DetailPanel, default } from './DetailPanel';
 
 // Individual detail panels
-export { ComponentDetailPanel } from './ComponentDetailPanel';
-export { AssetDetailPanel } from './AssetDetailPanel';
 export { FolderDetailPanel } from './FolderDetailPanel';
 
 // Types

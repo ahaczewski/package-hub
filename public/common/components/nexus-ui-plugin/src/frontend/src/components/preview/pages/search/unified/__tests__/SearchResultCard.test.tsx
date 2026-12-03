@@ -250,18 +250,6 @@ describe('SearchResultCard', () => {
       expect(control).not.toHaveTextContent('Repository name:');
     });
 
-    it('does not nest the Guide link inside the details control (no nested-interactive)', () => {
-      // An interactive <a> nested inside an interactive control violates WCAG 4.1.2; the Guide
-      // link must live outside the details control.
-      renderWithTheme(<SearchResultCard result={mockResult} onSelect={jest.fn()} />);
-      const control = screen.getByRole('button', { name: /View details for my-component/ });
-      const guideLink = screen
-        .getAllByRole('link')
-        .find((l) => l.getAttribute('href')?.includes('guide.sonatype.com'));
-      expect(guideLink).toBeTruthy();
-      expect(control).not.toContainElement(guideLink);
-    });
-
     it('gives a long component name a break opportunity so it cannot overflow its column', () => {
       const longName = 'org.apache.some.really.long.artifact.identifier.that.will.not.fit';
       renderWithTheme(<SearchResultCard result={{ ...mockResult, name: longName }} onSelect={jest.fn()} />);
@@ -458,90 +446,6 @@ describe('SearchResultCard', () => {
 
       expect(secondOnSelect).toHaveBeenCalledTimes(1);
       expect(firstOnSelect).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('Guide deep research integration (y87u)', () => {
-    it('shows deep research link when component has version', () => {
-      renderWithTheme(<SearchResultCard result={mockResult} onSelect={jest.fn()} />);
-      expect(screen.getByTestId('deep-research-link')).toBeInTheDocument();
-    });
-
-    it('renders the guide link as a text link, not icon-only', () => {
-      renderWithTheme(<SearchResultCard result={mockResult} onSelect={jest.fn()} />);
-      expect(screen.getByText('Research in Guide')).toBeInTheDocument();
-    });
-
-    it('opens the guide link in a new tab with rel="noopener noreferrer"', () => {
-      renderWithTheme(<SearchResultCard result={mockResult} onSelect={jest.fn()} />);
-      const link = screen
-        .getAllByRole('link')
-        .find((l) => l.getAttribute('href')?.includes('guide.sonatype.com'));
-      expect(link).toBeTruthy();
-      expect(link).toHaveAttribute('target', '_blank');
-      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-    });
-
-    it('builds a maven guide link from the group:name coordinate', () => {
-      // maven2 packages are group:artifact coordinates; the colon encodes to %3A in the path.
-      renderWithTheme(<SearchResultCard result={mockResult} onSelect={jest.fn()} />);
-      const link = screen
-        .getAllByRole('link')
-        .find((l) => l.getAttribute('href')?.includes('guide.sonatype.com'));
-      expect(link).toHaveAttribute(
-        'href',
-        expect.stringContaining('/component/maven/com.example%3Amy-component/1.2.3'),
-      );
-    });
-
-    it('builds an npm guide link that preserves a scoped package name', () => {
-      // Scoped npm arrives split: group '@scope' + bare name 'package'. guidePackageName must
-      // rejoin them as '@scope/package', and the slash must be encoded (%2F) — not dropped, which
-      // would link to the wrong Guide page (/component/npm/package/...). Regression for NEXUS-54426.
-      renderWithTheme(<SearchResultCard result={mockResultNpm} onSelect={jest.fn()} />);
-      const link = screen
-        .getAllByRole('link')
-        .find((l) => l.getAttribute('href')?.includes('guide.sonatype.com'));
-      expect(link).toHaveAttribute(
-        'href',
-        expect.stringContaining('/component/npm/%40scope%2Fpackage/3.1.0'),
-      );
-    });
-
-    it('omits the guide link for an ecosystem Guide does not support', () => {
-      // docker is not a Guide-supported ecosystem, so the isGuideSupported gate must drop the link
-      // entirely (no empty wrapper, no broken href). Without this test, removing the gate would
-      // keep the suite green.
-      renderWithTheme(<SearchResultCard result={mockResultDocker} onSelect={jest.fn()} />);
-      expect(screen.queryByText('Research in Guide')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('deep-research-link')).not.toBeInTheDocument();
-    });
-
-    it('deep research link does not trigger card onSelect', () => {
-      // The link sits inside a wrapper that stops click propagation, so clicking it must not
-      // bubble up to the card's onSelect. Guard first that the link exists (otherwise a missing
-      // link would make the not-called assertion pass vacuously), then click it and assert the
-      // card handler stayed silent.
-      const onCardClick = jest.fn();
-      renderWithTheme(<SearchResultCard result={mockResult} onSelect={onCardClick} />);
-      const guideLinks = screen.getAllByRole('link').filter(l => l.getAttribute('href')?.includes('guide.sonatype.com'));
-      expect(guideLinks.length).toBeGreaterThan(0);
-      fireEvent.click(guideLinks[0]);
-      expect(onCardClick).not.toHaveBeenCalled();
-    });
-
-    it('pressing Enter on the guide link does not trigger card onSelect', () => {
-      // stopPropagation on the wrapper's onClick does not stop keydown, and a card-level keydown
-      // handler would preventDefault() Enter and navigate to the detail page instead of following
-      // the link. Guard the link exists first so the not-called assertion cannot pass vacuously.
-      const onCardClick = jest.fn();
-      renderWithTheme(<SearchResultCard result={mockResult} onSelect={onCardClick} />);
-      const guideLink = screen
-        .getAllByRole('link')
-        .find((l) => l.getAttribute('href')?.includes('guide.sonatype.com'));
-      expect(guideLink).toBeTruthy();
-      fireEvent.keyDown(guideLink, { key: 'Enter' });
-      expect(onCardClick).not.toHaveBeenCalled();
     });
   });
 });

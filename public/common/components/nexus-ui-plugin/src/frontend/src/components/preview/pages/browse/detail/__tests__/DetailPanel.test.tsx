@@ -46,7 +46,6 @@ const mockToast = {
 jest.mock('../../../../shared', () => ({
   ...jest.requireActual('../../../../shared'),
   useToast: () => mockToast,
-  DeepResearchLink: ({ href }: { href: string }) => <a href={href}>Deep Research</a>,
 }));
 
 // Mock the shared Repository Health Check intelligence hook (the network/entitlement seam) but
@@ -732,7 +731,7 @@ describe('DetailPanel', () => {
       expect(download.compareDocumentPosition(tablist) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
-    it('shouldGiveResearchDownloadAndDeleteAccessibleTooltipLabels', async () => {
+    it('shouldGiveDownloadAndDeleteAccessibleTooltipLabels', async () => {
       renderWithTheme(
         <DetailPanel
           node={mockAssetNode}
@@ -744,38 +743,8 @@ describe('DetailPanel', () => {
       );
 
       // Each action is reachable by its visible label (tooltip wires aria-describedby, not the name).
-      // Research in Guide is an anchor (link role); Download/Delete are buttons.
-      expect(screen.getByRole('link', { name: /research in guide/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /download/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /delete asset/i })).toBeInTheDocument();
-    });
-
-    it('shouldShowResearchInGuideForReadOnlyUserWhenCanDeleteIsFalse', () => {
-      renderWithTheme(
-        <DetailPanel
-          node={mockComponentNode}
-          repositoryName={repositoryName}
-          componentData={mockComponentData}
-          canDelete={false}
-        />
-      );
-
-      // Research in Guide is gated on version only, not on delete permission.
-      expect(screen.getByRole('link', { name: /research in guide/i })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /delete component/i })).not.toBeInTheDocument();
-    });
-
-    it('shouldOmitResearchInGuideWhenComponentHasNoVersion', () => {
-      renderWithTheme(
-        <DetailPanel
-          node={mockComponentNode}
-          repositoryName={repositoryName}
-          componentData={{ ...mockComponentData, version: null }}
-          canDelete={true}
-        />
-      );
-
-      expect(screen.queryByRole('link', { name: /research in guide/i })).not.toBeInTheDocument();
     });
   });
 

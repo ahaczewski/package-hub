@@ -30,7 +30,6 @@ export { GAOverviewTab } from './GAOverviewTab';
 export { GAVersionsTab } from './GAVersionsTab';
 export { GARepositoriesTab } from './GARepositoriesTab';
 export { GAFilesTab } from './GAFilesTab';
-export { GASecurityTab } from './GASecurityTab';
 
 // Shared components
 export { Breadcrumbs } from './Breadcrumbs';

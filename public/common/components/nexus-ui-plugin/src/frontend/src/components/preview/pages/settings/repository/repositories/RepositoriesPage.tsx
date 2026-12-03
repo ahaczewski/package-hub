@@ -17,7 +17,6 @@ import { Box, Button, Flex, Link } from '@radix-ui/themes';
 import { useCurrentStateAndParams, useRouter } from '@uirouter/react';
 import { ArrowLeft, Database, Plus } from 'lucide-react';
 import { ExtJS } from '../../../../../../interface/ExtJS';
-import { isFirewallSupportedFormat } from '../../../../../../utils/firewallFormats';
 import { useIsLicensedEdition } from '../../../../shared/hooks';
 
 import { SettingsAlert, WizardForm } from '../../../../shared/form';
@@ -28,14 +27,7 @@ import { ConfirmDialog } from '../../../../shared/form/ConfirmDialog';
 import { RepositoriesList } from './RepositoriesList';
 import { RepositoryTypeSelector } from './RepositoryTypeSelector';
 import { RepositoryForm } from './RepositoryForm';
-import { RepositoryFirewallStep } from './RepositoryFirewallStep';
-import { RepositoryRHCStep } from './RepositoryRHCStep';
 import { FormatIcon } from '../repositories/components/FormatIcon';
-import {
-  enableFirewallAudit,
-  enableFirewallPccs,
-  enableFirewallQuarantine,
-} from '../../../../shared/security/useFirewallEnable';
 import { useRepositoriesApi } from './useRepositoriesApi';
 import { Repository, Recipe, RepositoryFormData, RepositoryType, onlineToggleVariant } from './types';
 import UIStrings from '../../../../../../constants/pages/admin/repository/RepositoriesStrings';
@@ -44,15 +36,6 @@ import './RepositoriesPage.scss';
 
 const PAGE_STRINGS = UIStrings.REPOSITORIES_PAGE;
 const ACTION_DIALOGS = UIStrings.REPOSITORY_ACTION_DIALOGS;
-
-function hasFirewallLicense(): boolean {
-  try {
-    const clm = ExtJS.state()?.getValue?.('clm');
-    return !!(clm?.enabled ?? clm?.hasFirewall);
-  } catch {
-    return false;
-  }
-}
 
 // Base path for repository URLs
 const BASE_PATH = 'preview/admin/repository/repositories';
@@ -143,9 +126,6 @@ export function RepositoriesPage() {
     invalidateCache,
     rebuildIndex,
     setRepositoryOnline,
-    enableHealthCheck,
-    disableHealthCheck,
-    fetchHealthCheckCapabilityEnabled,
   } = useRepositoriesApi();
 
   const canCreate = ExtJS.checkPermission('nexus:repository-admin:*:*:add');
@@ -183,9 +163,6 @@ export function RepositoriesPage() {
       } else {
         setInternalWizardStep(0);
         setSelectedFormat(null);
-        setPostCreateStep(null);
-        setFirewallChoice(null);
-        setRhcChoice(null);
         setCanAdvanceFromStep2(false);
         setIsRepoFormDirty(false);
       }
@@ -228,91 +205,24 @@ export function RepositoriesPage() {
   // an untouched config step navigates away without the "Unsaved Changes" dialog.
   const [isRepoFormDirty, setIsRepoFormDirty] = useState(false);
   const [pendingRecipe, setPendingRecipe] = useState<Recipe | null>(null);
-  const [postCreateStep, setPostCreateStep] = useState<'firewall' | 'rhc' | null>(null);
-  const [firewallChoice, setFirewallChoice] = useState<'none' | 'audit' | 'quarantine' | 'pccs' | null>(null);
-  const [rhcChoice, setRhcChoice] = useState<'enable' | 'none' | null>(null);
-  const [rhcCapabilityEnabled, setRhcCapabilityEnabled] = useState<boolean | null>(null);
-  const rhcCapabilityFetchedRef = useRef(false);
-  const savedFormDataRef = useRef<RepositoryFormData | null>(null);
+  const wizardSteps = useMemo(() => [
+    { id: 'format', label: PAGE_STRINGS.WIZARD_STEPS.selectFormat },
+    { id: 'type', label: PAGE_STRINGS.WIZARD_STEPS.selectType },
+    { id: 'config', label: PAGE_STRINGS.WIZARD_STEPS.configure },
+  ], []);
 
-  const isProxyRecipe = selectedRecipe?.type === 'proxy';
-
-  useEffect(() => {
-    if (!isProxyRecipe) {
-      setRhcCapabilityEnabled(null);
-      rhcCapabilityFetchedRef.current = false;
-      return;
-    }
-    if (rhcCapabilityFetchedRef.current) return;
-    rhcCapabilityFetchedRef.current = true;
-    fetchHealthCheckCapabilityEnabled().then(setRhcCapabilityEnabled);
-  }, [isProxyRecipe, fetchHealthCheckCapabilityEnabled]);
-
-  // Only proxy repositories continue past Configure: the Firewall and RHC steps are
-  // proxy-only (and Firewall additionally requires a supported format), while hosted
-  // and group repositories are created straight from Configure. Advertising the two
-  // extra steps unconditionally made Configure a non-final step for hosted/group, so
-  // WizardForm labelled its button "Continue" instead of "Create Repository" and the
-  // progress indicator promised steps that never arrive.
-  const wizardSteps = useMemo(() => {
-    const steps = [
-      { id: 'format', label: PAGE_STRINGS.WIZARD_STEPS.selectFormat },
-      { id: 'type', label: PAGE_STRINGS.WIZARD_STEPS.selectType },
-      { id: 'config', label: PAGE_STRINGS.WIZARD_STEPS.configure },
-    ];
-
-    // Before a type is chosen (steps 0-1) no type is known yet; fall back to the
-    // pending selection so the indicator settles as soon as the user picks one.
-    const type = selectedRecipe?.type ?? pendingRecipe?.type;
-    const format = selectedRecipe?.format ?? pendingRecipe?.format;
-
-    if (type === 'proxy') {
-      if (isFirewallSupportedFormat(format)) {
-        steps.push({ id: 'firewall', label: PAGE_STRINGS.WIZARD_STEPS.enableFirewall });
-      }
-      steps.push({ id: 'rhc', label: PAGE_STRINGS.WIZARD_STEPS.enableRhc });
-    }
-
-    return steps;
-  }, [selectedRecipe?.type, selectedRecipe?.format, pendingRecipe?.type, pendingRecipe?.format]);
-
-  // Resolve the post-create steps by id rather than by hard-coded index: a proxy on a
-  // firewall-unsupported format has no Firewall step, so RHC sits at index 3 there and
-  // at index 4 when Firewall is present.
   const createStep = useMemo(() => {
-    if (postCreateStep) {
-      const idx = wizardSteps.findIndex(step => step.id === postCreateStep);
-      if (idx !== -1) return idx;
-    }
     if (routeState.viewMode === 'create' && selectedRecipe) return 2;
     return internalWizardStep;
-  }, [routeState.viewMode, selectedRecipe, internalWizardStep, postCreateStep, wizardSteps]);
+  }, [routeState.viewMode, selectedRecipe, internalWizardStep]);
 
   const finishCreate = useCallback(() => {
     setRefreshKey(k => k + 1);
-    setPostCreateStep(null);
-    setFirewallChoice(null);
-    setRhcChoice(null);
-    savedFormDataRef.current = null;
     setRouteState({ viewMode: 'list', repoName: null, format: null, type: null });
     navigateTo(BASE_PATH);
   }, []);
 
   const handleWizardStepChange = useCallback((step: number) => {
-    // Steps 0-2 (Format/Type/Configure) are always present, so index 2 is the
-    // Configure step regardless of which post-create steps this recipe has.
-    const targetId = wizardSteps[step]?.id;
-    if (postCreateStep && step <= 2) {
-      setPostCreateStep(null);
-      return;
-    }
-    if (postCreateStep === 'rhc' && targetId === 'firewall') {
-      // Back from RHC step: return to Firewall step only when the format supports it.
-      // For unsupported formats the forward path skips Firewall entirely (postCreateStep goes
-      // straight to 'rhc'), so we must not re-introduce the Firewall step here.
-      setPostCreateStep(isFirewallSupportedFormat(selectedRecipe?.format) ? 'firewall' : null);
-      return;
-    }
     if (step === 0) {
       setSelectedFormat(null);
       setInternalWizardStep(0);
@@ -333,69 +243,17 @@ export function RepositoriesPage() {
       if (pendingRecipe?.type) {
         navigateTo(`${BASE_PATH}/create/${encodeURIComponent(pendingRecipe.format)}/${encodeURIComponent(pendingRecipe.type)}`);
       }
-    } else if (targetId === 'firewall' && selectedRecipe) {
-      setPostCreateStep('firewall');
-    } else if (targetId === 'rhc' && selectedRecipe) {
-      // Reached directly when the format has no Firewall step. Skipping Firewall must
-      // also discard any level chosen earlier in this session for a different, supported
-      // format — the user never sees the step here, so a stale choice would be applied
-      // invisibly.
-      if (!isFirewallSupportedFormat(selectedRecipe.format)) {
-        setFirewallChoice(null);
-      }
-      setPostCreateStep('rhc');
     }
     // No branch for an out-of-range index: for hosted/group, Configure is the last
     // step, so WizardForm routes submission through onStepSubmitOverride(2) →
     // repoFormSubmitRef and never calls onStepChange with a higher index.
-  }, [pendingRecipe, selectedRecipe, postCreateStep, wizardSteps]);
+  }, [pendingRecipe, selectedRecipe]);
 
   const repoFormSubmitRef = useRef<(() => void) | null>(null);
 
   const handleFinalSubmit = useCallback(async () => {
-    if (postCreateStep === 'rhc' && savedFormDataRef.current) {
-      try {
-        await createRepository(savedFormDataRef.current);
-        const repoName = savedFormDataRef.current.name;
-        const hasFw = hasFirewallLicense();
-        // Backstop for the format gate: never enable Firewall on a format it does not
-        // support, whatever firewallChoice currently holds.
-        const formatSupportsFirewall = isFirewallSupportedFormat(selectedRecipe?.format);
-        if (hasFw && formatSupportsFirewall && firewallChoice && firewallChoice !== 'none') {
-          try {
-            if (firewallChoice === 'audit') await enableFirewallAudit(repoName);
-            else if (firewallChoice === 'quarantine') await enableFirewallQuarantine(repoName);
-            else await enableFirewallPccs(repoName);
-          } catch {
-            // Firewall enable is best-effort during create; admin can configure from repo edit
-          }
-        }
-        if (rhcChoice === 'enable') {
-          try {
-            await enableHealthCheck(repoName);
-          } catch (err) {
-            const errorMessage = err instanceof Error ? err.message : PAGE_STRINGS.TOASTS.healthCheckEnableFailed;
-            toast.warning(PAGE_STRINGS.TOASTS.healthCheckCouldNotEnable(repoName, errorMessage));
-          }
-        } else {
-          // The backend may auto-enable HC for new proxy repos; explicitly disable to enforce
-          // the user's choice (or the default) of having HC off after creation.
-          try {
-            await disableHealthCheck(repoName);
-          } catch (err) {
-            console.warn(`Could not disable auto-enabled Health Check for "${repoName}":`, err);
-          }
-        }
-        toast.success(PAGE_STRINGS.TOASTS.createSuccess(repoName));
-        finishCreate();
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : PAGE_STRINGS.TOASTS.createFailed);
-        throw err;
-      }
-    } else if (repoFormSubmitRef.current) {
-      repoFormSubmitRef.current();
-    }
-  }, [postCreateStep, selectedRecipe, firewallChoice, rhcChoice, createRepository, enableHealthCheck, disableHealthCheck, finishCreate, toast]);
+    repoFormSubmitRef.current?.();
+  }, []);
 
   const handleRecipeSelectionChange = useCallback((canAdvance: boolean, recipe: Recipe | null) => {
     if (recipe && !recipe.type) {
@@ -423,31 +281,7 @@ export function RepositoriesPage() {
         return { skipNavigate: true };
       }
 
-      if (
-        selectedRecipe?.type === 'proxy' &&
-        (routeState.viewMode === 'create' || routeState.viewMode === 'select-type') &&
-        postCreateStep === 'rhc'
-      ) {
-        savedFormDataRef.current = data;
-        return { skipNavigate: true };
-      }
-      if (
-        selectedRecipe?.type === 'proxy' &&
-        (routeState.viewMode === 'create' || routeState.viewMode === 'select-type') &&
-        postCreateStep === null
-      ) {
-        savedFormDataRef.current = data;
-        if (isFirewallSupportedFormat(selectedRecipe.format)) {
-          setPostCreateStep('firewall');
-        } else {
-          // See handleWizardStepChange: skipping the Firewall step also discards any level
-          // chosen earlier for a different, supported format.
-          setFirewallChoice(null);
-          setPostCreateStep('rhc');
-        }
-        return { skipNavigate: true };
-      }
-      // Non-proxy repos: create directly from wizard (form machine stays in editing
+      // Create directly from wizard (form machine stays in editing
       // so the form remains editable if creation fails)
       try {
         await createRepository(data);
@@ -458,7 +292,7 @@ export function RepositoriesPage() {
       }
       return { skipNavigate: true };
     },
-    [selectedRecipe, routeState.viewMode, postCreateStep, finishCreate, toast, createRepository]
+    [routeState.viewMode, finishCreate, toast, createRepository]
   );
 
   const handleDelete = useCallback(() => {
@@ -651,18 +485,12 @@ export function RepositoriesPage() {
             onComplete={handleFinalSubmit}
             onCancel={() => {
               setSelectedFormat(null);
-              setPostCreateStep(null);
-              setFirewallChoice(null);
-              setRhcChoice(null);
               handleBack();
             }}
             externalDirtyTracking
             onDiscardConfirm={() => {
               clearDirtyState('repository-form-new');
               setSelectedFormat(null);
-              setPostCreateStep(null);
-              setFirewallChoice(null);
-              setRhcChoice(null);
               handleBack();
             }}
             completeLabel={PAGE_STRINGS.completeLabel}
@@ -704,24 +532,6 @@ export function RepositoriesPage() {
                   onDirtyChange={setIsRepoFormDirty}
                 />
               </Box>
-            )}
-            {isProxyRecipe && postCreateStep === 'firewall' && (
-              <RepositoryFirewallStep
-                mode="deferred"
-                value={firewallChoice ?? 'none'}
-                onChoice={setFirewallChoice}
-                hasFirewallLicense={hasFirewallLicense()}
-                format={selectedRecipe?.format}
-                xetEnabled={savedFormDataRef.current?.xet?.enabled ?? false}
-              />
-            )}
-            {isProxyRecipe && postCreateStep === 'rhc' && (
-              <RepositoryRHCStep
-                mode="deferred"
-                value={rhcChoice ?? 'none'}
-                onChoice={setRhcChoice}
-                capabilityEnabled={rhcCapabilityEnabled ?? false}
-              />
             )}
           </WizardForm>
         )}

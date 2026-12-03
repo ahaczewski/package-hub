@@ -39,12 +39,6 @@ export default function AdminSupportDirectoryPage() {
           />
 
           <DirectoryList.DirectoryListItem
-              text={UIStrings.RECOVERY_MODE.MENU.text}
-              description={UIStrings.RECOVERY_MODE.MENU.description}
-              routeName={ROUTE_NAMES.ADMIN.SUPPORT.RECOVERY.ROOT}
-          />
-
-          <DirectoryList.DirectoryListItem
               text={UIStrings.METRIC_HEALTH.MENU.text}
               description={UIStrings.METRIC_HEALTH.MENU.description}
               routeName={ROUTE_NAMES.ADMIN.SUPPORT.STATUS.ROOT}

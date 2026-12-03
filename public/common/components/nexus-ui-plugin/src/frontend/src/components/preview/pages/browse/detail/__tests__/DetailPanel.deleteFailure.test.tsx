@@ -59,7 +59,6 @@ const mockToast = {
 jest.mock('../../../../shared', () => ({
   ...jest.requireActual('../../../../shared'),
   useToast: () => mockToast,
-  DeepResearchLink: ({ href }: { href: string }) => <a href={href}>Deep Research</a>,
   EmptyState: ({ title }: { title: string }) => <div>{title}</div>,
 }));
 

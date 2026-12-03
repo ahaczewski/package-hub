@@ -16,7 +16,6 @@ import {
   ChevronDown,
   ChevronUp,
   FileCode,
-  FlaskConical,
   FolderOpen,
   HardDriveUpload,
   LayoutDashboard,
@@ -27,7 +26,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useIsActive, useSref } from '@uirouter/react';
-import { NavItemBox, PreviewUIContext, SecurityNavSection, useContextAwareRouteName } from '@sonatype/nexus-ui-plugin';
+import { NavItemBox, PreviewUIContext, useContextAwareRouteName } from '@sonatype/nexus-ui-plugin';
 import { ROUTE_NAMES } from '../../routerConfig/routeNames/routeNames';
 import { useLeftNavigationMenu, useSearchCollapsibleNav } from './useLeftNavigationMenu';
 
@@ -188,10 +187,7 @@ export default function LeftNavigationMenuRadix() {
     isPreviewUI,
     adminInitialRouteName,
     isSettingsVisible,
-    showTestHub,
     isLicensedEdition,
-    isSecuritySectionVisible,
-    securityBadgeCount,
   } = useLeftNavigationMenu();
 
   return (
@@ -256,11 +252,6 @@ export default function LeftNavigationMenuRadix() {
                 />
               )}
 
-              {/* Security: Preview UI only, gated by Firewall security page visibility */}
-              {isSecuritySectionVisible && (
-                <SecurityNavSection isCollapsed={isCollapsed} badgeCount={securityBadgeCount} />
-              )}
-
               {/* API */}
               {isPreviewUI && (
                 <NavItemBox name="preview.browse.api" text="API" icon={FileCode} isCollapsed={isCollapsed} />
@@ -282,10 +273,6 @@ export default function LeftNavigationMenuRadix() {
                 </>
               )}
 
-              {/* SONATYPE INTERNAL: Test Hub — below Settings, Preview UI only */}
-              {showTestHub && (
-                <NavItemBox name="preview.test" text="Test Hub" icon={FlaskConical} isCollapsed={isCollapsed} />
-              )}
             </Flex>
           </Box>
         </ScrollArea>

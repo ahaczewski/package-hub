@@ -31,7 +31,6 @@ import { lazyLoad } from './lazyLoad';
 // Lazy load all route components for better code splitting
 const RepositoriesExt = lazyLoad(() => import('../../components/pages/admin/Repositories/RepositoriesExt'));
 const DataStoreConfiguration = lazyLoad(() => import('../../components/pages/admin/DataStoreConfiguration/DataStoreConfiguration'));
-const ProprietaryRepositories = lazyLoad(() => import('../../components/pages/admin/ProprietaryRepositories/ProprietaryRepositories'));
 const EmailServer = lazyLoad(() => import('../../components/pages/admin/EmailServer/EmailServer'));
 const SslCertificatesList = lazyLoad(() => import('../../components/pages/admin/SslCertificates/SslCertificatesList'));
 const SslCertificatesAddForm = lazyLoad(() => import('../../components/pages/admin/SslCertificates/SslCertificatesAddForm'));
@@ -49,12 +48,10 @@ const SystemInformation = lazyLoad(() => import('../../components/pages/admin/Sy
 const MetricHealth = lazyLoad(() => import('../../components/pages/admin/MetricHealth/MetricHealth'));
 const SupportZip = lazyLoad(() => import('../../components/pages/admin/SupportZip/SupportZip'));
 const Logs = lazyLoad(() => import('../../components/pages/admin/Logs/Logs'));
-const RecoveryMode = lazyLoad(() => import('../../components/pages/admin/RecoveryMode/RecoveryMode'));
 const Api = lazyLoad(() => import('../../components/pages/admin/Api/Api'));
 const HTTP = lazyLoad(() => import('../../components/pages/admin/Http/Http'));
 
 const PreviewUiSettings = lazyLoad(() => import('@sonatype/nexus-ui-plugin').then(m => ({ default: m.PreviewUiSettings })));
-const NodesExt = lazyLoad(() => import('../../components/pages/admin/Nodes/NodesExt'));
 const TasksExtJSWrapper = lazyLoad(() => import('../../components/pages/admin/Tasks/TasksExtJSWrapper'));
 const Capabilities = lazyLoad(() => import('../../components/pages/admin/Capabilities/Capabilities'));
 const BlobStoresList = lazyLoad(() => import('../../components/pages/admin/BlobStores/BlobStoresList'));
@@ -202,18 +199,6 @@ export const adminRoutes = [
         editions: PRO_AND_COMMUNITY_EDITIONS,
       },
       title: ADMIN.REPOSITORY.DATASTORE.TITLE,
-    },
-  },
-
-  {
-    name: ADMIN.REPOSITORY.PROPRIETARY.ROOT,
-    url: '/proprietary',
-    component: ProprietaryRepositories,
-    data: {
-      visibilityRequirements: {
-        permissions: [Permissions.SETTINGS.READ],
-      },
-      title: ADMIN.REPOSITORY.PROPRIETARY.TITLE,
     },
   },
 
@@ -672,18 +657,6 @@ export const adminRoutes = [
   },
 
   {
-    name: ADMIN.SUPPORT.RECOVERY.ROOT,
-    url: '/recovery',
-    component: RecoveryMode,
-    data: {
-      visibilityRequirements: {
-        permissions: [Permissions.ADMIN],
-      },
-      title: ADMIN.SUPPORT.RECOVERY.TITLE,
-    },
-  },
-
-  {
     name: ADMIN.SUPPORT.LOGGING.ROOT,
     abstract: true,
     component: UIView,
@@ -834,18 +807,6 @@ export const adminRoutes = [
         permissions: [Permissions.SETTINGS.READ],
       },
       title: ADMIN.SYSTEM.HTTP.TITLE,
-    },
-  },
-
-  {
-    name: ADMIN.SYSTEM.NODES.ROOT,
-    url: '/nodes',
-    component: NodesExt,
-    data: {
-      visibilityRequirements: {
-        permissions: [Permissions.ADMIN],
-      },
-      title: ADMIN.SYSTEM.NODES.TITLE,
     },
   },
 

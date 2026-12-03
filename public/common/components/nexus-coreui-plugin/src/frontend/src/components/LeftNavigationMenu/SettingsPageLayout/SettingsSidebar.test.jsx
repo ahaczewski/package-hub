@@ -126,21 +126,6 @@ describe('SettingsSidebar', () => {
         });
       });
 
-      describe('proprietary repositories link', () => {
-        it('should render if user has permission', async () => {
-          givenUserLoggedIn();
-          givenPermissions({ 'nexus:settings:read': true });
-          renderComponent();
-          await assertLinkVisible('Proprietary Repositories', '/#admin/repository/proprietary', 'Repository');
-        });
-
-        it('should not render if user has no permission', async () => {
-          givenUserLoggedIn();
-          renderComponent();
-          await assertLinkNotVisible('Proprietary Repositories', 'Repository');
-        });
-      });
-
       describe('content selectors link', () => {
         it('should render if user has permission and active bundle', async () => {
           givenUserLoggedIn();
@@ -746,22 +731,6 @@ describe('SettingsSidebar', () => {
           await assertLinkNotVisible('HTTP', 'System');
         });
       });
-
-      describe('nodes link', () => {
-        it('should render if user has permission', async () => {
-          givenUserLoggedIn();
-          givenPermissions({ 'nexus:*': true });
-          renderComponent();
-          await assertLinkVisible('Nodes', '/#admin/system/nodes', 'System');
-        });
-
-        it('should not render if user has no admin permission', async () => {
-          givenUserLoggedIn();
-          renderComponent();
-          await assertLinkNotVisible('Nodes', 'System');
-        });
-      });
-
     });
 
   });

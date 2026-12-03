@@ -15,9 +15,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useIsActive, useSref, useTransitionHook } from '@uirouter/react';
 import {
   ExtJS,
-  useFirewallSecurityPagesVisible,
-  useQuarantineBadgeCount,
-  isSonatypeDevMode,
   useIsLicensedEdition,
   useIsPreviewUI,
   useRepositories,
@@ -157,14 +154,8 @@ export interface UseLeftNavigationMenuResult {
   adminInitialRouteName: string | null;
   /** Whether the "Settings" entry should be shown. */
   isSettingsVisible: boolean;
-  /** Whether the Sonatype-internal "Test Hub" entry should be shown (Preview UI only). */
-  showTestHub: boolean;
   /** Whether the instance runs the Pro edition (gates Pro-only entries like Tags). */
   isLicensedEdition: boolean;
-  /** Whether the "Security" nav group is shown (Preview UI, and the Firewall Security pages are visible to this user). */
-  isSecuritySectionVisible: boolean;
-  /** Quarantined-component count for the Security nav badge; null when unknown or not applicable. */
-  securityBadgeCount: number | null;
 }
 
 /**
@@ -180,21 +171,13 @@ export function useLeftNavigationMenu(): UseLeftNavigationMenuResult {
   const adminInitialRouteName = useDefaultAdminRouteName();
   const isSettingsVisible = !!adminInitialRouteName;
 
-  // Test Hub is visible in Preview UI when the SONATYPE_INTERNAL build flag or localStorage flag is set
-  const showTestHub = isPreviewUI && isSonatypeDevMode();
   const isLicensedEdition = useIsLicensedEdition();
-  const isFirewallSecurityPagesVisible = useFirewallSecurityPagesVisible();
-  const isSecuritySectionVisible = isPreviewUI && isFirewallSecurityPagesVisible;
-  const securityBadgeCount = useQuarantineBadgeCount(isSecuritySectionVisible);
 
   return {
     isCollapsed: !isOpen,
     isPreviewUI,
     adminInitialRouteName,
     isSettingsVisible,
-    showTestHub,
     isLicensedEdition,
-    isSecuritySectionVisible,
-    securityBadgeCount,
   };
 }

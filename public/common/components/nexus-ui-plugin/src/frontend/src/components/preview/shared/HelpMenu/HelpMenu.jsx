@@ -24,7 +24,7 @@
  *   showing one invites questions the customer cannot act on.
  * - Documentation link: self-hosted appends major.minor to /docs/, cloud uses the
  *   unversioned /docs endpoint for the same reason.
- * - Release Notes, Knowledge Base, Guides, Community, Issue Tracker, About, Support:
+ * - Release Notes, Knowledge Base, Community, About:
  *   rendered on both distributions.
  */
 
@@ -83,10 +83,7 @@ export default function HelpMenu() {
   const documentationUrl = buildUrl(documentationPath);
   const releaseNotesUrl = 'https://links.sonatype.com/products/nxrm3/release-notes';
   const knowledgeBaseUrl = buildUrl('kb');
-  const guidesUrl = 'https://links.sonatype.com/products/nxrm3/guides';
   const communityUrl = buildUrl('community');
-  const issueTrackerUrl = buildUrl('issues');
-  const supportUrl = buildUrl('support');
 
   return (
     <>
@@ -133,41 +130,12 @@ export default function HelpMenu() {
           </a>
         </DropdownMenu.Item>
 
-        <DropdownMenu.Item asChild>
-          <a href={guidesUrl} target="_blank" rel="noopener noreferrer">
-            <Flex align="center" justify="start" gap="3">
-              <Text size="2">Sonatype Guides</Text>
-              <ExternalLink size={16} />
-            </Flex>
-          </a>
-        </DropdownMenu.Item>
-
         <DropdownMenu.Separator />
 
         <DropdownMenu.Item asChild>
           <a href={communityUrl} target="_blank" rel="noopener noreferrer">
             <Flex align="center" justify="start" gap="3">
               <Text size="2">Community</Text>
-              <ExternalLink size={16} />
-            </Flex>
-          </a>
-        </DropdownMenu.Item>
-
-        <DropdownMenu.Item asChild>
-          <a href={issueTrackerUrl} target="_blank" rel="noopener noreferrer">
-            <Flex align="center" justify="start" gap="3">
-              <Text size="2">Issue Tracker</Text>
-              <ExternalLink size={16} />
-            </Flex>
-          </a>
-        </DropdownMenu.Item>
-
-        <DropdownMenu.Separator />
-
-        <DropdownMenu.Item asChild>
-          <a href={supportUrl} target="_blank" rel="noopener noreferrer">
-            <Flex align="center" justify="start" gap="3">
-              <Text size="2">Support</Text>
               <ExternalLink size={16} />
             </Flex>
           </a>

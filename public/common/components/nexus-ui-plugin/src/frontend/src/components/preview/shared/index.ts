@@ -264,11 +264,6 @@ export {
   type DeleteConfirmationModalProps,
 } from './modals';
 
-// DeepResearchLink - Link to Guide component page for deep research
-export {
-  DeepResearchLink,
-  type DeepResearchLinkProps,
-} from './DeepResearchLink';
 
 // exportToCsv - Trigger a browser CSV file download from tabular data
 export { exportToCsv } from './utils/exportToCsv';
@@ -280,15 +275,6 @@ export {
   NO_DATE,
 } from './utils/dateFormat';
 
-// SystemAlerts - Application-scoped banner host (Preview UI only)
-export {
-  SystemAlerts,
-  type SystemAlertsProps,
-  SystemAlert,
-  type SystemAlertProps,
-  type SystemAlertTier,
-  type SystemAlertAction,
-} from './SystemAlerts';
 
 // HelpMenu - Shared global-header help menu for self-hosted and cloud (NEXUS-54847)
 export {

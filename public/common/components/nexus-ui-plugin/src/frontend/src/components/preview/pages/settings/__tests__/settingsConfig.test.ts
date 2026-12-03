@@ -54,10 +54,10 @@ describe('settingsConfig permission gating (NEXUS-54048)', () => {
     expect(card?.visibilityRequirements?.requiresPermission).toBe('nexus:*');
   });
 
-  // NEXUS-54048: datastore, saml, oauth2, and nodes are admin-only screens. Their Default UI
-  // routes (adminRoutes.js DATASTORE/SAML/OAUTH2/NODES.ROOT) all gate on nexus:*, so a
+  // NEXUS-54048: datastore, saml, and oauth2 are admin-only screens. Their Default UI
+  // routes (adminRoutes.js DATASTORE/SAML/OAUTH2.ROOT) all gate on nexus:*, so a
   // settings:read-only user must not see the tile and then hit a 403 opening the page.
-  it.each(['data-store', 'saml', 'oauth2', 'nodes'])(
+  it.each(['data-store', 'saml', 'oauth2'])(
     'gates the %s card on nexus:*',
     (cardId) => {
       const card = cardById(cardId);

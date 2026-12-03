@@ -138,39 +138,4 @@ describe('GADetailHeader', () => {
       expect(screen.queryByRole('button', { name: /in Browse/i })).not.toBeInTheDocument();
     });
   });
-
-  describe('Research in Guide', () => {
-    it('renders a "Research in Guide" link to the guide component page in a new tab', () => {
-      wrap(<GADetailHeader {...base} repoRows={rows} />);
-      expect(screen.getByText('Research in Guide')).toBeInTheDocument();
-      const link = screen
-        .getAllByRole('link')
-        .find((l) => l.getAttribute('href')?.includes('guide.sonatype.com'));
-      expect(link).toBeTruthy();
-      // gaId maven:org.apache.commons:commons-lang3 → ecosystem maven, package group:name, version.
-      expect(link).toHaveAttribute(
-        'href',
-        expect.stringContaining('/component/maven/org.apache.commons%3Acommons-lang3/3.14.0'),
-      );
-      expect(link).toHaveAttribute('target', '_blank');
-      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-    });
-
-    it('omits the guide link when no version is selected', () => {
-      wrap(<GADetailHeader {...base} selectedVersion={null} repoRows={rows} />);
-      expect(screen.queryByText('Research in Guide')).not.toBeInTheDocument();
-    });
-
-    it('omits the guide link for an ecosystem Guide does not support', () => {
-      wrap(
-        <GADetailHeader
-          {...base}
-          gaId="docker:library:nginx"
-          selectedVersion="latest"
-          repoRows={rows}
-        />,
-      );
-      expect(screen.queryByText('Research in Guide')).not.toBeInTheDocument();
-    });
-  });
 });

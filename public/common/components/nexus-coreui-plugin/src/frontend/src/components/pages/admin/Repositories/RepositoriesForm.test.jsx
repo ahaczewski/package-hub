@@ -152,10 +152,6 @@ describe('RepositoriesForm', () => {
     getBlobStoreSelect: () => screen.getByLabelText(EDITOR.BLOB_STORE_LABEL),
     getDeploymentPolicySelect: () => screen.queryByLabelText(EDITOR.DEPLOYMENT_POLICY_LABEL),
     getStatusCheckbox: () => screen.getByRole('checkbox', {name: EDITOR.STATUS_DESCR}),
-    getProprietaryComponentsCheckbox: () =>
-      screen.queryByRole('checkbox', {
-        name: EDITOR.PROPRIETARY_COMPONENTS_DESCR
-      }),
     getHostedSectionTitle: () => screen.queryByText(EDITOR.HOSTED_CAPTION),
     getCleanupSectionTitle: () => screen.queryByText(EDITOR.CLEANUP_CAPTION),
     getGroupSectionTitle: () => screen.queryByText(EDITOR.GROUP_CAPTION),
@@ -403,7 +399,7 @@ describe('RepositoriesForm', () => {
           strictContentTypeValidation: false,
           writePolicy: 'ALLOW'
         },
-        component: {proprietaryComponents: true},
+        component: {proprietaryComponents: false},
         cleanup: {policyNames: ['policy-all-fomats', 'policy-maven-1']},
         evaluation: {
           mode: 'INHERIT'
@@ -421,7 +417,6 @@ describe('RepositoriesForm', () => {
       await TestUtils.changeField(selectors.getBlobStoreSelect, repo.storage.blobStoreName);
 
       userEvent.click(selectors.getContentValidationCheckbox());
-      userEvent.click(selectors.getProprietaryComponentsCheckbox());
       userEvent.click(selectors.getTransferListOption(repo.cleanup.policyNames[0]));
       userEvent.click(selectors.getTransferListOption(repo.cleanup.policyNames[1]));
       userEvent.click(selectors.getCreateButton());

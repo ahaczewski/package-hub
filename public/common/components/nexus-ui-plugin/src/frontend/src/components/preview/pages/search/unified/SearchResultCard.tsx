@@ -7,13 +7,11 @@
  */
 
 import React, { memo } from 'react';
-import { Badge, Box, Card, Flex, Text } from '@radix-ui/themes';
+import { Badge, Card, Flex, Text } from '@radix-ui/themes';
 import { Box as FormatBoxIcon, Package } from 'lucide-react';
 import type { SearchResult } from './unified.types';
 import { getFormatLogo } from './formatLogos';
-import { DeepResearchLink } from '../../../shared/DeepResearchLink';
 import { formatDateTime } from '../../../shared';
-import { guidePackageName, isGuideSupported } from '../../../../../utils/guideIntegration';
 import './SearchResultCard.scss';
 
 type BadgeColor = 'gray' | 'grass' | 'iris' | 'blue' | 'amber' | 'purple' | 'cyan' | 'orange';
@@ -149,8 +147,7 @@ export const SearchResultCard = memo(function SearchResultCard({
             </Text>
             {/*
              * Plain text, not blue and not an anchor: there is no repository navigation yet, and
-             * blue here would read as a link and compete with the "Research in Guide" link, which
-             * is the only real link on the card. A card click still opens the detail.
+             * blue here would read as a link. A card click still opens the detail.
              */}
             {result.repository}
           </Text>
@@ -167,8 +164,6 @@ export const SearchResultCard = memo(function SearchResultCard({
           </Flex>
         </Flex>
 
-        {/* Right column: "Last updated" at the top, the "Research in Guide" jump link pinned to the
-            bottom-right. Right-aligned so both read as trailing metadata for the card. */}
         <Flex
           direction="column"
           align="end"
@@ -185,18 +180,6 @@ export const SearchResultCard = memo(function SearchResultCard({
               {formatDateTime(result.lastUpdated)}
             </Text>
           </Flex>
-
-          {result.version && isGuideSupported(result.format) && (
-            <Box className="search-result-card__guide">
-              <DeepResearchLink
-                ecosystem={result.format}
-                packageName={guidePackageName(result.format, result.group, result.name)}
-                version={result.version}
-                size="2"
-                appearance="link"
-              />
-            </Box>
-          )}
         </Flex>
       </Flex>
     </Card>

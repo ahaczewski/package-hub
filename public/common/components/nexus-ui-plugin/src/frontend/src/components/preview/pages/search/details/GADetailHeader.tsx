@@ -27,9 +27,6 @@ import { FolderTree, Package } from 'lucide-react';
 
 import { GADownloadMenu } from './GADownloadMenu';
 import type { RepoRow } from './gaRepositoriesMachine';
-import { DeepResearchLink } from '../../../shared/DeepResearchLink';
-import { parseGaId } from './gaIdUtils';
-import { guidePackageNameFromGaId } from '../../../../../utils/guideIntegration';
 
 interface GADetailHeaderProps {
   gaId: string;
@@ -115,14 +112,6 @@ export function GADetailHeader({
   const memberRows = useMemo(() => repoRows.filter((r) => r.type !== 'group'), [repoRows]);
 
   const selectedType = repoRows.find((r) => r.repositoryName === selectedRepository)?.type;
-
-  // Guide deep-research link derived from the GA id: ecosystem is the format segment and the
-  // package path follows the same npm-scoped / maven group:name rules the search card uses.
-  // parseGaId always returns an object; a single-segment id yields format '' (its "unusable"
-  // case), and DeepResearchLink self-guards on that and on unsupported ecosystems, so only the
-  // version needs checking here.
-  const { format: guideEcosystem } = parseGaId(gaId);
-  const guidePackageName = guidePackageNameFromGaId(gaId);
 
   return (
     <Card size="3">
@@ -216,15 +205,6 @@ export function GADetailHeader({
               <FolderTree size={14} />
               View in Browse
             </Button>
-          )}
-          {selectedVersion && guidePackageName && (
-            <DeepResearchLink
-              ecosystem={guideEcosystem}
-              packageName={guidePackageName}
-              version={selectedVersion}
-              variant="soft"
-              size="2"
-            />
           )}
           <GADownloadMenu gaId={gaId} version={selectedVersion} repository={selectedRepository} />
         </Flex>

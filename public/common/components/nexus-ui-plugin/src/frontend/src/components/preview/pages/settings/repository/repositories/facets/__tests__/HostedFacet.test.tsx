@@ -66,24 +66,4 @@ describe('HostedFacet', () => {
       expect(screen.getByText(HOSTED_HEADING)).toBeInTheDocument();
     });
   });
-
-  describe('proprietary components checkbox', () => {
-    it('shouldRenderProprietaryComponentsForNonDockerFormats', () => {
-      renderHostedFacet({ formData: { ...defaultFormData, format: 'maven2' } });
-
-      expect(screen.getByTestId(PROPRIETARY_COMPONENTS_TESTID)).toBeInTheDocument();
-    });
-
-    it('shouldRenderProprietaryComponentsForNpmFormat', () => {
-      renderHostedFacet({ formData: { ...defaultFormData, format: 'npm' } });
-
-      expect(screen.getByTestId(PROPRIETARY_COMPONENTS_TESTID)).toBeInTheDocument();
-    });
-
-    it('shouldHideProprietaryComponentsForDockerFormat', () => {
-      renderHostedFacet({ formData: { ...defaultFormData, format: 'docker' } });
-
-      expect(screen.queryByTestId(PROPRIETARY_COMPONENTS_TESTID)).not.toBeInTheDocument();
-    });
-  });
 });

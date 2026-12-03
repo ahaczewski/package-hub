@@ -113,20 +113,6 @@ describe('SystemNotices - Upgrade Alert', () => {
     expect(axios.delete).toHaveBeenCalledWith('service/rest/v1/clustered/upgrade-database-schema');
   });
 
-  it('hides upgrade alert when recovery mode is enabled', () => {
-    renderComponent('needsUpgrade', null, true);
-
-    expect(screen.queryByText(UpgradeAlertStrings.UPGRADE_ALERT.PENDING.TEXT)).not.toBeInTheDocument();
-  });
-
-  it('shows upgrade alert when recovery mode is disabled', async () => {
-    renderComponent('needsUpgrade', null, false);
-
-    const expectedMessage = UpgradeAlertStrings.UPGRADE_ALERT.PENDING.TEXT;
-    const expectedTitle = UpgradeAlertStrings.UPGRADE_ALERT.PENDING.LABEL;
-    assertSystemNoticeShowing(expectedMessage, expectedTitle);
-  });
-
   function renderComponent(currentState, message, recoveryModeEnabled) {
     return renderView(currentState, message, recoveryModeEnabled);
   }

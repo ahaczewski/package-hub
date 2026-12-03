@@ -27,10 +27,6 @@ export { DeleteConfirmationModal } from './components/preview/shared/modals/Dele
 export { default as ExtJS } from './interface/ExtJS';
 export { useIsLicensedEdition } from './components/preview/shared/hooks/useIsLicensedEdition';
 export { useEditionId } from './components/preview/shared/hooks/useEditionId';
-export { useFirewallSecurityPagesTier, useFirewallSecurityPagesState } from './components/preview/shared/useFirewallSecurityPagesTier';
-export { useFirewallSecurityPagesVisible } from './components/preview/shared/useFirewallSecurityPagesVisible';
-export { FIREWALL_SECURITY_PERMISSIONS, FIREWALL_SECURITY_PERMISSION_LIST } from './components/preview/shared/firewallSecurityPermissions';
-export { useQuarantineBadgeCount } from './components/preview/shared/useQuarantineBadgeCount';
 export { useHasUser } from './components/preview/shared/hooks/useHasUser';
 export {
   EDITION_ID_STATE_KEY,
@@ -185,8 +181,6 @@ export {
   resetUnreadStatusFailure,
   STATUS_BELL_ACK_STORAGE_KEY,
   SystemStatusBell,
-  SystemAlerts,
-  SystemAlert,
   HelpMenu,
   LoginAndUserMenu,
   GlobalHeader,
@@ -280,7 +274,6 @@ export const ContentSelectorsPage   = React.lazy(() => import('./components/prev
 export const CleanupPoliciesPage    = React.lazy(() => import('./components/preview/pages/settings/repository/cleanup/CleanupPoliciesPage'));
 export const RoutingRulesPage       = React.lazy(() => import('./components/preview/pages/settings/repository/routing/RoutingRulesPage'));
 export const DataStorePage          = React.lazy(() => import('./components/preview/pages/settings/repository/datastore/DataStorePage'));
-export const ProprietaryPage        = React.lazy(() => import('./components/preview/pages/settings/repository/proprietary/ProprietaryPage'));
 
 // Settings — Security
 export const PrivilegesPage      = React.lazy(() => import('./components/preview/pages/settings/security/privileges/PrivilegesPage'));
@@ -301,7 +294,6 @@ export const LogsPage           = React.lazy(() => import('./components/preview/
 export const LoggingConfigPage  = React.lazy(() => import('./components/preview/pages/settings/support/logging-config/LoggingConfigPage'));
 export const SystemInfoPage     = React.lazy(() => import('./components/preview/pages/settings/support/system-info/SystemInfoPage'));
 export const MetricHealthPage   = React.lazy(() => import('./components/preview/pages/settings/support/metric-health/MetricHealthPage'));
-export const RecoveryModePage   = React.lazy(() => import('./components/preview/pages/settings/support/recovery-mode/RecoveryModePage'));
 export const SupportRequestPage = React.lazy(() => import('./components/preview/pages/settings/support/support-request/SupportRequestPage'));
 export const SupportZipPage     = React.lazy(() => import('./components/preview/pages/settings/support/support-zip/SupportZipPage'));
 
@@ -312,7 +304,6 @@ export const CapabilitiesPage       = React.lazy(() => import('./components/prev
 export const PreviewUiSettingsPage  = React.lazy(() => import('./components/preview/pages/settings/system/preview-ui/PreviewUiSettingsPage'));
 export const EmailPage              = React.lazy(() => import('./components/preview/pages/settings/system/email/EmailPage'));
 export const HttpPage               = React.lazy(() => import('./components/preview/pages/settings/system/http/HttpPage'));
-export const NodesPage              = React.lazy(() => import('./components/preview/pages/settings/system/nodes/NodesPage'));
 export const TrashPage              = React.lazy(() => import('./components/preview/pages/settings/system/trash/TrashPage'));
 
 // Settings — User account (shared by admin settings and user menu routes)
@@ -355,33 +346,7 @@ export const UploadPage     = React.lazy(() => import('./components/preview/page
 export const UploadFormPage = React.lazy(() => import('./components/preview/pages/upload/UploadFormContainer'));
 
 // Top-level preview pages
-export const RemediatePage            = React.lazy(() => import('./components/preview/pages/RemediatePage'));
 export const WelcomeSuper             = React.lazy(() => import('./components/preview/pages/Welcome/Welcome'));
-export const ProtectHub               = React.lazy(() => import('./components/preview/pages/Protect/ProtectHub'));
-export const MalwareRemediationWizard = React.lazy(() => import('./components/preview/pages/MalwareRisk/MalwareRemediationWizard'));
-export const MaliciousPackagesPage    = React.lazy(() => import('./components/preview/pages/MaliciousPackages/MaliciousPackagesPage'));
-export const MalwareRiskPageSuper     = React.lazy(() => import('./components/preview/pages/MalwareRisk/MalwareRiskPageSuper'));
-
-// Security entry pages (moved to preview/shared/security in Task 2)
-export const HealthReportPage   = React.lazy(() => import('./components/preview/shared/security/HealthReportPage'));
-export const FirewallReportPage = React.lazy(() => import('./components/preview/shared/security/FirewallReportPage'));
-
-// TestHub (Sonatype-internal test pages)
-export const SonatypeTestHub                    = React.lazy(() => import('./components/preview/pages/TestHub/SonatypeTestHub'));
-export const SonatypeInternalTestDashboard      = React.lazy(() => import('./components/preview/pages/TestHub/test-dashboard/MalwareDashboardTestPage'));
-export const SonatypeInternalTestMalwareDefense = React.lazy(() => import('./components/preview/pages/TestHub/test-malware-defense/MalwareDefenseTestPage'));
-export const SonatypeInternalTestSearchFw       = React.lazy(() => import('./components/preview/pages/TestHub/test-search-fw/SearchFirewallTestPage'));
-export const SonatypeInternalTestSearchHc       = React.lazy(() => import('./components/preview/pages/TestHub/test-search-hc/SearchHealthCheckTestPage'));
-
-// SonatypeInternalTestScenario wraps MalwareDashboardScenarioPage with a transition-param
-// unwrapper. Consumers do their own lazyLoad with this named export.
-// NOTE: Lazy export avoids breaking tests due to broken relative imports in the compiled dist.
-// The dist build generates require('../../pages/Welcome/MalwareStatusCard') instead of
-// the correct require('../../Welcome/MalwareStatusCard') from source.
-export const MalwareDashboardScenarioPage = React.lazy(() =>
-  import('./components/preview/pages/TestHub/test-dashboard/MalwareDashboardTestPage')
-    .then(module => ({ default: module.MalwareDashboardScenarioPage }))
-);
 
 // PreviewUiSettings admin-gate entry (exported as raw component; consumers apply their own lazy loading)
 export { default as PreviewUiSettings } from './components/preview/pages/admin/PreviewUiSettings/PreviewUiSettings';
@@ -426,18 +391,6 @@ export { TablePagination } from './components/preview/shared/TablePagination/Tab
 // Search filters + repositories hook — used by coreui's LeftNavigationMenuRadix.
 export { FORMATS } from './components/preview/pages/search/unified/searchFilters';
 export { useRepositories } from './components/preview/pages/search/unified/useRepositories';
-
-// Security section pages (MOCK placeholders; gated by Firewall Security pages tier) and their nav section.
-const lazySecurityPage = (name) =>
-  React.lazy(() =>
-    import('./components/preview/pages/security/FirewallSecuritySectionPage').then((m) => ({ default: m[name] }))
-  );
-export const FirewallSecurityMalwarePage = lazySecurityPage('FirewallSecurityMalwarePage');
-export const FirewallSecurityWaiversPage = lazySecurityPage('FirewallSecurityWaiversPage');
-export const FirewallSecurityQuarantinePage = lazySecurityPage('FirewallSecurityQuarantinePage');
-export const FirewallSecurityPoliciesPage = lazySecurityPage('FirewallSecurityPoliciesPage');
-export const FirewallSecurityEvaluationsPage = lazySecurityPage('FirewallSecurityEvaluationsPage');
-export { SecurityNavSection } from './components/preview/pages/security/SecurityNavSection';
 
 // MissingRoutePage — used by coreui's routerConfig + lazyLoad fallback.
 export { MissingRoutePage } from './components/preview/pages/MissingRoutePage';

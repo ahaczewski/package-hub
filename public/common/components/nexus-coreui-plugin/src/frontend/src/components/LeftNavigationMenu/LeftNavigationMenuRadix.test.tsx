@@ -35,11 +35,6 @@ jest.mock('@sonatype/nexus-ui-plugin', () => ({
       {badge != null && <span data-testid={`nav-badge-${name}`}>{badge}</span>}
     </div>
   ),
-  // The Security section itself (label, links, filtering, group naming) is covered by SecurityNavSection.test.tsx
-  // in nexus-ui-plugin; here we verify only how the menu wires it.
-  SecurityNavSection: ({ isCollapsed, badgeCount }: { isCollapsed?: boolean; badgeCount?: number | null }) => (
-    <div data-testid="security-nav-section" data-collapsed={String(!!isCollapsed)} data-badge={String(badgeCount)} />
-  ),
   PreviewUIContext: {
     Provider: ({ children }: { children: React.ReactNode }) => children,
   },
@@ -122,8 +117,6 @@ const menuResult = (overrides: Partial<UseLeftNavigationMenuResult> = {}): UseLe
   adminInitialRouteName: 'admin.system.api',
   isSettingsVisible: true,
   isLicensedEdition: true,
-  isSecuritySectionVisible: false,
-  securityBadgeCount: null,
   ...overrides,
 });
 
@@ -243,67 +236,3 @@ describe('LeftNavigationMenuRadix', () => {
   });
 });
 
-describe('LeftNavigationMenuRadix Security section', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    mockUseSearchCollapsibleNav.mockReturnValue(collapsibleResult());
-  });
-
-  it('does not render the Security section when it is not visible', () => {
-    mockUseLeftNavigationMenu.mockReturnValue(menuResult({ isPreviewUI: true, isSecuritySectionVisible: false }));
-    render(<LeftNavigationMenuRadix />);
-    expect(screen.queryByTestId('security-nav-section')).not.toBeInTheDocument();
-  });
-
-  it('renders the Security section when visible, and no single Security link', () => {
-    mockUseLeftNavigationMenu.mockReturnValue(menuResult({ isPreviewUI: true, isSecuritySectionVisible: true }));
-    render(<LeftNavigationMenuRadix />);
-    expect(screen.getByTestId('security-nav-section')).toHaveAttribute('data-collapsed', 'false');
-    expect(screen.queryByTestId('nav-item-preview.security')).not.toBeInTheDocument();
-  });
-
-  it('places the Security section before API', () => {
-    mockUseLeftNavigationMenu.mockReturnValue(menuResult({ isPreviewUI: true, isSecuritySectionVisible: true }));
-    render(<LeftNavigationMenuRadix />);
-    const section = screen.getByTestId('security-nav-section');
-    const api = screen.getByTestId('nav-item-preview.browse.api');
-    expect(section.compareDocumentPosition(api) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it('adds no separator of its own around the section; the menu is unchanged when it is hidden', () => {
-    mockUseLeftNavigationMenu.mockReturnValue(menuResult({ isPreviewUI: true, isSecuritySectionVisible: false }));
-    const hidden = render(<LeftNavigationMenuRadix />);
-    const separatorsWhenHidden = hidden.container.querySelectorAll('hr').length;
-    const itemsWhenHidden = hidden.container.querySelectorAll('[data-testid^="nav-item-"]').length;
-    hidden.unmount();
-
-    mockUseLeftNavigationMenu.mockReturnValue(menuResult({ isPreviewUI: true, isSecuritySectionVisible: true }));
-    const shown = render(<LeftNavigationMenuRadix />);
-    expect(shown.container.querySelectorAll('hr').length).toBe(separatorsWhenHidden);
-    expect(shown.container.querySelectorAll('[data-testid^="nav-item-"]').length).toBe(itemsWhenHidden);
-  });
-
-  it('tells the Security section when the menu is collapsed', () => {
-    mockUseLeftNavigationMenu.mockReturnValue(
-      menuResult({ isPreviewUI: true, isSecuritySectionVisible: true, isCollapsed: true })
-    );
-    render(<LeftNavigationMenuRadix />);
-    expect(screen.getByTestId('security-nav-section')).toHaveAttribute('data-collapsed', 'true');
-  });
-
-  it('passes the quarantine count to the Security section as its badge count', () => {
-    mockUseLeftNavigationMenu.mockReturnValue(
-      menuResult({ isPreviewUI: true, isSecuritySectionVisible: true, securityBadgeCount: 6 })
-    );
-    render(<LeftNavigationMenuRadix />);
-    expect(screen.getByTestId('security-nav-section')).toHaveAttribute('data-badge', '6');
-  });
-
-  it('passes a null badge count through', () => {
-    mockUseLeftNavigationMenu.mockReturnValue(
-      menuResult({ isPreviewUI: true, isSecuritySectionVisible: true, securityBadgeCount: null })
-    );
-    render(<LeftNavigationMenuRadix />);
-    expect(screen.getByTestId('security-nav-section')).toHaveAttribute('data-badge', 'null');
-  });
-});

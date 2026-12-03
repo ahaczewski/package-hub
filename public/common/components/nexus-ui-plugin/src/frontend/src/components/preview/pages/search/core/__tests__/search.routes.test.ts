@@ -300,8 +300,8 @@ describe('search.routes', () => {
       expect(getTabFromRoute(GA_SEARCH_ROUTE_NAMES.MAVEN_DETAIL_FILES)).toBe('files');
     });
 
-    it('returns security for security route', () => {
-      expect(getTabFromRoute(GA_SEARCH_ROUTE_NAMES.MAVEN_DETAIL_SECURITY)).toBe('security');
+    it('returns overview for the removed security tab', () => {
+      expect(getTabFromRoute(GA_SEARCH_ROUTE_NAMES.MAVEN_DETAIL_SECURITY)).toBe('overview');
     });
 
     it('defaults to overview for unknown routes', () => {

@@ -14,10 +14,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useCurrentStateAndParams } from '@uirouter/react';
 import { useForm } from '../../../../../../interface/form';
-import { useToast, useIsCloud, useHasFirewallLicense } from '../../../../shared';
+import { useToast, useIsCloud } from '../../../../shared';
 import { useRepositoriesApi } from './useRepositoriesApi';
 import { createRepositoryFormMachine, validateRepository } from './repositoryFormMachine';
-import { isFirewallSupportedFormat } from '../../../../../../utils/firewallFormats';
 import { isHostedRepoEvaluationSupportedFormat } from '../../../../../../utils/hostedRepoEvaluationFormats';
 import {
   Repository,
@@ -65,8 +64,6 @@ export interface UseRepositoryFormOptions {
 export type RepositoryFormTab =
   | 'summary'
   | 'settings'
-  | 'firewall'
-  | 'health-check'
   | 'evaluation'
   | 'audit'
   | 'tasks-capabilities';
@@ -79,8 +76,6 @@ export interface UseRepositoryFormReturn {
   /** Whether this is a create (true) or edit (false) form */
   isCreate: boolean;
 
-  /** Whether the current environment has a Firewall/CLM license */
-  hasFirewallLicense: boolean;
   /** Whether running in cloud mode */
   isCloud: boolean;
 
@@ -123,7 +118,6 @@ export interface UseRepositoryFormReturn {
  *
  * This is the Layer 2 (Integration) hook that:
  * - Initializes the XState form machine
- * - Provides all derived state (isCloud, hasFirewallLicense, reference data)
  * - Manages UI state (activeTab, originChangeWarning)
  * - Handles wizard integration (onSubmitRef, onCanAdvanceChange)
  * - Exposes bridge functions for facet components (handleChange, handleNestedChange)
@@ -151,7 +145,6 @@ export function useRepositoryForm({
   // ============================================
 
   const isCloud = useIsCloud();
-  const hasFirewallLicense = useHasFirewallLicense();
 
   // ============================================
   // UI state (presentation-adjacent, managed in hook layer)
@@ -159,16 +152,12 @@ export function useRepositoryForm({
 
   // ?tab from router state supports deep-links (e.g. evaluation tab from Hosted Repo Eval surface); dynamic: true lets it change without remount.
   const { params: routerParams } = useCurrentStateAndParams();
-  const TAB_IDS: readonly RepositoryFormTab[] = ['summary', 'settings', 'firewall', 'health-check', 'evaluation', 'audit', 'tasks-capabilities'];
+  const TAB_IDS: readonly RepositoryFormTab[] = ['summary', 'settings', 'evaluation', 'audit', 'tasks-capabilities'];
   const initialTab: RepositoryFormTab = (() => {
     if (isCreate) return 'summary';
     const requested = routerParams?.tab as string | undefined | null;
     if (!requested || !(TAB_IDS as readonly string[]).includes(requested)) return 'settings';
-    // Guard: ?tab=firewall deep-link for an unsupported format would render a blank panel
-    // because RepositoryForm conditionally omits the Firewall tab content for unsupported
-    // formats. Fall back to 'settings' to avoid the blank-panel UX.
-    if (requested === 'firewall' && !isFirewallSupportedFormat(format)) return 'settings';
-    // Same for ?tab=evaluation: RepositoryForm omits the Evaluation tab for formats HRS can't monitor.
+    // RepositoryForm omits the Evaluation tab for formats HRS can't monitor.
     if (requested === 'evaluation' && !isHostedRepoEvaluationSupportedFormat(format)) return 'settings';
     return requested as RepositoryFormTab;
   })();
@@ -322,7 +311,6 @@ export function useRepositoryForm({
     repository: loadedRepository,
     isCreate,
 
-    hasFirewallLicense,
     isCloud,
 
     activeTab,

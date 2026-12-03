@@ -160,21 +160,6 @@ describe('AdminSystemDirectoryPage', () => {
     });
   });
 
-  describe('Nodes Link', () => {
-    it('shows given permissions', async () => {
-      givenPermissions({ [Permissions.ADMIN]: true });
-      await runLinkVisiblityTestForSystemPage(UIStrings.NODES.MENU);
-    });
-
-    it('does not show without permissions', async () => {
-      givenPermissions({
-        [Permissions.ADMIN]: false,
-        [Permissions.TASKS.READ]: true  // Grant at least one permission so page renders
-      });
-      await runLinkNotVisibleTestForSystemPage(UIStrings.NODES.MENU);
-    });
-  });
-
   describe('Tasks Link', () => {
     it('shows given permissions', async () => {
       givenPermissions({ [Permissions.TASKS.READ]: true });

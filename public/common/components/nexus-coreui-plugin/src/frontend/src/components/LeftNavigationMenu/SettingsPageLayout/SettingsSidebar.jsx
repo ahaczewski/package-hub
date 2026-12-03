@@ -50,10 +50,6 @@ export default function SettingsSidebar() {
           text={UIStrings.DATASTORE_CONFIGURATION.MENU.text}
         />
         <LeftNavigationMenuCollapsibleChildItem
-          name={ADMIN.REPOSITORY.PROPRIETARY.ROOT}
-          text={UIStrings.PROPRIETARY_REPOSITORIES.MENU.text}
-        />
-        <LeftNavigationMenuCollapsibleChildItem
           selectedState={ADMIN.REPOSITORY.SELECTORS.ROOT}
           name={ADMIN.REPOSITORY.SELECTORS.LIST}
           text={UIStrings.CONTENT_SELECTORS.MENU.text}
@@ -153,11 +149,6 @@ export default function SettingsSidebar() {
           params={{ itemId: null }}
         />
         <LeftNavigationMenuCollapsibleChildItem
-          name={ADMIN.SUPPORT.RECOVERY.ROOT}
-          text={UIStrings.RECOVERY_MODE.MENU.text}
-          params={{ itemId: null }}
-        />
-        <LeftNavigationMenuCollapsibleChildItem
           name={ADMIN.SUPPORT.STATUS.ROOT}
           text={UIStrings.METRIC_HEALTH.MENU.text}
           params={{ itemId: null }}
@@ -212,10 +203,6 @@ export default function SettingsSidebar() {
         <LeftNavigationMenuCollapsibleChildItem
           name={ADMIN.SYSTEM.HTTP.ROOT}
           text={UIStrings.HTTP.MENU.text}
-        />
-        <LeftNavigationMenuCollapsibleChildItem
-          name={ADMIN.SYSTEM.NODES.ROOT}
-          text={UIStrings.NODES.MENU.text}
         />
         <LeftNavigationMenuCollapsibleChildItem
           name={ADMIN.SYSTEM.TASKS.ROOT}

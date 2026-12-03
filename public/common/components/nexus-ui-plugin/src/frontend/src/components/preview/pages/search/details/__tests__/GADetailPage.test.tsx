@@ -119,16 +119,6 @@ jest.mock('../useComponentVersions', () => ({
   })),
 }));
 
-// Mock useComponentSecurity
-jest.mock('../useComponentSecurity', () => ({
-  useComponentSecurity: jest.fn(() => ({
-    data: null,
-    error: null,
-    iqConnected: true,
-    refetch: jest.fn(),
-  })),
-}));
-
 // Mock useGARepositoriesForVersion (NEXUS-54220). Defaults to zero rows / zero total,
 // mirroring an idle machine before any version selection.
 jest.mock('../useGARepositoriesForVersion', () => ({
@@ -336,14 +326,14 @@ describe('GADetailPage', () => {
       
       // Use getAllByRole for tab triggers (Radix renders duplicated text nodes)
       const tabs = screen.getAllByRole('tab');
-      expect(tabs.length).toBe(5);
+      expect(tabs.length).toBe(4);
       // Radix tabs render duplicated text, so check using includes
       const tabTexts = tabs.map(t => t.textContent || '');
       expect(tabTexts.some(t => t.includes('Overview'))).toBe(true);
       expect(tabTexts.some(t => t.includes('Versions'))).toBe(true);
       expect(tabTexts.some(t => t.includes('Repositories'))).toBe(true);
       expect(tabTexts.some(t => t.includes('Files'))).toBe(true);
-      expect(tabTexts.some(t => t.includes('Security'))).toBe(true);
+      expect(tabTexts.some(t => t.includes('Security'))).toBe(false);
     });
 
     it('shows breadcrumb navigation to search', () => {

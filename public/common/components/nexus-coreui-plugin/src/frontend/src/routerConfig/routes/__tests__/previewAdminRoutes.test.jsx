@@ -60,7 +60,6 @@ describe('previewAdminRoutes', () => {
       'preview.admin.repository.cleanuppolicies',
       'preview.admin.repository.routingrules',
       'preview.admin.repository.datastore',
-      'preview.admin.repository.proprietary',
       'preview.admin.security.anonymous',
       'preview.admin.security.realms',
       'preview.admin.security.saml',
@@ -68,7 +67,6 @@ describe('previewAdminRoutes', () => {
       'preview.admin.security.crowd',
       'preview.admin.system.emailserver',
       'preview.admin.system.http',
-      'preview.admin.system.nodes',
     ];
 
     routesRequiringPermissionGuards.forEach((routeName) => {
@@ -78,15 +76,14 @@ describe('previewAdminRoutes', () => {
     });
   });
 
-  // NEXUS-54048: datastore, saml, oauth2, and nodes are admin-only screens. Their Default UI
-  // routes (adminRoutes.js DATASTORE/SAML/OAUTH2/NODES.ROOT) all gate on nexus:*, so a
+  // NEXUS-54048: datastore, saml, and oauth2 are admin-only screens. Their Default UI
+  // routes (adminRoutes.js DATASTORE/SAML/OAUTH2.ROOT) all gate on nexus:*, so a
   // settings:read-only user must not see the tile and then hit a 403 opening the page.
-  it('gates datastore, saml, oauth2, and nodes on nexus:* (matches Default UI)', () => {
+  it('gates datastore, saml, and oauth2 on nexus:* (matches Default UI)', () => {
     const adminOnlyRouteNames = [
       'preview.admin.repository.datastore',
       'preview.admin.security.saml',
       'preview.admin.security.oauth2',
-      'preview.admin.system.nodes',
     ];
 
     adminOnlyRouteNames.forEach((routeName) => {

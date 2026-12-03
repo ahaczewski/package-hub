@@ -16,7 +16,6 @@ import React from 'react';
 import {
   SettingsFormSection,
   SettingsSelect,
-  SettingsCheckbox,
 } from '../../../../../shared/form';
 
 import {
@@ -26,10 +25,6 @@ import {
   WritePolicy,
 } from '../types';
 import UIStrings from '../../../../../../../constants/pages/admin/repository/RepositoriesStrings';
-
-// Formats that do not support namespace confusion protection via Firewall.
-// Matches classic UI: GenericHostedConfiguration.jsx UNSUPPORTED_NAMESPACE_CONFUSION_FORMATS
-const UNSUPPORTED_NAMESPACE_CONFUSION_FORMATS = ['docker'];
 
 interface HostedFacetProps {
   formData: RepositoryFormData;
@@ -54,12 +49,6 @@ export function HostedFacet({
     onNestedChange('storage', { writePolicy: value as WritePolicy });
   };
 
-  const handleProprietaryChange = (checked: boolean) => {
-    onNestedChange('component', { proprietaryComponents: checked });
-  };
-
-  const supportsNamespaceConfusion = !UNSUPPORTED_NAMESPACE_CONFUSION_FORMATS.includes(formData.format);
-
   return (
     <SettingsFormSection title={UIStrings.HOSTED.SECTION.title}>
       <SettingsSelect
@@ -70,16 +59,6 @@ export function HostedFacet({
         options={WRITE_POLICY_OPTIONS}
         helpText={UIStrings.HOSTED.DEPLOYMENT_POLICY.helpText}
       />
-
-      {supportsNamespaceConfusion && (
-        <SettingsCheckbox
-          name="component-proprietaryComponents"
-          label={UIStrings.HOSTED.PROPRIETARY_COMPONENTS.label}
-          checked={formData.component?.proprietaryComponents ?? false}
-          onChange={handleProprietaryChange}
-          description={UIStrings.HOSTED.PROPRIETARY_COMPONENTS.description}
-        />
-      )}
     </SettingsFormSection>
   );
 }

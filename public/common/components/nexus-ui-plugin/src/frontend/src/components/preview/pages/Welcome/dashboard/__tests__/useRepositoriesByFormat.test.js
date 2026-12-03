@@ -38,13 +38,6 @@ jest.mock('../../../../../../interface/api', () => ({
   })),
 }));
 
-const emptyMalwareResponse = {
-  counts: {},
-  totalCount: 0,
-  hdsAvailable: true,
-  hcEnabledRepos: [],
-};
-
 describe('useRepositoriesByFormat', () => {
   let reposPayload;
 
@@ -62,12 +55,7 @@ describe('useRepositoriesByFormat', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     reposPayload = mockRepositories;
-    mockRestClient.get.mockImplementation((url) => {
-      if (String(url).includes('malware/counts')) {
-        return Promise.resolve(emptyMalwareResponse);
-      }
-      return Promise.resolve(reposPayload);
-    });
+    mockRestClient.get.mockImplementation(() => Promise.resolve(reposPayload));
   });
 
   it('fetches repositories on mount', async () => {
@@ -80,7 +68,6 @@ describe('useRepositoriesByFormat', () => {
     });
 
     expect(mockRestClient.get).toHaveBeenCalledWith('/service/rest/v1/repositories');
-    expect(mockRestClient.get).toHaveBeenCalledWith('/service/rest/internal/ui/malware/counts');
   });
 
   it('groups repositories by format', async () => {
@@ -190,7 +177,7 @@ describe('useRepositoriesByFormat', () => {
       expect(result.current.loading).toBe(false);
     });
 
-    expect(mockRestClient.get).toHaveBeenCalledTimes(4);
+    expect(mockRestClient.get).toHaveBeenCalledTimes(2);
   });
 
   it('correctly counts offline repositories', async () => {
@@ -252,54 +239,6 @@ describe('useRepositoriesByFormat', () => {
     // All should be grouped under one format
     expect(result.current.data.length).toBe(1);
     expect(result.current.data[0].proxyCount + result.current.data[0].hostedCount + result.current.data[0].groupCount).toBe(3);
-  });
-
-  it('merges malware counts and HC-enabled proxy counts per format', async () => {
-    mockRestClient.get.mockImplementation((url) => {
-      if (String(url).includes('malware/counts')) {
-        return Promise.resolve({
-          counts: { 'maven-central': 7, 'npm-proxy': 2 },
-          totalCount: 9,
-          hdsAvailable: true,
-          hcEnabledRepos: ['maven-central', 'npm-proxy'],
-        });
-      }
-      return Promise.resolve(mockRepositories);
-    });
-
-    const { result } = renderHook(() => useRepositoriesByFormat());
-
-    await waitFor(() => {
-      expect(result.current.loading).toBe(false);
-    });
-
-    const mavenRow = result.current.data.find((r) => r.formatCode === 'maven2');
-    expect(mavenRow.malwareCountsAvailable).toBe(true);
-    expect(mavenRow.malwareCount).toBe(7);
-    expect(mavenRow.hcEnabledProxyCount).toBe(1);
-
-    const npmRow = result.current.data.find((r) => r.formatCode === 'npm');
-    expect(npmRow.malwareCount).toBe(2);
-    expect(npmRow.hcEnabledProxyCount).toBe(1);
-  });
-
-  it('omits malware aggregates when malware counts endpoint fails', async () => {
-    mockRestClient.get.mockImplementation((url) => {
-      if (String(url).includes('malware/counts')) {
-        return Promise.reject({ response: { status: 404 } });
-      }
-      return Promise.resolve(mockRepositories);
-    });
-
-    const { result } = renderHook(() => useRepositoriesByFormat());
-
-    await waitFor(() => {
-      expect(result.current.loading).toBe(false);
-    });
-
-    const mavenRow = result.current.data.find((r) => r.formatCode === 'maven2');
-    expect(mavenRow.malwareCountsAvailable).toBe(false);
-    expect(mavenRow.malwareCount).toBeUndefined();
   });
 });
 

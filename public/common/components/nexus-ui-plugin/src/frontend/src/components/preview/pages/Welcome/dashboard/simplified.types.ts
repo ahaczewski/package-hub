@@ -63,14 +63,6 @@ export interface RepositoryFormatSummary {
   onlineCount: number;
   /** Count of offline repositories */
   offlineCount: number;
-  /** True when GET /service/rest/internal/ui/malware/counts succeeded (Pro/Cloud with plugin) */
-  malwareCountsAvailable?: boolean;
-  /** Sum of per-repository malware counts for repos in this format (Health Check / HDS) */
-  malwareCount?: number;
-  /** Proxies in this format with Repository Health Check enabled */
-  hcEnabledProxyCount?: number;
-  /** True when Repository Health Check supports this format for malware scanning */
-  rhcSupported?: boolean;
 }
 
 // =============================================================================

@@ -303,8 +303,6 @@ export function getTabFromRoute(routeName: string): GADetailTab {
       return 'repositories';
     case GA_SEARCH_ROUTE_NAMES.MAVEN_DETAIL_FILES:
       return 'files';
-    case GA_SEARCH_ROUTE_NAMES.MAVEN_DETAIL_SECURITY:
-      return 'security';
     default:
       return 'overview';
   }

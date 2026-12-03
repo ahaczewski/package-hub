@@ -130,7 +130,6 @@ describe('RepositoriesByFormatPanel', () => {
     expect(screen.getByText('Hosted')).toBeInTheDocument();
     expect(screen.getByText('Group')).toBeInTheDocument();
     expect(screen.getByText('Total')).toBeInTheDocument();
-    expect(screen.getByText('Threats')).toBeInTheDocument();
     expect(screen.getByText('Online / Offline')).toBeInTheDocument();
   });
 

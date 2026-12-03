@@ -115,7 +115,7 @@ describe('HelpMenu', () => {
 
   describe('items rendered on both distributions', () => {
     it.each([[false, 'self-hosted'], [true, 'cloud']])(
-      'renders About, Documentation, Release Notes, Knowledge Base, Guides, Community, Issue Tracker and Support on %s (isCloud=%s)',
+      'renders About, Documentation, Release Notes, Knowledge Base and Community on %s (isCloud=%s)',
       (isCloud) => {
         mockIsCloud = isCloud;
         render(<HelpMenu />);
@@ -124,10 +124,7 @@ describe('HelpMenu', () => {
         expect(screen.getByText('Documentation')).toBeInTheDocument();
         expect(screen.getByText('Release Notes')).toBeInTheDocument();
         expect(screen.getByText('Knowledge Base')).toBeInTheDocument();
-        expect(screen.getByText('Sonatype Guides')).toBeInTheDocument();
         expect(screen.getByText('Community')).toBeInTheDocument();
-        expect(screen.getByText('Issue Tracker')).toBeInTheDocument();
-        expect(screen.getByText('Support')).toBeInTheDocument();
       }
     );
   });
@@ -259,10 +256,7 @@ describe('HelpMenu', () => {
     it.each([
       ['Release Notes', `${NXRM3_BASE}/release-notes`],
       ['Knowledge Base', `${NEXUS_BASE}/kb`],
-      ['Sonatype Guides', `${NXRM3_BASE}/guides`],
       ['Community', `${NEXUS_BASE}/community`],
-      ['Issue Tracker', `${NEXUS_BASE}/issues`],
-      ['Support', `${NEXUS_BASE}/support`],
     ])('%s points at %s', (label, url) => {
       render(<HelpMenu />);
       const link = getLinkByText(label);

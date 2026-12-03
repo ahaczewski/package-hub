@@ -163,13 +163,6 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
           editions: PRO_AND_COMMUNITY_EDITIONS,
         },
       },
-      {
-        id: 'proprietary',
-        path: 'repository/proprietary',
-        label: 'Proprietary',
-        description: 'Manage proprietary component settings',
-        visibilityRequirements: { requiresPermission: 'nexus:settings:read' },
-      },
     ],
   },
   {
@@ -369,16 +362,6 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
         visibilityRequirements: { requiresPermission: 'nexus:metrics:read' },
       },
       {
-        id: 'recovery-mode',
-        path: 'support/recoverymode',
-        label: 'Recovery Mode',
-        description: 'View status and toggle recovery mode for system maintenance and data repairs',
-        searchTerms: ['recovery', 'repair', 'reconcile', 'maintenance'],
-        adminOnly: true,
-        // 'nexus:*' === Permissions.ADMIN — array form mirrors the route's visibilityRequirements shape.
-        visibilityRequirements: { permissions: ['nexus:*'] },
-      },
-      {
         id: 'support-zip',
         path: 'support/supportzip',
         label: 'Support Zip',
@@ -451,18 +434,6 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
         label: 'Capabilities',
         description: 'Configure system capabilities and integrations',
         visibilityRequirements: { requiresPermission: 'nexus:capabilities:read' },
-      },
-      {
-        id: 'nodes',
-        path: 'system/nodes',
-        label: 'Nodes',
-        description: 'View cluster nodes and status',
-        searchTerms: ['cluster', 'ha', 'high availability'],
-        cloudExcluded: true,
-        // NEXUS-54048: match Classic/Default UI (adminRoutes.js NODES.ROOT), which gates on nexus:* —
-        // the Nodes screen is admin-only. A settings:read gate surfaced the tile to read-only users
-        // who would then hit a 403 opening the page.
-        visibilityRequirements: { requiresPermission: 'nexus:*' },
       },
       {
         id: 'preview-ui',

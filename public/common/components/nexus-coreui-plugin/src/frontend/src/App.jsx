@@ -24,7 +24,7 @@ import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 
 import './App.scss';
 import './components/shared/Toast.scss';
-import SystemNoticesSwitch from './components/widgets/SystemStatusAlerts/SystemNoticesSwitch';
+import SystemNotices from './components/widgets/SystemStatusAlerts/SystemNotices';
 import UpgradeModal from './components/pages/user/Welcome/UpgradeModal';
 import { useRedirectOnLogout } from './hooks/useRedirectOnLogout';
 import usePreventPushStateOnHash from './hooks/usePreventPushStateOnHash';
@@ -104,7 +104,7 @@ export function App() {
   // Render standard layout for all other routes
   return (
     <>
-      <SystemNoticesSwitch />
+      <SystemNotices />
 
       {headerEnabled && (
         <div

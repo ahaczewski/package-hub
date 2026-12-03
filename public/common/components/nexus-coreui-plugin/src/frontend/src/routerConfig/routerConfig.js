@@ -14,13 +14,13 @@
  * of Sonatype, Inc. Apache Maven is a trademark of the Apache Software Foundation. M2eclipse is a trademark of the
  * Eclipse Foundation. All other trademarks are the property of their respective owners.
  */
-import {createRouter, isSonatypeDevMode, MissingRoutePage} from '@sonatype/nexus-ui-plugin';
+import {createRouter, MissingRoutePage} from '@sonatype/nexus-ui-plugin';
 import {ROUTE_NAMES} from './routeNames/routeNames';
 import {browseRoutes} from './routes/browseRoutes';
 import {adminRoutes} from './routes/adminRoutes';
 import {userRoutes} from './routes/userRoutes';
 import {loginRoutes} from "./routes/loginRoutes";
-import {previewAdminRoutes, sonatypeInternalTestRoutes} from './routes/previewAdminRoutes';
+import {previewAdminRoutes} from './routes/previewAdminRoutes';
 import {previewBrowseRoutes} from './routes/previewBrowseRoutes';
 import {previewUserRoutes} from './routes/previewUserRoutes';
 import {getInitialRoute} from './getInitialRoute';
@@ -39,9 +39,6 @@ export function getRouter() {
     ...previewBrowseRoutes,
     ...previewAdminRoutes,
     ...previewUserRoutes,
-
-    // SONATYPE INTERNAL TEST PAGES — standalone (no Settings sidebar) at preview.test* level
-    ...(isSonatypeDevMode() ? sonatypeInternalTestRoutes : []),
   ];
 
   const missingRoute = {

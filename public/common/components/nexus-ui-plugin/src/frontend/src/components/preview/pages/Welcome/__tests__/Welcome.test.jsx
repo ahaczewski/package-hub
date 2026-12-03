@@ -78,16 +78,6 @@ jest.mock('../OutreachActions', () => {
   };
 });
 
-jest.mock('../MalwareStatusCard', () => ({
-  __esModule: true,
-  default: () => <div data-testid="malware-card" />,
-}));
-
-jest.mock('../HealthCheckStatusCard', () => ({
-  __esModule: true,
-  default: () => <div data-testid="hc-card" />,
-}));
-
 jest.mock('../../../shared/security/MalwareBanner', () => ({
   __esModule: true,
   default: () => <div data-testid="malware-banner" />,

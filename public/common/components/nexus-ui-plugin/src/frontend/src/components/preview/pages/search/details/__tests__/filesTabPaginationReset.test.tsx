@@ -63,15 +63,6 @@ jest.mock('../useComponentVersions', () => ({
   useComponentVersions: jest.fn(),
 }));
 
-jest.mock('../useComponentSecurity', () => ({
-  useComponentSecurity: jest.fn(() => ({
-    data: null,
-    error: null,
-    iqConnected: true,
-    refetch: jest.fn(),
-  })),
-}));
-
 jest.mock('../useGARepositoriesForVersion', () => ({
   useGARepositoriesForVersion: jest.fn(() => ({
     rows: [],

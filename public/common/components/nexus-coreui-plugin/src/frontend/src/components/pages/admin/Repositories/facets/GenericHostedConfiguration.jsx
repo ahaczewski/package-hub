@@ -56,20 +56,6 @@ export default function GenericHostedConfiguration({parentMachine}) {
         </NxFormSelect>
       </NxFormGroup>
 
-      {supportsNamespaceConfusion && (
-        <NxFieldset
-          label={EDITOR.PROPRIETARY_COMPONENTS_LABEL}
-          className="nxrm-form-group-is-proprietary"
-        >
-          <NxCheckbox
-            {...FormUtils.checkboxProps('component.proprietaryComponents', parentState)}
-            onChange={FormUtils.handleUpdate('component.proprietaryComponents', sendParent)}
-          >
-            {EDITOR.PROPRIETARY_COMPONENTS_DESCR}
-          </NxCheckbox>
-        </NxFieldset>
-      )}
-
       {format === 'docker' && <DockerRedeployLatesConfiguration parentMachine={parentMachine} />}
 
       <EvaluationConfiguration parentMachine={parentMachine} />

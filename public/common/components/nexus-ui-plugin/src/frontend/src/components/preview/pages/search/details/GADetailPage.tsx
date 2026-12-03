@@ -34,12 +34,10 @@ import { parseGaId as splitGaId } from './gaIdUtils';
 import { buildBrowseTarget, buildComponentPath } from './detailHelpers';
 import { useGADetail } from './useGADetail';
 import { useComponentVersions } from './useComponentVersions';
-import { useComponentSecurity } from './useComponentSecurity';
 import GAOverviewTab from './GAOverviewTab';
 import GAVersionsTab from './GAVersionsTab';
 import GARepositoriesTab from './GARepositoriesTab';
 import GAFilesTab from './GAFilesTab';
-import GASecurityTab from './GASecurityTab';
 import { useGARepositoriesForVersion } from './useGARepositoriesForVersion';
 
 interface GADetailPageProps {
@@ -99,7 +97,7 @@ export function GADetailPage({ gaId: gaIdParam, version }: GADetailPageProps) {
   // Owned here, above Tabs.Root: Radix unmounts inactive Tabs.Content (no forceMount is
   // passed below), so a machine owned inside the Versions tab would lose its page cache on
   // every tab switch. gaId is the decoded 'format:group:name' string every consumer here
-  // expects — useGADetail and useComponentSecurity both split it themselves.
+  // expects — useGADetail splits it itself.
   const versionsState = useComponentVersions({ gaId });
 
   /**
@@ -125,21 +123,12 @@ export function GADetailPage({ gaId: gaIdParam, version }: GADetailPageProps) {
    */
   const effectiveVersion = selectedVersion ?? initialVersion ?? newestVersion ?? null;
 
-  const securityResult = useComponentSecurity({ gaId, version: selectedVersion });
   const {
     rows: repoRows,
     totalCount: repoCount,
     loading: repoLoading,
     error: repoError,
   } = useGARepositoriesForVersion({ gaId, selectedVersion: effectiveVersion });
-
-
-  const securityCount =
-    securityResult.data &&
-    (securityResult.data.criticalCount +
-      securityResult.data.severeCount +
-      securityResult.data.moderateCount +
-      securityResult.data.lowCount);
 
   /**
    * Canonicalise the URL once the newest version is known, so `?version` is always present and
@@ -444,16 +433,6 @@ export function GADetailPage({ gaId: gaIdParam, version }: GADetailPageProps) {
                       </Badge>
                     </Flex>
                   </Tabs.Trigger>
-                  <Tabs.Trigger value="security">
-                    <Flex align="center" gap="2">
-                      Security
-                      {typeof securityCount === 'number' && (
-                        <Badge color="gray" variant="soft" size="1" radius="full">
-                          {securityCount}
-                        </Badge>
-                      )}
-                    </Flex>
-                  </Tabs.Trigger>
                 </Tabs.List>
               </Box>
 
@@ -517,19 +496,6 @@ export function GADetailPage({ gaId: gaIdParam, version }: GADetailPageProps) {
                     selectedVersion={selectedVersion}
                     selectedRepository={selectedRepository}
                     loading={assetsLoading}
-                  />
-                </Tabs.Content>
-
-                <Tabs.Content value="security">
-                  <GASecurityTab
-                    gaId={gaId}
-                    selectedVersion={selectedVersion}
-                    securityData={securityResult.data}
-                    securityLoading={securityResult.loading}
-                    securityError={securityResult.error}
-                    securityStatus={securityResult.status}
-                    iqConnected={securityResult.iqConnected}
-                    onRefetch={securityResult.refetch}
                   />
                 </Tabs.Content>
               </Box>

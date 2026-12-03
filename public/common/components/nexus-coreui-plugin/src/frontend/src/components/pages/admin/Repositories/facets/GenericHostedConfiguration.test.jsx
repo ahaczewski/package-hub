@@ -60,30 +60,6 @@ describe('GenericHostedConfiguration', () => {
     expect(screen.getByText(EDITOR.DEPLOYMENT_POLICY_LABEL)).toBeInTheDocument();
   });
 
-  it('should show proprietary components checkbox for non-Docker formats', () => {
-    const parentMachine = createParentMachine('maven2');
-    render(<GenericHostedConfiguration parentMachine={parentMachine} />);
-
-    expect(screen.getByText(EDITOR.PROPRIETARY_COMPONENTS_LABEL)).toBeInTheDocument();
-    expect(screen.getByText(EDITOR.PROPRIETARY_COMPONENTS_DESCR)).toBeInTheDocument();
-  });
-
-  it('should show proprietary components checkbox for npm format', () => {
-    const parentMachine = createParentMachine('npm');
-    render(<GenericHostedConfiguration parentMachine={parentMachine} />);
-
-    expect(screen.getByText(EDITOR.PROPRIETARY_COMPONENTS_LABEL)).toBeInTheDocument();
-    expect(screen.getByText(EDITOR.PROPRIETARY_COMPONENTS_DESCR)).toBeInTheDocument();
-  });
-
-  it('should show proprietary components checkbox for pypi format', () => {
-    const parentMachine = createParentMachine('pypi');
-    render(<GenericHostedConfiguration parentMachine={parentMachine} />);
-
-    expect(screen.getByText(EDITOR.PROPRIETARY_COMPONENTS_LABEL)).toBeInTheDocument();
-    expect(screen.getByText(EDITOR.PROPRIETARY_COMPONENTS_DESCR)).toBeInTheDocument();
-  });
-
   it('should hide proprietary components checkbox for Docker format', () => {
     const parentMachine = createParentMachine('docker');
     render(<GenericHostedConfiguration parentMachine={parentMachine} />);

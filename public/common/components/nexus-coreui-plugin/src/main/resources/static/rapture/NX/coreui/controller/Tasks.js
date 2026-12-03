@@ -39,8 +39,7 @@ Ext.define('NX.coreui.controller.Tasks', {
     'Task',
     'TaskType',
     'Repository',
-    'Blobstore',
-    'ReconcilePlans'
+    'Blobstore'
   ],
   models: [
     'Task'
@@ -228,13 +227,12 @@ Ext.define('NX.coreui.controller.Tasks', {
 
   /**
    * @private
-   * Displays task settings, attempting to load reconcile plan information if applicable.
+   * Displays task settings.
    * @param {NX.coreui.model.Task} model task model
    */
   showSettings: function(model) {
     var me = this;
 
-    me.subscribeToReconciliationPlans(model);
     me.getSettings().loadRecord(model);
   },
 
@@ -297,7 +295,6 @@ Ext.define('NX.coreui.controller.Tasks', {
     }));
     const taskModel = me.getTaskModel().create({typeId: model.getId(), enabled: true});
 
-    me.subscribeToReconciliationPlans(taskModel)
     panel.down('nx-settingsform').loadRecord(taskModel);
   },
 
@@ -432,8 +429,7 @@ Ext.define('NX.coreui.controller.Tasks', {
     var me = this;
     return [
       {observable: me.getStore('Task'), events: ['load']},
-      {observable: Ext.History, events: ['change']},
-      {observable: me.getStore('ReconcilePlans'), events: ['load']}
+      {observable: Ext.History, events: ['change']}
     ];
   },
 
@@ -504,7 +500,6 @@ Ext.define('NX.coreui.controller.Tasks', {
                 me.getContent().getEl().unmask();
                 if (Ext.isObject(response) && response.success) {
                   me.getStore('Task').load();
-                  me.getStore('ReconcilePlans').load();
                   NX.Messages.success(NX.I18n.format('Tasks_Run_Success', description));
                 }
               });
@@ -606,32 +601,5 @@ Ext.define('NX.coreui.controller.Tasks', {
         });
       }
     });
-  },
-
-  subscribeToReconciliationPlans: function(model) {
-    const me = this,
-        store = me.getStore('ReconcilePlans');
-
-    var typeId = model.get('typeId');
-    if ("blobstore.executeReconciliationPlan" === typeId || "blobstore.planReconciliation" === typeId) {
-      store.on('load', me.updateReconciliationPlanInformation, me, { single: true });
-      store.load();
-    }
-  },
-
-  updateReconciliationPlanInformation: function(store, records) {
-    const summary = records[0] ? records[0].data : {};
-    const me = this;
-
-    const reconcilePlanInfo = me.getContent().down("#reconcilePlanInformation");
-    if (reconcilePlanInfo) {
-      reconcilePlanInfo.setValues({
-        planCount: summary.planCount || 0,
-        blobStoreCount: summary.blobStoreCount || 0,
-        repositoryCount: summary.repositoryCount || 0,
-        startDate: summary.minStartDate || null,
-        endDate: summary.maxEndDate || null
-      });
-    }
   }
 });

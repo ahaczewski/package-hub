@@ -89,23 +89,6 @@ describe('AdminRepositoriesDirectoryPage', () => {
     });
   });
 
-  describe('Proprietary Repositories', () => {
-    it('shows given permissions', async () => {
-      givenPermissions({[Permissions.SETTINGS.READ]: true});
-
-      await runLinkVisiblityTestForRepositoriesPage(UIStrings.PROPRIETARY_REPOSITORIES.MENU);
-    });
-
-    it('does not show without permissions', async () => {
-      givenPermissions({
-        [Permissions.SETTINGS.READ]: false,
-        [Permissions.BLOB_STORES.READ]: true  // Grant at least one permission so page renders
-      });
-
-      await runLinkNotVisibleTestForRepositoriesPage(UIStrings.PROPRIETARY_REPOSITORIES.MENU);
-    });
-  });
-
   describe('Content Selectors', () => {
     it('shows given permissions', async () => {
       givenPermissions({ [Permissions.SELECTORS.READ]: true });

@@ -46,11 +46,6 @@ export default function AdminRepositoriesDirectoryPage() {
           />
 
           <DirectoryList.DirectoryListItem
-              {...UIStrings.PROPRIETARY_REPOSITORIES.MENU}
-              routeName={ADMIN.REPOSITORY.PROPRIETARY.ROOT}
-          />
-
-          <DirectoryList.DirectoryListItem
               text={UIStrings.CONTENT_SELECTORS.MENU.text}
               description={UIStrings.CONTENT_SELECTORS.MENU.description}
               routeName={ADMIN.REPOSITORY.SELECTORS.LIST}

@@ -131,12 +131,6 @@ describe('useRepositoryForm', () => {
       expect(result.current.isCloud).toBe(false);
     });
 
-    it('shouldExposeHasFirewallLicenseFromExtJSState', () => {
-      const { result } = renderHook(() => useRepositoryForm(DEFAULT_OPTIONS));
-
-      expect(result.current.hasFirewallLicense).toBe(true);
-    });
-
     it('shouldExposeFormDataFromMachineContext', () => {
       const { result } = renderHook(() => useRepositoryForm(DEFAULT_OPTIONS));
 
@@ -203,10 +197,10 @@ describe('useRepositoryForm', () => {
       const { result } = renderHook(() => useRepositoryForm(DEFAULT_OPTIONS));
 
       act(() => {
-        result.current.setActiveTab('firewall');
+        result.current.setActiveTab('audit');
       });
 
-      expect(result.current.activeTab).toBe('firewall');
+      expect(result.current.activeTab).toBe('audit');
     });
 
     it('shouldInitializeOriginChangeWarningToFalse', () => {
@@ -225,13 +219,10 @@ describe('useRepositoryForm', () => {
       expect(result.current.originChangeWarning).toBe(true);
     });
 
-    // NEXUS-54536 Fix 3: ?tab=firewall deep-link for an unsupported format must fall back to
-    // 'settings' instead of rendering a blank panel (RepositoryForm conditionally omits the
-    // Firewall tab for unsupported formats).
-    it('shouldFallBackToSettingsWhenFirewallTabRequestedForUnsupportedFormat', () => {
+    it('shouldFallBackToSettingsWhenRemovedFirewallTabIsRequested', () => {
       mockRouterParams = { tab: 'firewall' };
       const { result } = renderHook(() =>
-        useRepositoryForm({ ...DEFAULT_OPTIONS, format: 'apt', repositoryName: 'apt-proxy' })
+        useRepositoryForm({ ...DEFAULT_OPTIONS, format: 'npm', repositoryName: 'npm-proxy' })
       );
 
       expect(result.current.activeTab).toBe('settings');
@@ -254,15 +245,6 @@ describe('useRepositoryForm', () => {
       );
 
       expect(result.current.activeTab).toBe('evaluation');
-    });
-
-    it('shouldHonourFirewallTabDeepLinkForSupportedFormat', () => {
-      mockRouterParams = { tab: 'firewall' };
-      const { result } = renderHook(() =>
-        useRepositoryForm({ ...DEFAULT_OPTIONS, format: 'maven2', repositoryName: 'maven-proxy' })
-      );
-
-      expect(result.current.activeTab).toBe('firewall');
     });
   });
 
@@ -416,14 +398,6 @@ describe('useRepositoryForm', () => {
   });
 
   describe('shared hook integration', () => {
-    it('shouldReturnFalseForHasFirewallLicenseWhenHookReturnsFalse', () => {
-      mockUseHasFirewallLicense.mockReturnValueOnce(false);
-
-      const { result } = renderHook(() => useRepositoryForm(DEFAULT_OPTIONS));
-
-      expect(result.current.hasFirewallLicense).toBe(false);
-    });
-
     it('shouldReturnFalseForIsCloudWhenHookReturnsFalse', () => {
       mockUseIsCloud.mockReturnValueOnce(false);
 
