@@ -21,7 +21,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.locks.Lock;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -47,7 +48,6 @@ import org.sonatype.nexus.repository.view.payloads.BytesPayload;
 import org.sonatype.nexus.repository.view.payloads.TempBlob;
 
 import com.google.common.hash.Hashing;
-import com.google.common.util.concurrent.Striped;
 import org.apache.shiro.authz.AuthorizationException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -87,7 +87,7 @@ public class DockerHostedHandler
 
   private final DockerUploads uploads;
 
-  private final Striped<Lock> uploadLocks = Striped.lock(64);
+  private final Set<String> activeUploads = ConcurrentHashMap.newKeySet();
 
   @Autowired
   public DockerHostedHandler(final DockerUploads uploads) {
@@ -331,13 +331,14 @@ public class DockerHostedHandler
       final DockerPath path) throws IOException
   {
     // a completing upload is hashed and then linked into the blob store, so no other request may write to it
-    Lock lock = uploadLocks.get(path.reference());
-    lock.lock();
+    if (!activeUploads.add(path.reference())) {
+      return error(429, "TOOMANYREQUESTS", "another request is writing to this upload");
+    }
     try {
       return lockedUpload(request, content, repository, prefix, path);
     }
     finally {
-      lock.unlock();
+      activeUploads.remove(path.reference());
     }
   }
 

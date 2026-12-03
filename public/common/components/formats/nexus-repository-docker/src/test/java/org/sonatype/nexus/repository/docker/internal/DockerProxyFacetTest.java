@@ -37,6 +37,8 @@ public class DockerProxyFacetTest
     assertThat(trusted("https://quay.io", "https://evil.io/token"), is(false));
     assertThat(trusted("https://registry-1.docker.io", "https://docker.io.attacker.example/token"), is(false));
     assertThat(trusted("http://localhost:5000", "http://other:5000/token"), is(false));
+    assertThat(trusted("https://example.co.uk", "https://attacker.co.uk/token"), is(false));
+    assertThat(trusted("https://10.0.0.5", "https://1.0.0.5/token"), is(false));
   }
 
   private static boolean trusted(final String registry, final String realm) {

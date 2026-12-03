@@ -49,6 +49,7 @@ import org.sonatype.nexus.validation.ssrf.AntiSsrfService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
+import com.google.common.net.InternetDomainName;
 import jakarta.validation.ValidationException;
 import org.apache.http.Header;
 import org.apache.http.HttpHeaders;
@@ -258,7 +259,14 @@ public class DockerProxyFacet
     if (response.getStatusLine().getStatusCode() == 401 && challenge != null
         && challenge.getValue().regionMatches(true, 0, "Bearer ", 0, 7))
     {
-      Token fresh = fetchToken(client, httpContext, request.getURI(), challenge.getValue());
+      Token fresh;
+      try {
+        fresh = fetchToken(client, httpContext, request.getURI(), challenge.getValue());
+      }
+      catch (IOException | RuntimeException e) {
+        HttpClientUtils.closeQuietly(response);
+        throw e;
+      }
       if (fresh != null) {
         HttpClientUtils.closeQuietly(response);
         tokens.put(scopeKey, fresh);
@@ -377,7 +385,9 @@ public class DockerProxyFacet
     }
     int dot = host.indexOf('.');
     String parent = dot < 0 ? "" : host.substring(dot + 1);
-    return parent.contains(".") && (realmHost.equals(parent) || realmHost.endsWith("." + parent));
+    // siblings under a shared suffix such as co.uk belong to somebody else
+    return parent.contains(".") && InternetDomainName.isValid(parent)
+        && !InternetDomainName.from(parent).isPublicSuffix() && (realmHost.equals(parent) || realmHost.endsWith("." + parent));
   }
 
   private static HttpClientContext withoutCredentials() {

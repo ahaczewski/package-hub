@@ -28,6 +28,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.locks.ReadWriteLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 import javax.annotation.Nullable;
 
@@ -44,6 +46,8 @@ import org.sonatype.nexus.repository.docker.DockerFormat;
 import org.sonatype.nexus.repository.docker.internal.DockerManifests.InvalidManifestException;
 import org.sonatype.nexus.repository.view.payloads.TempBlob;
 
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
@@ -77,6 +81,12 @@ public class DockerContentFacetImpl
   private volatile boolean latestRedeployable;
 
   private final DockerUploads uploads;
+
+  // clients skip uploading what they find here, so a cleanup must not delete it before the push that needs it ends
+  private final Cache<String, OffsetDateTime> lastUsed =
+      CacheBuilder.newBuilder().expireAfterWrite(Duration.ofDays(1)).build();
+
+  private final ReadWriteLock cleanupLock = new ReentrantReadWriteLock();
 
   @Autowired
   public DockerContentFacetImpl(
@@ -118,7 +128,7 @@ public class DockerContentFacetImpl
 
   @Override
   public Optional<FluentAsset> blob(final String digest) {
-    return assets().path(blobPath(digest)).find();
+    return findForUse(blobPath(digest));
   }
 
   @Override
@@ -133,7 +143,19 @@ public class DockerContentFacetImpl
 
   @Override
   public Optional<FluentAsset> manifest(final String name, final String reference) {
-    return assets().path(manifestPath(name, reference)).find();
+    return findForUse(manifestPath(name, reference));
+  }
+
+  private Optional<FluentAsset> findForUse(final String path) {
+    cleanupLock.readLock().lock();
+    try {
+      Optional<FluentAsset> asset = assets().path(path).find();
+      asset.ifPresent(found -> lastUsed.put(path, OffsetDateTime.now()));
+      return asset;
+    }
+    finally {
+      cleanupLock.readLock().unlock();
+    }
   }
 
   @Override
@@ -254,8 +276,49 @@ public class DockerContentFacetImpl
       }
     }
 
+    // a push by digest may not have tagged its manifests yet
+    manifests.values().stream().filter(manifest -> !manifest.created().isBefore(cutoff))
+        .forEach(manifest -> reachable.add(manifest.path()));
+
     Set<String> liveManifests = new HashSet<>();
     Set<String> liveBlobs = new HashSet<>();
+    int deleted = 0;
+    try {
+      mark(reachable, manifests, referrers, liveManifests, liveBlobs);
+      for (FluentAsset manifest : manifests.values()) {
+        if (liveManifests.contains(manifest.path())) {
+          continue;
+        }
+        if (deleteUnlessUsed(manifest, cutoff)) {
+          deleted++;
+        }
+        else {
+          reachable.add(manifest.path());
+          mark(reachable, manifests, referrers, liveManifests, liveBlobs);
+        }
+      }
+    }
+    catch (InvalidManifestException e) {
+      log.warn("Keeping the remaining content of {}, as a manifest in use is unreadable: {}",
+          getRepository().getName(), e.getMessage());
+      return deleted;
+    }
+    for (Map.Entry<String, FluentAsset> blob : blobs.entrySet()) {
+      FluentAsset asset = blob.getValue();
+      if (!liveBlobs.contains(blob.getKey()) && asset.created().isBefore(cutoff) && deleteUnlessUsed(asset, cutoff)) {
+        deleted++;
+      }
+    }
+    return deleted;
+  }
+
+  private static void mark(
+      final Deque<String> reachable,
+      final Map<String, FluentAsset> manifests,
+      final Map<String, List<String>> referrers,
+      final Set<String> liveManifests,
+      final Set<String> liveBlobs) throws IOException, InvalidManifestException
+  {
     while (!reachable.isEmpty()) {
       String path = reachable.pop();
       FluentAsset manifest = manifests.get(path);
@@ -263,38 +326,28 @@ public class DockerContentFacetImpl
         continue;
       }
       reachable.addAll(referrers.getOrDefault(path, List.of()));
-      DockerManifests.Manifest parsed = read(manifest);
-      if (parsed == null) {
-        continue;
+      DockerManifests.Manifest parsed;
+      try (InputStream in = manifest.download().openInputStream()) {
+        parsed = DockerManifests.parse(in.readAllBytes(), manifest.download().getContentType());
       }
       liveBlobs.addAll(parsed.blobs());
       String name = imageName(manifest);
       parsed.manifests().forEach(child -> reachable.add(manifestPath(name, child)));
     }
-
-    int deleted = 0;
-    for (FluentAsset manifest : manifests.values()) {
-      if (!liveManifests.contains(manifest.path()) && manifest.created().isBefore(cutoff) && manifest.delete()) {
-        deleted++;
-      }
-    }
-    for (Map.Entry<String, FluentAsset> blob : blobs.entrySet()) {
-      FluentAsset asset = blob.getValue();
-      if (!liveBlobs.contains(blob.getKey()) && asset.created().isBefore(cutoff) && asset.delete()) {
-        deleted++;
-      }
-    }
-    return deleted;
   }
 
-  @Nullable
-  private DockerManifests.Manifest read(final FluentAsset manifest) throws IOException {
-    try (InputStream in = manifest.download().openInputStream()) {
-      return DockerManifests.parse(in.readAllBytes(), manifest.download().getContentType());
+  private boolean deleteUnlessUsed(final FluentAsset asset, final OffsetDateTime cutoff) {
+    cleanupLock.writeLock().lock();
+    try {
+      OffsetDateTime used = lastUsed.getIfPresent(asset.path());
+      if (used != null && !used.isBefore(cutoff)) {
+        return false;
+      }
+      asset.delete();
+      return true;
     }
-    catch (InvalidManifestException e) {
-      log.warn("Keeping the content of unreadable manifest {}: {}", manifest.path(), e.getMessage());
-      return null;
+    finally {
+      cleanupLock.writeLock().unlock();
     }
   }
 
