@@ -29,11 +29,6 @@ import { ROUTE_NAMES } from '../routeNames/routeNames';
 import { lazyLoad } from './lazyLoad';
 
 // Lazy load all route components for better code splitting
-const IqServer = lazyLoad(() => import('../../components/pages/admin/IqServer/IqServer'));
-const IqServerConnected = lazyLoad(() => import('../../components/pages/admin/IqServer/IqServerConnected'));
-const SonatypeLifecycle = lazyLoad(() => import('../../components/pages/admin/IqServer/SonatypeLifecycle'));
-const HostedRepositoriesEvaluation = lazyLoad(() => import('../../components/pages/admin/HostedRepositoriesEvaluation/HostedRepositoriesEvaluation'));
-const HostedRepositoryEvaluationGroup = lazyLoad(() => import('../../components/pages/admin/IqServer/HostedRepositoriesEvaluation'));
 const RepositoriesExt = lazyLoad(() => import('../../components/pages/admin/Repositories/RepositoriesExt'));
 const DataStoreConfiguration = lazyLoad(() => import('../../components/pages/admin/DataStoreConfiguration/DataStoreConfiguration'));
 const ProprietaryRepositories = lazyLoad(() => import('../../components/pages/admin/ProprietaryRepositories/ProprietaryRepositories'));
@@ -889,88 +884,6 @@ export const adminRoutes = [
         permissions: [Permissions.SETTINGS.READ],
       },
       title: ADMIN.SYSTEM.PREVIEWUI.TITLE,
-    },
-  },
-
-  // === iq ===
-  {
-    name: ADMIN.IQ.ROOT,
-    url: '/iq?fromConnected',
-    component: IqServer,
-    params: {
-      fromConnected: {
-        value: null,
-        squash: true,
-      },
-    },
-    data: {
-      visibilityRequirements: {
-        permissions: [Permissions.SETTINGS.READ],
-      },
-      title: ADMIN.IQ.TITLE,
-    },
-  },
-
-  {
-    name: ADMIN.IQ.CONNECTED,
-    url: '/iq/connected',
-    component: IqServerConnected,
-    data: {
-      visibilityRequirements: {
-        permissions: [Permissions.SETTINGS.READ],
-        statesEnabled: [
-          {
-            key: 'hostedRepositoryEvaluationEnabled',
-            defaultValue: false,
-          },
-        ],
-      },
-      title: ADMIN.IQ.TITLE,
-    },
-  },
-
-  {
-    name: ADMIN.IQ.SONATYPE_LIFECYCLE.ROOT,
-    url: '/iq/sonatype-lifecycle',
-    component: SonatypeLifecycle,
-    data: {
-      visibilityRequirements: {
-        permissions: [Permissions.SETTINGS.READ],
-        statesEnabled: [
-          {
-            key: 'hostedRepositoryEvaluationEnabled',
-            defaultValue: true,
-          },
-        ],
-      },
-      title: ADMIN.IQ.SONATYPE_LIFECYCLE.TITLE,
-    },
-  },
-
-  {
-    name: ADMIN.IQ.HOSTED_REPOS_EVAL.ROOT,
-    url: '/iq/sonatype-lifecycle/hosted-repos-eval?activeTab',
-    component: HostedRepositoryEvaluationGroup,
-    params: {
-      activeTab: {
-        value: null,
-        squash: true,
-        dynamic: true,
-      },
-    },
-    data: {
-      visibilityRequirements: {
-        // requiresUser only — permission enforcement is server-side (nexus:settings:read),
-        // and the page renders a permission-denied banner on 403 (CLM-49697).
-        requiresUser: true,
-        statesEnabled: [
-          {
-            key: 'hostedRepositoryEvaluationEnabled',
-            defaultValue: false,
-          },
-        ],
-      },
-      title: ADMIN.IQ.HOSTED_REPOS_EVAL.TITLE,
     },
   },
 ];

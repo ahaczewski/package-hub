@@ -78,8 +78,6 @@ import {
   HttpPage as HttpPageRaw,
   NodesPage,
   UpgradePage,
-  IqServerPage,
-  HostedRepoEvaluationSetupPage,
   PRO_AND_COMMUNITY_EDITIONS,
   PRO_FAMILY_EDITIONS,
 } from '@sonatype/nexus-ui-plugin';
@@ -1096,60 +1094,6 @@ export const previewAdminRoutes = [
       // baseline Settings gate, which is what this route used before the alignment.
       visibilityRequirements: {
         requiresPermission: Permissions.SETTINGS.READ,
-      },
-    },
-  },
-
-  // =============================================================================
-  // IQ SERVER (top-level admin route, not nested under system)
-  // =============================================================================
-  // Single tabbed page (NEXUS-55151) — Overview + Connection Settings tabs.
-  // ?tab= param selects the active tab; when absent, the page defaults based on
-  // the persisted IQ Server enabled state.
-  {
-    name: 'preview.admin.iq',
-    url: '/iq?tab',
-    component: IqServerPage,
-    params: {
-      tab: { value: null, type: 'string', dynamic: true },
-    },
-    data: {
-      title: 'IQ Server',
-      visibilityRequirements: {
-        requiresPermission: 'nexus:settings:read',
-      },
-    },
-  },
-
-  // Legacy routes — preserve bookmarks by redirecting into the new tabbed page.
-  {
-    name: 'preview.admin.iqConnected',
-    url: '/iq/connected',
-    redirectTo: { state: 'preview.admin.iq', params: { tab: 'overview' } },
-  },
-  {
-    name: 'preview.admin.iqConnection',
-    url: '/iq/connection',
-    redirectTo: { state: 'preview.admin.iq', params: { tab: 'connection-settings' } },
-  },
-  {
-    name: 'preview.admin.iqOverview',
-    url: '/iq-overview',
-    redirectTo: 'preview.admin.iq',
-  },
-
-  // Screen 3 — Hosted Repository Evaluation workflow (Repositories + Settings tabs).
-  {
-    name: 'preview.admin.iqHostedReposEval',
-    url: '/iq/hosted-repos-eval?tab',
-    component: HostedRepoEvaluationSetupPage,
-    data: {
-      title: 'Hosted Repository Evaluation',
-      visibilityRequirements: {
-        requiresPermission: 'nexus:settings:read',
-        statesEnabled: [
-          { key: 'hostedRepositoryEvaluationEnabled', defaultValue: false },
-        ],
       },
     },
   },

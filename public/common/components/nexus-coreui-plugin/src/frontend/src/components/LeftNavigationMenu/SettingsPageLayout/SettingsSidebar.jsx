@@ -14,7 +14,6 @@ import React from 'react';
 import { NxH3, NxPageSidebar } from '@sonatype/react-shared-components';
 import {
   ExtJS,
-  LeftNavigationMenuItem,
   LeftNavigationMenuCollapsibleItem,
   LeftNavigationMenuCollapsibleChildItem,
   isExtjsCapabilitiesEnabled,
@@ -229,10 +228,6 @@ export default function SettingsSidebar() {
         />
       </LeftNavigationMenuCollapsibleItem>
 
-      <LeftNavigationMenuItem
-        text={UIStrings.IQ_SERVER.MENU.text}
-        name={ADMIN.IQ.ROOT}
-      />
     </NxPageSidebar>
   );
 }

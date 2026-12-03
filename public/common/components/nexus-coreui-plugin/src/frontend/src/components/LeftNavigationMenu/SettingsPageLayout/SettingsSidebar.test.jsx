@@ -775,18 +775,6 @@ describe('SettingsSidebar', () => {
 
     });
 
-    describe('IQ link', () => {
-      it('should render if user has permission', async () => {
-        givenPermissions({ 'nexus:settings:read': true });
-        renderComponent();
-        await assertLinkVisible('IQ Server', '/#admin/iq');
-      });
-
-      it('should not render if user has no admin permission', async () => {
-        renderComponent();
-        await assertLinkNotVisible('IQ Server');
-      });
-    });
   });
 
   function renderComponent() {

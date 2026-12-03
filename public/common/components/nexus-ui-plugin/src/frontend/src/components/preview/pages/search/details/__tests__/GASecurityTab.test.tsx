@@ -439,33 +439,10 @@ describe('GASecurityTab', () => {
 
       expect(screen.getByText(/IQ Server Not Connected/i)).toBeInTheDocument();
       expect(
-        screen.getByText(/connect IQ Server to see policy violations/i)
+        screen.getByText(/Package Hub does not connect to/i)
       ).toBeInTheDocument();
     });
 
-    it('renders "Connect IQ Server" button', () => {
-      mockHookResult = { ...defaultHookResult, iqConnected: false, status: 'not-connected' };
-      renderTab();
-
-      expect(
-        screen.getByRole('button', { name: /connect IQ server/i })
-      ).toBeInTheDocument();
-    });
-
-    it('clicking "Connect IQ Server" navigates by state name, not by a hardcoded hash', async () => {
-      mockHookResult = { ...defaultHookResult, iqConnected: false, status: 'not-connected' };
-      const hashBefore = window.location.hash;
-      renderTab();
-
-      await userEvent.click(
-        screen.getByRole('button', { name: /connect IQ server/i })
-      );
-
-      // `preview.admin.iq` is declared with url '/iq-overview', so assembling
-      // '#preview/admin/iq' from the state name 404s. Only the router knows the URL.
-      expect(mockGo).toHaveBeenCalledWith('preview.admin.iq');
-      expect(window.location.hash).toBe(hashBefore);
-    });
   });
 
   // -------------------------------------------------------------------------

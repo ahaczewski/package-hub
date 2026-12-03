@@ -454,12 +454,7 @@ function GASecurityTabContent({
       <SecurityEmptyState
         testId="security-not-connected"
         heading="IQ Server Not Connected"
-        body="Connect IQ Server to see policy violations and security analysis for this component."
-        action={
-          <Button variant="soft" size="2" onClick={goToIqSettings}>
-            Connect IQ Server
-          </Button>
-        }
+        body="Policy violations and security analysis come from Sonatype IQ Server, which Package Hub does not connect to."
       />
     );
   }

@@ -484,14 +484,6 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
         visibilityRequirements: { requiresPermission: 'nexus:*' },
       },
       {
-        id: 'iq-server',
-        path: 'iq/connected',
-        label: 'IQ Server',
-        description: 'Configure Sonatype IQ Server integration',
-        searchTerms: ['lifecycle', 'policy'],
-        visibilityRequirements: { requiresPermission: 'nexus:settings:read' },
-      },
-      {
         id: 'preview-ui',
         path: 'system/previewui',
         label: 'Nexus One UI',

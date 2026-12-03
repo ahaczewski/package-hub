@@ -316,8 +316,6 @@ export const HttpPage               = React.lazy(() => import('./components/prev
 export const NodesPage              = React.lazy(() => import('./components/preview/pages/settings/system/nodes/NodesPage'));
 export const UpgradePage            = React.lazy(() => import('./components/preview/pages/settings/system/upgrade/UpgradePage'));
 export const TrashPage              = React.lazy(() => import('./components/preview/pages/settings/system/trash/TrashPage'));
-export const IqServerPage           = React.lazy(() => import('./components/preview/pages/settings/system/iq-server/IqServerPage'));
-export const HostedRepoEvaluationSetupPage = React.lazy(() => import('./components/preview/pages/settings/system/iq-server/HostedRepoEvaluationSetupPage'));
 
 // Settings — User account (shared by admin settings and user menu routes)
 export const UserAccountPage = React.lazy(() => import('./components/preview/pages/settings/user-account/UserAccountPage'));
