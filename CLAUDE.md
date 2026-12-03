@@ -1,8 +1,9 @@
-# package-hub
+# Package Hub
 
-Fork of Sonatype Nexus Repository OSS (`upstream` = github.com/sonatype/nexus-public). Goal: track
-upstream releases, restore formats the OSS edition dropped, keep it telemetry-free. Push to
-`origin` (self-hosted Gitea), never to `upstream`.
+Fork of Sonatype Nexus Repository OSS (`upstream` = github.com/sonatype/nexus-public). Name:
+"Package Hub" in prose, UI and docs; `package-hub` only for the repository, directories and other
+identifiers. Goal: track upstream releases, restore formats the OSS edition dropped, keep it
+telemetry-free. Push to `origin` (self-hosted Gitea), never to `upstream`.
 
 ## Build
 
@@ -41,7 +42,7 @@ upstream releases, restore formats the OSS edition dropped, keep it telemetry-fr
 Upstream release branches `release-<version>` form a linear history; `upstream/main` is stale.
 
 1. `git fetch upstream --tags`
-2. `git merge upstream/release-<version>`; resolve conflicts keeping package-hub changes.
+2. `git merge upstream/release-<version>`; resolve conflicts keeping Package Hub changes.
 3. Re-check new upstream code for telemetry (`git grep -i -E 'telemetry|analytics|scarf'`).
 4. Build and test (`./mvnw clean install`), smoke-run the assembly.
 5. Push `main`, tag `v<version>` and push the tag. Do not push upstream's `release-*` tags.

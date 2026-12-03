@@ -1,10 +1,10 @@
-# package-hub
+# Package Hub
 
-package-hub is a community fork of the open source edition of Sonatype Nexus Repository
+Package Hub is a community fork of the open source edition of Sonatype Nexus Repository
 ([sonatype/nexus-public](https://github.com/sonatype/nexus-public)). It tracks upstream releases
 and brings back repository formats that the open source edition used to ship.
 
-package-hub is not affiliated with or endorsed by Sonatype, Inc. "Sonatype" and "Nexus" are
+Package Hub is not affiliated with or endorsed by Sonatype, Inc. "Sonatype" and "Nexus" are
 trademarks of Sonatype, Inc.
 
 Differences from upstream:
@@ -54,7 +54,7 @@ The server listens on port 8081 and keeps its data in
 ## Tracking upstream
 
 Upstream publishes each release as a `release-<version>` branch and tag; the release branches form
-one linear history. `main` merges each release and carries package-hub changes on top, and every
+one linear history. `main` merges each release and carries Package Hub changes on top, and every
 synced release is tagged `v<version>` (for example `v3.98.1-01`).
 
 ```shell
