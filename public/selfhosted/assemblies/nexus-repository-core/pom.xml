@@ -589,6 +589,8 @@
                 <!-- workaround maven-assembly-plugin bug where lineEnding configuration for fileSets is ineffective -->
                 <fixcrlf srcdir="${project.build.directory}/assembly/bin" includes="*" excludes="*.bat" eol="unix"/>
                 <fixcrlf srcdir="${project.build.directory}/assembly/bin" includes="*.bat" eol="dos"/>
+                <!-- ant unzip drops file modes -->
+                <chmod perm="755" dir="${project.build.directory}/assembly/bin" includes="*" excludes="*.bat,*.jar"/>
 
                 <!-- and don't forget the uberjar -->
                 <copy file="${project.build.directory}/${project.artifactId}-${project.version}.jar"
