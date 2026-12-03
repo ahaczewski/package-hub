@@ -44,7 +44,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import static java.util.Objects.requireNonNull;
-import static org.sonatype.nexus.common.text.Strings2.MASK;
 import static org.sonatype.nexus.node.datastore.NodeHeartbeatManager.BUILD_REVISION_ATTRIBUTE;
 import static org.sonatype.nexus.node.datastore.NodeHeartbeatManager.NEXUS_STATUS_KEY;
 import static org.sonatype.nexus.node.datastore.NodeHeartbeatManager.VERSION_ATTRIBUTE;
@@ -77,9 +76,6 @@ public class SystemInformationGeneratorImpl
 
   private static final List<String> SENSITIVE_FIELD_NAMES =
       List.of("password", "secret", "token", "sign", "auth", "cred", "key", "pass");
-
-  private static final List<String> SENSITIVE_CREDENTIALS_KEYS =
-      List.of("sun.java.command", "INSTALL4J_ADD_VM_PARAMS");
 
   @Autowired
   public SystemInformationGeneratorImpl(
@@ -257,15 +253,12 @@ public class SystemInformationGeneratorImpl
             entry -> {
               String key = entry.getKey();
               String value = entry.getValue();
-              for (String sensitiveName : SENSITIVE_FIELD_NAMES) {
-                if (key.toLowerCase(Locale.US).contains(sensitiveName)) {
-                  value = Strings2.mask(value);
-                }
-                if (SENSITIVE_CREDENTIALS_KEYS.contains(key) && value.contains(sensitiveName)) {
-                  value = value.replaceAll(sensitiveName + "=\\S*", sensitiveName + "=" + MASK);
-                }
+              String lowerCaseKey = key.toLowerCase(Locale.US);
+              if (SENSITIVE_FIELD_NAMES.stream().anyMatch(lowerCaseKey::contains)) {
+                return Strings2.mask(value);
               }
-              return value;
+              // JVM options and JDBC URLs carry credentials inside otherwise harmless values
+              return Strings2.maskInlineSecrets(value);
             }));
   }
 }

@@ -243,4 +243,23 @@ public class SystemInformationGeneratorImplTest
         equalTo("test.variable=1 -Dnexus.password=**** -Dnexus.token=****"));
   }
 
+  @Test
+  public void credentialsInsideAnyValueAreHidden() {
+    when(nexusProperties.get()).thenReturn(Map.of(
+        "EXTRA_JAVA_OPTS", "-Xmx2g -Dnexus.datastore.nexus.password=db-s3cret",
+        "nexus.datastore.nexus.jdbcUrl", "jdbc:postgresql://db/nexus?user=nexus&password=url-s3cret"));
+    SystemInformationGeneratorImpl generator = new SystemInformationGeneratorImpl(
+        applicationDirectories,
+        nexusProperties,
+        applicationVersion,
+        nodeAccess,
+        deploymentAccess,
+        systemInformationHelpers);
+
+    Map<String, Object> nexusProps = (Map<String, Object>) generator.report().get("nexus-properties");
+
+    assertThat(nexusProps.get("EXTRA_JAVA_OPTS"), equalTo("-Xmx2g -Dnexus.datastore.nexus.password=****"));
+    assertThat(nexusProps.get("nexus.datastore.nexus.jdbcUrl"),
+        equalTo("jdbc:postgresql://db/nexus?user=nexus&password=****"));
+  }
 }

@@ -71,4 +71,19 @@ public class Strings2Test
     String output = Strings2.encodeSeparator(input, ':', 2);
     assertThat(output, equalTo("05:F4:74:3F:A7:56:58:46:43:FD:F9:D0:57:7B:E4:FB:07:92:89:C6"));
   }
+
+  @Test
+  public void testMaskInlineSecrets() {
+    assertThat(Strings2.maskInlineSecrets(
+            "-Xmx2g -Dnexus.datastore.nexus.password=db-s3cret -Djavax.net.ssl.keyStorePassword=ks -Dfoo=bar"),
+        is("-Xmx2g -Dnexus.datastore.nexus.password=**** -Djavax.net.ssl.keyStorePassword=**** -Dfoo=bar"));
+    assertThat(Strings2.maskInlineSecrets("jdbc:postgresql://db/nexus?user=nexus&password=p+(ss"),
+        is("jdbc:postgresql://db/nexus?user=nexus&password=****"));
+    assertThat(Strings2.maskInlineSecrets("API_TOKEN=abc SECRET=def"), is("API_TOKEN=**** SECRET=****"));
+    assertThat(Strings2.maskInlineSecrets("-Dx.jdbcUrl=jdbc:postgresql://h/db?password=p&user=u"),
+        is("-Dx.jdbcUrl=jdbc:postgresql://h/db?password=****&user=u"));
+    assertThat(Strings2.maskInlineSecrets("-Dx=a:password=p;user=u"), is("-Dx=a:password=****"));
+    assertThat(Strings2.maskInlineSecrets("/usr/bin:/bin"), is("/usr/bin:/bin"));
+    assertThat(Strings2.maskInlineSecrets(""), is(""));
+  }
 }

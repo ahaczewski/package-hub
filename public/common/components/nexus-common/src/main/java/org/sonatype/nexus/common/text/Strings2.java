@@ -13,7 +13,10 @@
 package org.sonatype.nexus.common.text;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import javax.annotation.Nullable;
 
@@ -37,6 +40,12 @@ public final class Strings2
    * Password mask.
    */
   public static final String MASK = "****";
+
+  // names start only at a token boundary and are matched possessively, keeping the scan linear
+  private static final Pattern ASSIGNMENT = Pattern.compile("(?<![\\w.\\-])([\\w.\\-]++)=");
+
+  private static final List<String> SENSITIVE_NAME_PARTS =
+      List.of("password", "secret", "token", "sign", "auth", "cred", "key", "pass");
 
   /**
    * Empty string
@@ -78,6 +87,32 @@ public final class Strings2
       return MASK;
     }
     return null;
+  }
+
+  /**
+   * Masks the value of every {@code name=value} assignment inside {@code text} whose name looks like it holds a
+   * credential (contains password, secret, token, key, ...; case-insensitive), e.g. JVM options or JDBC URLs.
+   * The value ends at whitespace or {@code &}; other text, including assignments nested in a harmless value such as
+   * a JDBC URL in a JVM option, is scanned the same way.
+   */
+  public static String maskInlineSecrets(final String text) {
+    Matcher matcher = ASSIGNMENT.matcher(text);
+    StringBuilder result = new StringBuilder();
+    int copied = 0;
+    while (matcher.find()) {
+      String lowerCaseName = matcher.group(1).toLowerCase(Locale.ENGLISH);
+      if (SENSITIVE_NAME_PARTS.stream().anyMatch(lowerCaseName::contains)) {
+        int valueEnd = matcher.end();
+        while (valueEnd < text.length() && !Character.isWhitespace(text.charAt(valueEnd))
+            && text.charAt(valueEnd) != '&') {
+          valueEnd++;
+        }
+        result.append(text, copied, matcher.end()).append(MASK);
+        copied = valueEnd;
+        matcher.region(valueEnd, text.length());
+      }
+    }
+    return result.append(text, copied, text.length()).toString();
   }
 
   /**

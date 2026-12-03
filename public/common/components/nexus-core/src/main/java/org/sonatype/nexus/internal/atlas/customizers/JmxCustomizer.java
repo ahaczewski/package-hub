@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -36,6 +37,7 @@ import javax.management.RuntimeMBeanException;
 import javax.management.openmbean.CompositeData;
 import javax.management.openmbean.TabularData;
 
+import org.sonatype.nexus.common.text.Strings2;
 import org.sonatype.nexus.supportzip.GeneratedContentSourceSupport;
 import org.sonatype.nexus.supportzip.SupportBundle;
 import org.sonatype.nexus.supportzip.SupportBundleCustomizer;
@@ -136,8 +138,6 @@ public class JmxCustomizer
       return null;
     }
 
-    // TODO: Cope with password-like fields where we can detect .*password.* or something?
-
     Class<?> type = value.getClass();
     log.trace("Rendering type: {}", type);
 
@@ -179,12 +179,7 @@ public class JmxCustomizer
   }
 
   private Object render(final String string) {
-    for (String sensitiveName : SENSITIVE_FIELD_NAMES) {
-      if (string.contains(sensitiveName)) {
-        return string.replaceAll(sensitiveName + "=\\S*", sensitiveName + "=" + MASK);
-      }
-    }
-    return string;
+    return Strings2.maskInlineSecrets(string);
   }
 
   private Object render(final TabularData tabularData) {
@@ -198,8 +193,17 @@ public class JmxCustomizer
 
   private Object render(final CompositeData compositeData) {
     Map<String, Object> result = new HashMap<>();
-    compositeData.getCompositeType().keySet().forEach(key -> result.put(key, compositeData.get(key)));
+    compositeData.getCompositeType().keySet().forEach(key -> result.put(key, render(compositeData.get(key))));
+    // key/value rows of tabular data, e.g. the runtime's SystemProperties, which include nexus.properties entries
+    if (result.get("key") instanceof String rowKey && result.containsKey("value") && isSensitive(rowKey)) {
+      result.put("value", MASK);
+    }
     return result;
+  }
+
+  private static boolean isSensitive(final String name) {
+    String lowerCaseName = name.toLowerCase(Locale.ENGLISH);
+    return SENSITIVE_FIELD_NAMES.stream().anyMatch(lowerCaseName::contains);
   }
 
   private Object render(final ObjectName objectName) {

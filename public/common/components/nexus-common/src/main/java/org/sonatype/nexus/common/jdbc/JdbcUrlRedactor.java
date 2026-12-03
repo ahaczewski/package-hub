@@ -39,12 +39,6 @@ public final class JdbcUrlRedactor
    * @return redacted url
    */
   public static String redactPassword(final String jdbcUrl) {
-    String result = jdbcUrl;
-    Matcher matcher = passwordPattern.matcher(jdbcUrl);
-    while (matcher.find()) {
-      String password = matcher.group(1) != null ? matcher.group(1) : matcher.group(2);
-      result = result.replaceFirst("password=" + password, "password=" + REDACTED);
-    }
-    return result;
+    return passwordPattern.matcher(jdbcUrl).replaceAll(Matcher.quoteReplacement("password=" + REDACTED));
   }
 }

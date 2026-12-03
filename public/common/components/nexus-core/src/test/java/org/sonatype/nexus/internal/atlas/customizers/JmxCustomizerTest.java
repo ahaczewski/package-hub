@@ -17,6 +17,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.lang.management.ManagementFactory;
 import java.util.Map;
 import javax.management.MBeanServer;
 import javax.management.ObjectName;
@@ -33,12 +34,16 @@ import static org.hamcrest.CoreMatchers.instanceOf;
 import static org.hamcrest.CoreMatchers.nullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.hasEntry;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.sonatype.nexus.common.text.Strings2.MASK;
 import org.junit.runner.RunWith;
 import org.mockito.junit.MockitoJUnitRunner;
 
@@ -87,6 +92,37 @@ public class JmxCustomizerTest
     Object result = underTest.render(compositeData);
     assertThat(result, instanceOf(Map.class));
     assertThat((Map<?, ?>) result, hasEntry("key", "value"));
+  }
+
+  @Test
+  public void testRenderMasksSensitiveSystemProperties() throws Exception {
+    System.setProperty("nexus.datastore.nexus.password", "db-s3cret");
+    try {
+      Object systemProperties = ManagementFactory.getPlatformMBeanServer()
+          .getAttribute(new ObjectName("java.lang:type=Runtime"), "SystemProperties");
+
+      Object result = underTest.render(systemProperties);
+
+      assertThat(String.valueOf(result), not(containsString("db-s3cret")));
+      @SuppressWarnings("unchecked")
+      List<Object> rows = (List<Object>) result;
+      assertThat(rows, hasItem(Map.of("key", "nexus.datastore.nexus.password", "value", MASK)));
+    }
+    finally {
+      System.clearProperty("nexus.datastore.nexus.password");
+    }
+  }
+
+  @Test
+  public void testRenderMasksCredentialsInsideCompositeValues() {
+    CompositeData compositeData = mock(CompositeData.class);
+    when(compositeData.getCompositeType()).thenReturn(mock(CompositeType.class));
+    when(compositeData.getCompositeType().keySet()).thenReturn(singleton("args"));
+    when(compositeData.get("args")).thenReturn(new String[]{"-Dpassword=db-s3cret"});
+
+    Object result = underTest.render(compositeData);
+
+    assertThat((Map<?, ?>) result, hasEntry("args", List.of("-Dpassword=" + MASK)));
   }
 
   @Test
