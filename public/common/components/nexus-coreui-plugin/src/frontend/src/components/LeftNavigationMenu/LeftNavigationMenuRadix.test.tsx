@@ -262,13 +262,11 @@ describe('LeftNavigationMenuRadix Security section', () => {
     expect(screen.queryByTestId('nav-item-preview.security')).not.toBeInTheDocument();
   });
 
-  it('places the Security section after Malware Risk and before API', () => {
+  it('places the Security section before API', () => {
     mockUseLeftNavigationMenu.mockReturnValue(menuResult({ isPreviewUI: true, isSecuritySectionVisible: true }));
     render(<LeftNavigationMenuRadix />);
-    const before = screen.getByTestId('nav-item-preview.browse.malwarerisk');
     const section = screen.getByTestId('security-nav-section');
     const api = screen.getByTestId('nav-item-preview.browse.api');
-    expect(before.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(section.compareDocumentPosition(api) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -291,12 +289,6 @@ describe('LeftNavigationMenuRadix Security section', () => {
     );
     render(<LeftNavigationMenuRadix />);
     expect(screen.getByTestId('security-nav-section')).toHaveAttribute('data-collapsed', 'true');
-  });
-
-  it('leaves the Malware Risk item unchanged when the Security section is shown', () => {
-    mockUseLeftNavigationMenu.mockReturnValue(menuResult({ isPreviewUI: true, isSecuritySectionVisible: true }));
-    render(<LeftNavigationMenuRadix />);
-    expect(screen.getByTestId('nav-item-preview.browse.malwarerisk')).toBeInTheDocument();
   });
 
   it('passes the quarantine count to the Security section as its badge count', () => {

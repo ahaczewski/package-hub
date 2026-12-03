@@ -28,7 +28,6 @@ import FeatureFlags from '../../constants/FeatureFlags';
 // Lazy load all route components for better code splitting
 const Welcome = lazyLoad(() => import('../../components/pages/user/Welcome/Welcome'));
 const BrowseReactExt = lazyLoad(() => import('../../components/pages/browse/Browse/BrowseExt'));
-const MalwareRemediation = lazyLoad(() => import('../../components/pages/maliciousrisk/MalwareRemediation'));
 const SearchGenericExt = lazyLoad(() => import('../../components/pages/browse/Search/SearchGenericExt'));
 const SearchAlpineExt = lazyLoad(() => import('../../components/pages/browse/Search/SearchAlpineExt'));
 const SearchAnsiblegalaxyExt = lazyLoad(() => import('../../components/pages/browse/Search/SearchAnsiblegalaxyExt'));
@@ -711,19 +710,6 @@ export const browseRoutes = [
         raw: true,
         dynamic: true,
       },
-    },
-  },
-  {
-    name: BROWSE.MALWARERISK.ROOT,
-    url: '/malwarerisk',
-    component: MalwareRemediation,
-    data: {
-      visibilityRequirements: {
-        permissions: [Permissions.ADMIN],
-        // RHC available to ALL editions (CE, Pro, Enterprise, Nexus One)
-        // Protect is marketing/education module - always visible to admins
-      },
-      title: BROWSE.MALWARERISK.TITLE,
     },
   },
 

@@ -235,12 +235,6 @@ export default function LeftNavigationMenu() {
         params={{ itemId: null }}
       />
 
-      <LeftNavigationMenuItem
-        name={BROWSE.MALWARERISK.ROOT}
-        text={UIStrings.MALICIOUS_RISK.MENU.text}
-        icon={UIStrings.MALICIOUS_RISK.MENU.icon}
-      />
-
       {isSettingsVisible && (
         <>
           <NxDivider />

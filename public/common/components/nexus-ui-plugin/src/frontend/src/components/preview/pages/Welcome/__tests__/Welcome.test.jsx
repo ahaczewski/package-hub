@@ -95,11 +95,6 @@ jest.mock('../../../shared/security/MalwareBanner', () => ({
 
 const {ExtJS} = require('../../../../../interface/ExtJS');
 
-// NEXUS-54212: The dashboard "Repository Security" section renders a Health Check card
-// backed by GET /service/rest/internal/ui/healthcheck/summary, which requires
-// nexus:healthcheck:read. Without it the card surfaced a raw "Request failed with status
-// code 403". The section must be hidden entirely for users lacking that permission, so it
-// matches Classic (which never shows repository-security status to unpermitted users).
 describe('Welcome dashboard tabs', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -113,39 +108,5 @@ describe('Welcome dashboard tabs', () => {
     render(<Theme><Welcome /></Theme>);
 
     expect(screen.getByRole('tab', {name: /Overview/, selected: true})).toBeInTheDocument();
-  });
-});
-
-describe('Welcome dashboard — Repository Security section gating', () => {
-  const renderWelcome = () => render(<Theme><Welcome /></Theme>);
-
-  beforeEach(() => {
-    jest.clearAllMocks();
-    mockParams = {};
-    ExtJS.useUser.mockReturnValue({userId: 'admin', administrator: true});
-    ExtJS.checkPermission.mockReturnValue(true);
-    isFeatureEnabled.mockReturnValue(false);
-  });
-
-  it('shows the Repository Security section when the user has nexus:healthcheck:read', () => {
-    ExtJS.checkPermission.mockReturnValue(true);
-
-    renderWelcome();
-
-    expect(screen.getByText('Repository Security')).toBeInTheDocument();
-    expect(screen.getByTestId('hc-card')).toBeInTheDocument();
-    expect(screen.getByTestId('malware-card')).toBeInTheDocument();
-  });
-
-  it('hides the Repository Security section when the user lacks nexus:healthcheck:read', () => {
-    ExtJS.checkPermission.mockReturnValue(false);
-
-    renderWelcome();
-
-    expect(screen.queryByText('Repository Security')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('hc-card')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('malware-card')).not.toBeInTheDocument();
-    // The Malware banner is separate from the gated section and remains visible.
-    expect(screen.getByTestId('malware-banner')).toBeInTheDocument();
   });
 });

@@ -19,13 +19,10 @@ import {useMachine} from '@xstate/react';
 import {useRouter} from '@uirouter/react';
 import {Box, Flex, Tabs, Heading} from '@radix-ui/themes';
 import { ExtJS } from '../../../../interface/ExtJS';
-import { Permissions } from '../../../../constants/Permissions';
 import { toURIParams } from '../../../../interface/urlUtil';
 import { getVersionMajorMinor } from '../../../../interface/versionUtil';
 import welcomeMachine from '../../../pages/user/Welcome/WelcomeMachine';
 import OutreachActions from './OutreachActions';
-import MalwareStatusCard from './MalwareStatusCard';
-import HealthCheckStatusCard from './HealthCheckStatusCard';
 import MalwareBanner from '../../shared/security/MalwareBanner';
 
 import {
@@ -72,17 +69,6 @@ function WelcomeDashboard({
   const isAdmin = user?.administrator;
   const isAuthenticated = !!user;
   const initialTab = knownTab(params?.tab);
-  // Depend on the raw user object (not the isAuthenticated boolean) so the check re-evaluates on
-  // any user/permission change, matching every other ExtJS.usePermission call in this PR. A
-  // permission reload that keeps the user logged in replaces the user object but not the boolean.
-  const hasUser = user ?? false;
-  // The "Repository Security" section's Health Check card calls the RHC summary API,
-  // which requires nexus:healthcheck:read. Without it the card renders a 403 error, so
-  // gate the whole section on that permission to match Classic (NEXUS-54212).
-  const canReadHealthCheck = ExtJS.usePermission(
-    () => ExtJS.checkPermission(Permissions.HEALTHCHECK.READ),
-    [hasUser],
-  );
   const [activeTab, setActiveTab] = useState(initialTab);
   const outreachRef = useRef();
 
@@ -149,17 +135,6 @@ function WelcomeDashboard({
                 {isAuthenticated && (
                   <Flex direction="column" gap="4">
                     <MalwareBanner />
-                    {canReadHealthCheck && (
-                      <>
-                        <Heading as="h2" size="4" weight="bold" pt="2">Repository Security</Heading>
-                        <ErrorBoundary>
-                          <HealthCheckStatusCard />
-                        </ErrorBoundary>
-                        <ErrorBoundary>
-                          <MalwareStatusCard />
-                        </ErrorBoundary>
-                      </>
-                    )}
                   </Flex>
                 )}
               </Box>

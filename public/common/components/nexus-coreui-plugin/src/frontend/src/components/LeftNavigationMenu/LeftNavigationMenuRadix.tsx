@@ -23,7 +23,6 @@ import {
   type LucideIcon,
   Search,
   Settings,
-  ShieldAlert,
   Tags,
   Trash2,
 } from 'lucide-react';
@@ -195,10 +194,6 @@ export default function LeftNavigationMenuRadix() {
     securityBadgeCount,
   } = useLeftNavigationMenu();
 
-  const malwareRiskRouteName = isPreviewUI
-    ? 'preview.browse.malwarerisk'
-    : BROWSE.MALWARERISK?.ROOT || 'browse.malwarerisk';
-
   return (
     <PreviewUIContext.Provider value={isPreviewUI}>
       <nav className={`guide-sidebar ${isCollapsed ? 'guide-sidebar--collapsed' : ''}`} data-testid="left-nav">
@@ -260,15 +255,6 @@ export default function LeftNavigationMenuRadix() {
                   params={{ itemId: null }}
                 />
               )}
-
-              {/* Malware Risk */}
-              <NavItemBox
-                name={malwareRiskRouteName}
-                visibilityRoute={malwareRiskRouteName}
-                text="Malware Risk"
-                icon={ShieldAlert}
-                isCollapsed={isCollapsed}
-              />
 
               {/* Security: Preview UI only, gated by Firewall security page visibility */}
               {isSecuritySectionVisible && (

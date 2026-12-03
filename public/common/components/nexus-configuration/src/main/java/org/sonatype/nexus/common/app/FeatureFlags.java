@@ -297,7 +297,7 @@ public class FeatureFlags
 
   public static final String MALWARE_RISK_ENABLED = "nexus.malware.risk.enabled";
 
-  public static final String MALWARE_RISK_ENABLED_NAMED_VALUE = "${nexus.malware.risk.enabled:true}";
+  public static final String MALWARE_RISK_ENABLED_NAMED_VALUE = "${nexus.malware.risk.enabled:false}";
 
   public static final String MALWARE_RISK_ON_DISK_NONADMIN_OVERRIDE_ENABLED =
       "nexus.malware.risk.on.disk.nonadmin.override.enabled";
@@ -434,12 +434,12 @@ public class FeatureFlags
   public static final String PREVIEW_UI_LEGACY_DISABLED_NAMED_VALUE =
       "${nexus.preview.ui.legacy.disabled:false}";
 
-  /* Disable Classic UI switch feedback collection. Available values: true, false. Default value: false */
+  /* Disable Classic UI switch feedback collection. Available values: true, false. Default value: true */
   public static final String PREVIEW_UI_SWITCH_FEEDBACK_DISABLED =
       "nexus.preview.ui.switch.feedback.disabled";
 
   public static final String PREVIEW_UI_SWITCH_FEEDBACK_DISABLED_NAMED_VALUE =
-      "${nexus.preview.ui.switch.feedback.disabled:false}";
+      "${nexus.preview.ui.switch.feedback.disabled:true}";
 
   public static final String PREVIEW_UI_SWITCH_FEEDBACK_DISABLED_KEY =
       "preview.ui.switch.feedback.disabled";

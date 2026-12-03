@@ -24,12 +24,7 @@ import {UIView} from '@uirouter/react';
 import {
   Permissions,
   // Preview UI page components (pre-lazied in nexus-ui-plugin)
-  HealthReportPage,
-  FirewallReportPage,
   WelcomeSuper,
-  MalwareRemediationWizard,
-  MaliciousPackagesPage,
-  MalwareRiskPageSuper,
   BrowsePage,
   AuditLogPage,
   TagsPage,
@@ -42,7 +37,6 @@ import {
   FirewallSecurityPoliciesPage,
   FirewallSecurityQuarantinePage,
   FirewallSecurityWaiversPage,
-  RemediatePage,
   GADetailPage,
   CustomSearchPage,
   UnifiedSearchPage,
@@ -85,40 +79,6 @@ export const previewBrowseRoutes = [
       title: 'Welcome',
       visibilityRequirements: {
         anonymousAccessOrHasUser: true,
-      },
-    },
-  },
-
-  // =============================================================================
-  // PROTECT — Malware Risk Hub (Overview, Detect, Remediate, Harden)
-  // Wizard: sibling route so /protect?tab can render without blocking /protect/wizard/...
-  // =============================================================================
-  {
-    name: 'preview.browse.protect',
-    url: '/protect?tab',
-    component: MaliciousPackagesPage,
-    params: {
-      tab: {value: 'overview', type: 'string', dynamic: true},
-    },
-    data: {
-      title: 'Protect',
-      visibilityRequirements: {
-        requiresUser: true,
-      },
-    },
-  },
-  {
-    name: 'preview.browse.protectWizard',
-    url: '/protect/wizard/:repositoryName?step',
-    component: MalwareRemediationWizard,
-    params: {
-      repositoryName: {type: 'string', dynamic: true},
-      step: {type: 'string', value: '1', dynamic: true},
-    },
-    data: {
-      title: 'Malicious Packages Wizard',
-      visibilityRequirements: {
-        requiresUser: true,
       },
     },
   },
@@ -238,40 +198,6 @@ export const previewBrowseRoutes = [
             defaultValue: false,
           },
         ],
-      },
-    },
-  },
-
-  // =============================================================================
-  // MALICIOUS PACKAGES - Backward-compat redirect to Malware Risk
-  // =============================================================================
-  {
-    name: 'preview.browse.malicious-packages',
-    url: '/malicious-packages?tab',
-    redirectTo: 'preview.browse.malwarerisk',
-    params: {
-      tab: {value: 'overview', type: 'string', dynamic: true},
-    },
-    data: {
-      title: 'Malware Risk',
-      visibilityRequirements: {
-        requiresUser: true,
-      },
-    },
-  },
-
-  // =============================================================================
-  // MALWARE REMEDIATION (Legacy) - IMPLEMENTED ✅
-  // Requires authentication to view
-  // =============================================================================
-  {
-    name: 'preview.browse.remediate',
-    url: '/remediate',
-    component: RemediatePage,
-    data: {
-      title: 'Malicious Packages',
-      visibilityRequirements: {
-        requiresUser: true,
       },
     },
   },
@@ -469,51 +395,6 @@ export const previewBrowseRoutes = [
         editions: PRO_FAMILY_EDITIONS,
       },
     },
-  },
-
-  // =============================================================================
-  // HEALTH CHECK + FIREWALL REPORT PAGES - Dedicated full-page reports
-  // Replaces cramped SecurityReportModal; iframe fills viewport
-  // =============================================================================
-  {
-    name: 'preview.browse.health-report',
-    url: '/health-report/:repositoryName',
-    component: HealthReportPage,
-    params: {
-      repositoryName: { type: 'string', dynamic: true },
-    },
-    data: { title: 'Health Check Report' },
-  },
-  {
-    name: 'preview.browse.firewall-report',
-    url: '/firewall-report/:repositoryName',
-    component: FirewallReportPage,
-    params: {
-      repositoryName: { type: 'string', dynamic: true },
-    },
-    data: { title: 'Firewall Report' },
-  },
-
-  // =============================================================================
-  // MALWARE RISK — Primary Nexus One UI page (1:1 with Default UI Malware Risk)
-  // =============================================================================
-  {
-    name: 'preview.browse.malwarerisk',
-    url: '/malwarerisk',
-    component: MalwareRiskPageSuper,
-    data: {
-      title: 'Malware Risk',
-      visibilityRequirements: {
-        permissions: [Permissions.ADMIN],
-      },
-    },
-  },
-  // Backward compat: old URL redirects to Malware Risk
-  {
-    name: 'preview.browse.malware-defense',
-    url: '/malware-defense',
-    redirectTo: 'preview.browse.malwarerisk',
-    data: { title: 'Malware Risk' },
   },
 
   // =============================================================================
