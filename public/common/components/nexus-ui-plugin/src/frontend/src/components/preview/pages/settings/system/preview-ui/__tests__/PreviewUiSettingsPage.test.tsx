@@ -107,7 +107,6 @@ describe('PreviewUiSettingsPage', () => {
     expect(screen.getByTestId('preview-ui-switch-anonymous')).toBeInTheDocument();
     expect(screen.getByText('Logged-in Users')).toBeInTheDocument();
     expect(screen.getByText('Default to Nexus One UI')).toBeInTheDocument();
-    expect(screen.getByText('Disable Switch Feedback')).toBeInTheDocument();
     expect(screen.queryByText('Disable Classic UI')).not.toBeInTheDocument();
   });
 
@@ -199,9 +198,6 @@ describe('PreviewUiSettingsPage', () => {
 
     const defaultSwitch = screen.getByTestId('preview-ui-switch-default-preview');
     expect(defaultSwitch).not.toBeDisabled();
-
-    const disableFeedbackSwitch = screen.getByTestId('preview-ui-switch-disable-feedback');
-    expect(disableFeedbackSwitch).not.toBeDisabled();
   });
 
   it('hides Anonymous Users switch in Cloud deployment', () => {

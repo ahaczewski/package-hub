@@ -218,20 +218,6 @@ export default function PreviewUiSettingsPage() {
                     disabled={!canUpdate}
                   />
                 </Flex>
-                <Flex justify="between" align="start" gap="4">
-                  <Box style={{ flex: 1, minWidth: 0 }}>
-                    <Text weight="bold">{UI_STRINGS.ROLLOUT.DISABLE_SWITCH_FEEDBACK.label}</Text>
-                    <Text as="p" size="2" color="gray">
-                      {UI_STRINGS.ROLLOUT.DISABLE_SWITCH_FEEDBACK.helpText}
-                    </Text>
-                  </Box>
-                  <Switch
-                    data-testid="preview-ui-switch-disable-feedback"
-                    checked={form.checkbox('disableSwitchFeedback').checked}
-                    onCheckedChange={form.checkbox('disableSwitchFeedback').onChange}
-                    disabled={!canUpdate}
-                  />
-                </Flex>
               </Flex>
             </Card>
           </Flex>

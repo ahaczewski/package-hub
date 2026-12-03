@@ -29,7 +29,6 @@ import static org.sonatype.nexus.common.app.FeatureFlags.PREVIEW_UI_AUDIT_ENABLE
 import static org.sonatype.nexus.common.app.FeatureFlags.PREVIEW_UI_DEFAULT_ENABLED_NAMED_VALUE;
 import static org.sonatype.nexus.common.app.FeatureFlags.PREVIEW_UI_LEGACY_DISABLED_NAMED_VALUE;
 import static org.sonatype.nexus.common.app.FeatureFlags.PREVIEW_UI_LOGGEDIN_ENABLED_NAMED_VALUE;
-import static org.sonatype.nexus.common.app.FeatureFlags.PREVIEW_UI_SWITCH_FEEDBACK_DISABLED_KEY;
 import static org.sonatype.nexus.common.app.FeatureFlags.PREVIEW_UI_SWITCH_FEEDBACK_DISABLED_NAMED_VALUE;
 
 /**
@@ -100,8 +99,8 @@ public class PreviewUiStateContributor
         "loggedInEnabled", keyValueStore.getBoolean(KEY_LOGGEDIN_ENABLED).orElse(defaultLoggedInEnabled),
         "defaultToPreviewUi", keyValueStore.getBoolean(KEY_DEFAULT_TO_PREVIEW).orElse(defaultDefaultToPreview),
         "disableLegacyUi", keyValueStore.getBoolean(KEY_DISABLE_LEGACY).orElse(defaultLegacyDisabled),
-        "disableSwitchFeedback",
-        keyValueStore.getBoolean(PREVIEW_UI_SWITCH_FEEDBACK_DISABLED_KEY).orElse(defaultSwitchFeedbackDisabled),
+        // the feedback went to Sonatype; a value an admin stored before Package Hub must not revive it
+        "disableSwitchFeedback", true,
         "previewAuditEnabled", auditEnabled);
   }
 }

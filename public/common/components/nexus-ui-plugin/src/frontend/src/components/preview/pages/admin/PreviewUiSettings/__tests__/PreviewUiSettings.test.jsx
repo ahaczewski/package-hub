@@ -217,7 +217,6 @@ describe('PreviewUiSettings (heritage)', () => {
     expect(mock.checkbox).toHaveBeenCalledWith('anonymousEnabled');
     expect(mock.checkbox).toHaveBeenCalledWith('loggedInEnabled');
     expect(mock.checkbox).toHaveBeenCalledWith('defaultToPreviewUi');
-    expect(mock.checkbox).toHaveBeenCalledWith('disableSwitchFeedback');
   });
 
   it('disables all checkboxes when user lacks update permission', () => {
@@ -227,13 +226,6 @@ describe('PreviewUiSettings (heritage)', () => {
     expect(screen.getByTestId('anonymousEnabled')).toBeDisabled();
     expect(screen.getByTestId('loggedInEnabled')).toBeDisabled();
     expect(screen.getByTestId('defaultToPreviewUi')).toBeDisabled();
-    expect(screen.getByTestId('disableSwitchFeedback')).toBeDisabled();
   });
 
-  it('renders the switch feedback checkbox', () => {
-    renderPage();
-    expect(screen.getByTestId('disableSwitchFeedback')).toBeInTheDocument();
-    expect(screen.getByText(/Hide the feedback prompt and prevent Nexus One UI from sending feedback/i))
-        .toBeInTheDocument();
-  });
 });

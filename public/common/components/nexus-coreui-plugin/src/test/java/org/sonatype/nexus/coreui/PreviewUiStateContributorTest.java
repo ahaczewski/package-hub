@@ -42,12 +42,12 @@ class PreviewUiStateContributorTest
   }
 
   @Test
-  public void getStateIncludesDisableSwitchFeedback() {
+  public void switchFeedbackStaysDisabledWhateverIsStored() {
     when(keyValueStore.getBoolean("preview.ui.anonymous.enabled")).thenReturn(Optional.of(false));
     when(keyValueStore.getBoolean("preview.ui.loggedin.enabled")).thenReturn(Optional.of(true));
     when(keyValueStore.getBoolean("preview.ui.default.enabled")).thenReturn(Optional.of(false));
     when(keyValueStore.getBoolean("preview.ui.legacy.disabled")).thenReturn(Optional.of(false));
-    when(keyValueStore.getBoolean(PREVIEW_UI_SWITCH_FEEDBACK_DISABLED_KEY)).thenReturn(Optional.of(true));
+    lenient().when(keyValueStore.getBoolean(PREVIEW_UI_SWITCH_FEEDBACK_DISABLED_KEY)).thenReturn(Optional.of(false));
 
     PreviewUiStateContributor underTest = contributor(false);
 

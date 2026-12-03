@@ -39,7 +39,6 @@ export default function PreviewUiSettings() {
   const anonymousCb = form.checkbox('anonymousEnabled');
   const loggedInCb = form.checkbox('loggedInEnabled');
   const defaultToPreviewCb = form.checkbox('defaultToPreviewUi');
-  const disableSwitchFeedbackCb = form.checkbox('disableSwitchFeedback');
 
   return (
     <Page>
@@ -107,14 +106,6 @@ export default function PreviewUiSettings() {
                     disabled={!canEdit}
                   >
                     {UIStrings.PREVIEW_UI_SETTINGS.ROLLOUT.DEFAULT_TO_PREVIEW.helpText}
-                  </NxCheckbox>
-                  <NxCheckbox
-                    checkboxId="disableSwitchFeedback"
-                    isChecked={disableSwitchFeedbackCb.checked}
-                    onChange={() => disableSwitchFeedbackCb.onChange(!disableSwitchFeedbackCb.checked)}
-                    disabled={!canEdit}
-                  >
-                    {UIStrings.PREVIEW_UI_SETTINGS.ROLLOUT.DISABLE_SWITCH_FEEDBACK.helpText}
                   </NxCheckbox>
                 </NxFieldset>
               </>}
