@@ -48,7 +48,7 @@ export interface UseWizardResult {
   finish: () => void;
   /**
    * Ref to the wizard chrome's action (Next/Finish/Get Started) button.
-   * Steps with no form fields (e.g. CommunityDiscoverStep) call
+   * Steps with no form fields call
    * `.current?.focus()` on mount so keyboard users don't need an extra Tab.
    * Null if the button is not currently rendered.
    */
