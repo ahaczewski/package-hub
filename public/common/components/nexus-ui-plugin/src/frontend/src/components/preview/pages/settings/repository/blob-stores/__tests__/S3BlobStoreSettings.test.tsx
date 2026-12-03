@@ -260,12 +260,14 @@ describe('S3BlobStoreSettings', () => {
     const distributionOption = (name: string) =>
       within(screen.getByTestId('select-Distribution Type')).getByRole('option', { name });
 
-    it('disables Pre-Signed URL with a Pro pill on Community Edition', () => {
+    it('hides licensed features on Community Edition', () => {
       setEdition(COMMUNITY);
       render(<S3BlobStoreSettings {...defaultProps} />);
 
-      expect(screen.getByTestId('checkbox-Pre-Signed URL')).toBeDisabled();
-      expect(screen.getByTestId('edition-pill-pro')).toHaveTextContent('Pro');
+      expect(screen.queryByTestId('checkbox-Pre-Signed URL')).not.toBeInTheDocument();
+      expect(screen.queryByText('Global Distribution (Optional)')).not.toBeInTheDocument();
+      expect(screen.queryByText(/license/i)).not.toBeInTheDocument();
+      expect(screen.queryAllByTestId(/^edition-pill-/)).toHaveLength(0);
     });
 
     it('enables Pre-Signed URL without a pill on a Pro license', () => {
@@ -276,19 +278,6 @@ describe('S3BlobStoreSettings', () => {
       expect(screen.queryByTestId('edition-pill-pro')).not.toBeInTheDocument();
     });
 
-    it.each([COMMUNITY, PRO])('disables CloudFront and S3 Transfer Acceleration with Enterprise pills on %s', (editionId) => {
-      setEdition(editionId);
-      render(<S3BlobStoreSettings {...defaultProps} />);
-
-      expect(distributionOption('None')).toBeEnabled();
-      expect(distributionOption('S3 Transfer Acceleration')).toBeDisabled();
-      expect(distributionOption('CloudFront')).toBeDisabled();
-      expect(within(screen.getByTestId('option-badge-TRANSFER_ACCELERATION')).getByTestId('edition-pill-enterprise'))
-        .toHaveTextContent('Enterprise');
-      expect(within(screen.getByTestId('option-badge-CLOUDFRONT')).getByTestId('edition-pill-enterprise'))
-        .toHaveTextContent('Enterprise');
-    });
-
     it('shows no pills and enables every option on Enterprise', () => {
       setEdition(ENTERPRISE);
       render(<S3BlobStoreSettings {...defaultProps} />);
@@ -297,28 +286,6 @@ describe('S3BlobStoreSettings', () => {
       expect(distributionOption('S3 Transfer Acceleration')).toBeEnabled();
       expect(distributionOption('CloudFront')).toBeEnabled();
       expect(screen.queryAllByTestId(/^edition-pill-/)).toHaveLength(0);
-    });
-
-    it('keeps the Enterprise pill on a saved CloudFront configuration after a downgrade to Pro', () => {
-      setEdition(PRO);
-      render(
-        <S3BlobStoreSettings
-          {...defaultProps}
-          isEdit
-          data={{
-            ...defaultProps.data,
-            globalDistribution: { type: 'CLOUDFRONT', distributionUrl: 'https://d1.cloudfront.net/', keyId: 'k1' },
-          }}
-        />
-      );
-
-      expect(screen.getByTestId('select-Distribution Type')).toHaveValue('CLOUDFRONT');
-      expect(distributionOption('CloudFront')).toBeDisabled();
-      expect(within(screen.getByTestId('option-badge-CLOUDFRONT')).getByTestId('edition-pill-enterprise'))
-        .toBeInTheDocument();
-      expect(screen.getByTestId('input-Distribution URL')).toBeDisabled();
-      expect(screen.getByTestId('input-Key ID')).toBeDisabled();
-      expect(screen.getByRole('button', { name: 'Edit Private Key' })).toBeDisabled();
     });
 
     it('keeps CloudFront fields editable on Enterprise', () => {
@@ -333,85 +300,11 @@ describe('S3BlobStoreSettings', () => {
       expect(screen.getByTestId('input-Distribution URL')).toBeEnabled();
       expect(screen.getByTestId('input-Key ID')).toBeEnabled();
     });
-
-    it('keeps the Pro pill on an enabled Pre-Signed URL after a downgrade to Community Edition', () => {
-      setEdition(COMMUNITY);
-      render(
-        <S3BlobStoreSettings
-          {...defaultProps}
-          data={{
-            ...defaultProps.data,
-            bucketConfiguration: { ...defaultProps.data.bucketConfiguration, preSignedUrlEnabled: true },
-          }}
-        />
-      );
-
-      expect(screen.getByTestId('checkbox-Pre-Signed URL')).toBeChecked();
-      expect(screen.getByTestId('checkbox-Pre-Signed URL')).toBeDisabled();
-      expect(screen.getByTestId('edition-pill-pro')).toBeInTheDocument();
-    });
-  });
-
-  describe('license callouts', () => {
-    const PRESIGNED_CALLOUT = 'license-callout-presigned-url';
-    const GLOBAL_DISTRIBUTION_CALLOUT = 'license-callout-global-distribution';
-    const precedes = (first: HTMLElement, second: HTMLElement) =>
-      Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
-
-    it('shows both callouts on Community Edition', () => {
-      setEdition(COMMUNITY);
-      render(<S3BlobStoreSettings {...defaultProps} />);
-
-      expect(screen.getByTestId(PRESIGNED_CALLOUT)).toHaveTextContent('Pre-Signed URL requires a Pro license.');
-      expect(screen.getByTestId(GLOBAL_DISTRIBUTION_CALLOUT)).toHaveTextContent(
-        'CloudFront and S3 Transfer Acceleration require an Enterprise license.'
-      );
-    });
-
-    it.each([PRO, 'nexus-professional-plus-edition'])(
-      'shows only the Global Distribution callout on %s',
-      (editionId) => {
-        setEdition(editionId);
-        render(<S3BlobStoreSettings {...defaultProps} />);
-
-        expect(screen.queryByTestId(PRESIGNED_CALLOUT)).not.toBeInTheDocument();
-        expect(screen.getByTestId(GLOBAL_DISTRIBUTION_CALLOUT)).toBeInTheDocument();
-      }
-    );
-
-    it('shows no callouts on Enterprise', () => {
-      setEdition(ENTERPRISE);
-      render(<S3BlobStoreSettings {...defaultProps} />);
-
-      expect(screen.queryByTestId(PRESIGNED_CALLOUT)).not.toBeInTheDocument();
-      expect(screen.queryByTestId(GLOBAL_DISTRIBUTION_CALLOUT)).not.toBeInTheDocument();
-    });
-
-    it('places each callout directly above its feature', () => {
-      setEdition(COMMUNITY);
-      render(<S3BlobStoreSettings {...defaultProps} />);
-
-      const presigned = screen.getByTestId(PRESIGNED_CALLOUT);
-      expect(precedes(screen.getByTestId('input-Prefix'), presigned)).toBe(true);
-      expect(precedes(presigned, screen.getByTestId('checkbox-Pre-Signed URL'))).toBe(true);
-
-      const globalDistribution = screen.getByTestId(GLOBAL_DISTRIBUTION_CALLOUT);
-      expect(precedes(screen.getByTestId('checkbox-Pre-Signed URL'), globalDistribution)).toBe(true);
-      expect(precedes(globalDistribution, screen.getByText('Global Distribution (Optional)'))).toBe(true);
-    });
-
-    it('keeps both callouts on a read-only form', () => {
-      setEdition(COMMUNITY);
-      render(<S3BlobStoreSettings {...defaultProps} disabled />);
-
-      expect(screen.getByTestId(PRESIGNED_CALLOUT)).toBeInTheDocument();
-      expect(screen.getByTestId(GLOBAL_DISTRIBUTION_CALLOUT)).toBeInTheDocument();
-    });
   });
 
   describe('global distribution', () => {
-    it.each([COMMUNITY, PRO, ENTERPRISE])('renders global distribution section on %s', (editionId) => {
-      setEdition(editionId);
+    it('renders global distribution section on Enterprise', () => {
+      setEdition(ENTERPRISE);
       render(<S3BlobStoreSettings {...defaultProps} />);
 
       expect(screen.getByText('Global Distribution (Optional)')).toBeInTheDocument();

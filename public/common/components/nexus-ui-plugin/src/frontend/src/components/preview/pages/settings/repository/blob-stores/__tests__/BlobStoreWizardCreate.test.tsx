@@ -12,7 +12,7 @@
  */
 
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 
@@ -308,11 +308,12 @@ describe('BlobStoreWizardCreate', () => {
       ExtJS.isLicensedEdition = () => false;
     });
 
-    it('shows Pre-Signed URL disabled with a Pro pill on Community Edition', async () => {
+    it('hides Pre-Signed URL on Community Edition', async () => {
       await goToS3BasicConfigStep();
 
-      expect(screen.getByLabelText('Pre-Signed URL')).toBeDisabled();
-      expect(screen.getByTestId('edition-pill-pro')).toHaveTextContent('Pro');
+      expect(screen.getByLabelText('Prefix')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Pre-Signed URL')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('license-callout-presigned-url')).not.toBeInTheDocument();
     });
 
     it('enables Pre-Signed URL without a pill on a licensed edition', async () => {
@@ -323,19 +324,6 @@ describe('BlobStoreWizardCreate', () => {
 
       expect(screen.getByLabelText('Pre-Signed URL')).toBeEnabled();
       expect(screen.queryByTestId('edition-pill-pro')).not.toBeInTheDocument();
-    });
-
-    it('shows the Pro license callout between Prefix and Pre-Signed URL on Community Edition', async () => {
-      await goToS3BasicConfigStep();
-
-      const callout = screen.getByTestId('license-callout-presigned-url');
-      expect(callout).toHaveTextContent('Pre-Signed URL requires a Pro license.');
-      expect(
-        screen.getByLabelText('Prefix').compareDocumentPosition(callout) & Node.DOCUMENT_POSITION_FOLLOWING
-      ).toBeTruthy();
-      expect(
-        callout.compareDocumentPosition(screen.getByLabelText('Pre-Signed URL')) & Node.DOCUMENT_POSITION_FOLLOWING
-      ).toBeTruthy();
     });
 
     it('shows no license callout on a licensed edition', async () => {
@@ -423,20 +411,12 @@ describe('BlobStoreWizardCreate', () => {
       expect(steps).not.toHaveTextContent('Global Distribution');
     });
 
-    it('includes Global Distribution step when the S3 type is selected', async () => {
+    it('excludes Global Distribution step when the S3 type is selected', async () => {
       render(<BlobStoreWizardCreate onBack={jest.fn()} />);
 
       await userEvent.click(screen.getByText('S3'));
 
-      await waitFor(() => {
-        expect(screen.getByTestId('blob-store-wizard-steps')).toHaveTextContent('Global Distribution');
-      });
-
-      const steps = screen.getByTestId('blob-store-wizard-steps');
-      expect(steps).toHaveTextContent('Select Type');
-      expect(steps).toHaveTextContent('Basic Config');
-      expect(steps).toHaveTextContent('Credentials');
-      expect(steps).toHaveTextContent('Advanced');
+      expect(screen.getByTestId('blob-store-wizard-steps')).not.toHaveTextContent('Global Distribution');
     });
 
     it('excludes Global Distribution step for non-S3 types', async () => {

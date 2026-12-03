@@ -20,6 +20,7 @@ import { BlobStoreWizardStepCredentials } from './BlobStoreWizardStepCredentials
 import { BlobStoreWizardStepGlobalDistribution } from './BlobStoreWizardStepGlobalDistribution';
 import { BlobStoreWizardStepAdvanced } from './BlobStoreWizardStepAdvanced';
 import { useBlobStore, useBlobStoreTypes } from './useBlobStores';
+import { useLicenseLevel, LicenseLevel } from '../../../../shared/hooks/useLicenseLevel';
 import { clearDirtyState, useToast, PageHeader } from '../../../../shared';
 import type { BlobStoreFormData } from './types';
 import { BLOB_STORE_TYPE_IDS } from './blobStoreFormMachine';
@@ -104,7 +105,8 @@ export function BlobStoreWizardCreate({ onBack }: BlobStoreWizardCreateProps) {
   // Step indexes
   const typeStepIndex = 0;
   const basicStepIndex = typeStepIndex + 1;
-  const showGlobalDistributionStep = isS3;
+  const isEnterprise = useLicenseLevel(LicenseLevel.ENTERPRISE);
+  const showGlobalDistributionStep = isS3 && isEnterprise;
   const globalDistributionStepIndex = showGlobalDistributionStep ? (basicStepIndex + 1) : -1;
   const credentialsStepIndex = (showGlobalDistributionStep ? globalDistributionStepIndex : basicStepIndex) + 1;
   const advancedStepIndex = credentialsStepIndex + 1;

@@ -69,9 +69,7 @@ export function StorageFacet({
   const globalDistributionAvailable = isCloud || isCdnBlobStore(blobStoreName);
 
   let globalDistributionMode: RepositoryGlobalDistributionMode | undefined;
-  if (!isEnterprise) {
-    globalDistributionMode = 'unlicensed';
-  } else if (hasGlobalDistribution) {
+  if (isEnterprise && hasGlobalDistribution) {
     if (isCloud) {
       globalDistributionMode = 'available';
     } else if (blobStoreName) {

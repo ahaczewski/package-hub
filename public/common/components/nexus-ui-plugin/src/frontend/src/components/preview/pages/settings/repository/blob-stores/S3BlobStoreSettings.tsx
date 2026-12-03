@@ -13,7 +13,6 @@
 
 import React, { useState, useRef } from 'react';
 import { Cloud, Plus, Trash2, AlertTriangle, Info, Globe, Edit, X } from 'lucide-react';
-import { Flex } from '@radix-ui/themes';
 import { ExtJS } from '../../../../../../interface/ExtJS';
 import { useLicenseLevel, LicenseLevel } from '../../../../shared/hooks/useLicenseLevel';
 import {
@@ -28,8 +27,6 @@ import {
 } from '../../../../shared/form';
 import { useIsLicensedEdition } from '../../../../shared/hooks';
 import { useS3DropdownValues } from './useBlobStores';
-import { EditionPill } from '../../../../shared/Badges/EditionPill';
-import { LicenseRequiredCallout } from './LicenseRequiredCallout';
 import { getGlobalDistributionTypeOptions } from './globalDistributionTypeOptions';
 import type { BlobStoreFormData, S3BlobStoreConfig, S3CloudFrontConfig } from './types';
 import './S3BlobStoreSettings.scss';
@@ -344,23 +341,20 @@ export default function S3BlobStoreSettings({
           disabled={disabled}
         />
 
-        <Flex direction="column" gap="2">
-          {!isLicensedEdition && <LicenseRequiredCallout feature="presignedUrl" />}
+        {isLicensedEdition && (
           <SettingsCheckbox
             name="s3-presigned"
             label={STRINGS.BASIC.PRESIGNED.label}
             description={STRINGS.BASIC.PRESIGNED.description}
             checked={config.preSignedUrlEnabled || false}
             onChange={(checked) => onChange('bucketConfiguration.preSignedUrlEnabled', checked)}
-            disabled={disabled || !isLicensedEdition}
-            badge={isLicensedEdition ? undefined : <EditionPill tier="pro" />}
+            disabled={disabled}
           />
-        </Flex>
+        )}
       </SettingsFormSection>
 
       {/* Global Distribution */}
-      {!isGlobalDistributionAvailable && <LicenseRequiredCallout feature="globalDistribution" mb="1" />}
-      <SettingsFormSection
+      {isGlobalDistributionAvailable && <SettingsFormSection
         title={STRINGS.GLOBAL_DISTRIBUTION.title}
         description={STRINGS.GLOBAL_DISTRIBUTION.description}
         icon={<Globe size={20} />}
@@ -449,7 +443,7 @@ export default function S3BlobStoreSettings({
             )}
           </>
         )}
-      </SettingsFormSection>
+      </SettingsFormSection>}
 
       {/* Authentication */}
       <SettingsFormSection

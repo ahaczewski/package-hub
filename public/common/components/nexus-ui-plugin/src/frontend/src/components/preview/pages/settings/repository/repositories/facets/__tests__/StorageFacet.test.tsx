@@ -360,13 +360,10 @@ describe('StorageFacet', () => {
     describe('without an Enterprise license', () => {
       beforeEach(() => mockIsEnterprise.mockReturnValue(false));
 
-      it.each([false, true])('shouldShowPillAndLicenseCalloutOnly (isCloud=%s)', (isCloud) => {
-        renderStorageFacet({ formData: defaultFormData, isCloud });
+      it.each([false, true])('shouldNotRenderGlobalDistribution (isCloud=%s)', (isCloud) => {
+        renderStorageFacet({ formData: withGlobalDistribution(true), isCloud });
 
-        expect(screen.getByRole('heading', { name: 'Global Distribution' })).toBeInTheDocument();
-        expect(screen.getByTestId('edition-pill-enterprise')).toBeInTheDocument();
-        expect(screen.getByTestId('license-callout-repository-global-distribution')).toBeInTheDocument();
-        expect(screen.queryByTestId(GLOBAL_DISTRIBUTION_TESTID)).not.toBeInTheDocument();
+        expect(screen.queryByTestId('repository-global-distribution')).not.toBeInTheDocument();
       });
 
       it('shouldNotTouchTheFormValue', () => {
