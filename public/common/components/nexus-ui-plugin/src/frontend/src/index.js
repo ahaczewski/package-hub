@@ -281,7 +281,6 @@ export const CleanupPoliciesPage    = React.lazy(() => import('./components/prev
 export const RoutingRulesPage       = React.lazy(() => import('./components/preview/pages/settings/repository/routing/RoutingRulesPage'));
 export const DataStorePage          = React.lazy(() => import('./components/preview/pages/settings/repository/datastore/DataStorePage'));
 export const ProprietaryPage        = React.lazy(() => import('./components/preview/pages/settings/repository/proprietary/ProprietaryPage'));
-export const GlobalDistributionPage = React.lazy(() => import('./components/preview/pages/settings/repository/globaldistribution/GlobalDistributionPage'));
 
 // Settings — Security
 export const PrivilegesPage      = React.lazy(() => import('./components/preview/pages/settings/security/privileges/PrivilegesPage'));
@@ -314,7 +313,6 @@ export const PreviewUiSettingsPage  = React.lazy(() => import('./components/prev
 export const EmailPage              = React.lazy(() => import('./components/preview/pages/settings/system/email/EmailPage'));
 export const HttpPage               = React.lazy(() => import('./components/preview/pages/settings/system/http/HttpPage'));
 export const NodesPage              = React.lazy(() => import('./components/preview/pages/settings/system/nodes/NodesPage'));
-export const UpgradePage            = React.lazy(() => import('./components/preview/pages/settings/system/upgrade/UpgradePage'));
 export const TrashPage              = React.lazy(() => import('./components/preview/pages/settings/system/trash/TrashPage'));
 
 // Settings — User account (shared by admin settings and user menu routes)

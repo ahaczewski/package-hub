@@ -50,7 +50,6 @@ import {
   RoutingRulesPage,
   DataStorePage,
   ProprietaryPage,
-  GlobalDistributionPage,
   PrivilegesPage,
   RolesPage,
   UsersPage,
@@ -77,7 +76,6 @@ import {
   EmailPage,
   HttpPage as HttpPageRaw,
   NodesPage,
-  UpgradePage,
   PRO_AND_COMMUNITY_EDITIONS,
   PRO_FAMILY_EDITIONS,
 } from '@sonatype/nexus-ui-plugin';
@@ -457,22 +455,6 @@ export const previewAdminRoutes = [
       title: 'Proprietary Repositories',
       visibilityRequirements: {
         requiresPermission: Permissions.SETTINGS.READ,
-      },
-    },
-  },
-  {
-    // Visible on every edition: the page locks its controls without an Enterprise license.
-    name: 'preview.admin.repository.globaldistribution',
-    url: '/global-distribution',
-    component: GlobalDistributionPage,
-    data: {
-      title: 'Global Distribution',
-      visibilityRequirements: {
-        requiresAnyPermission: [
-          Permissions.SETTINGS.READ,
-          Permissions.REPOSITORY_ADMIN.READ,
-          Permissions.BLOB_STORES.READ,
-        ],
       },
     },
   },
@@ -1077,23 +1059,6 @@ export const previewAdminRoutes = [
         // NEXUS-54048: match Classic/Default UI (adminRoutes.js NODES.ROOT), which gates on
         // nexus:* — the Nodes screen is an admin-only screen.
         requiresPermission: Permissions.ADMIN,
-      },
-    },
-  },
-  {
-    name: 'preview.admin.system.upgrade',
-    url: '/upgrade',
-    component: UpgradePage,
-    data: {
-      title: 'Upgrade',
-      // NEXUS-54237: this page is informational only — current version, edition badge, license
-      // validity, and documentation links. It has no relationship to the Nexus 2→3 migration
-      // wizard. NEXUS-54019 aligned it to migration:read + the 'migration' capability to mirror
-      // that wizard, but the wizard and its capability descriptor are being removed, which makes
-      // the capability gate permanently unsatisfiable and the page unreachable. Back to the
-      // baseline Settings gate, which is what this route used before the alignment.
-      visibilityRequirements: {
-        requiresPermission: Permissions.SETTINGS.READ,
       },
     },
   },

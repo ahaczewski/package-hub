@@ -11,7 +11,6 @@
  * Eclipse Foundation. All other trademarks are the property of their respective owners.
  */
 
-import Permissions from '../../../../../constants/Permissions';
 import { SETTINGS_SECTIONS, type SettingCard } from '../settingsConfig';
 import {
   PRO_AND_COMMUNITY_EDITIONS,
@@ -155,13 +154,6 @@ describe('settingsConfig permission gating (NEXUS-54048)', () => {
       const card = cardById('support-zip');
       expect(card?.visibilityRequirements?.requiresPermission).toBe('nexus:atlas:read');
     });
-
-    // NEXUS-54237: informational page — no migration capability or migration:read requirement.
-    it('gates upgrade on settings:read with no capability requirement', () => {
-      const card = cardById('upgrade');
-      expect(card?.visibilityRequirements?.requiresPermission).toBe('nexus:settings:read');
-      expect(card?.visibilityRequirements?.capability).toBeUndefined();
-    });
   });
 
   it('gates the ip-allowlist card on nexus:* + PRO (matches backend)', () => {
@@ -176,19 +168,4 @@ describe('settingsConfig permission gating (NEXUS-54048)', () => {
     expect(card?.adminOnly).toBe(true);
   });
 
-  it('shows the global-distribution card on every edition behind any of settings, repository-admin or blobstore read', () => {
-    const card = cardById('global-distribution');
-    expect(card).toBeDefined();
-    expect(card?.path).toBe('repository/global-distribution');
-    expect(card).not.toHaveProperty('featureKey');
-    expect(card?.visibilityRequirements).toEqual({
-      requiresAnyPermission: [
-        Permissions.SETTINGS.READ,
-        Permissions.REPOSITORY_ADMIN.READ,
-        Permissions.BLOB_STORES.READ,
-      ],
-    });
-    expect(card?.editionPill).toBe('enterprise');
-    expect(card?.description).toBe('Distribute repository content globally');
-  });
 });

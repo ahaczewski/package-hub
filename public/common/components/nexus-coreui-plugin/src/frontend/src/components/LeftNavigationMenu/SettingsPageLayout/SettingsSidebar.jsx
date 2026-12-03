@@ -71,10 +71,6 @@ export default function SettingsSidebar() {
           text={UIStrings.ROUTING_RULES.MENU.text}
           params={{ itemId: null }}
         />
-        <LeftNavigationMenuCollapsibleChildItem
-          name={ADMIN.REPOSITORY.GLOBAL_DISTRIBUTION.ROOT}
-          text="Global Distribution"
-        />
       </LeftNavigationMenuCollapsibleItem>
 
       {/* === Security -- Collapsible Menu === */}

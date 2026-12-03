@@ -21,7 +21,6 @@
  * Repository → Security → Support → System
  */
 
-import Permissions from '../../../../constants/Permissions';
 import {
   PRO_AND_COMMUNITY_EDITIONS,
   PRO_FAMILY_EDITIONS,
@@ -170,21 +169,6 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
         label: 'Proprietary',
         description: 'Manage proprietary component settings',
         visibilityRequirements: { requiresPermission: 'nexus:settings:read' },
-      },
-      {
-        id: 'global-distribution',
-        path: 'repository/global-distribution',
-        label: 'Global Distribution',
-        description: 'Distribute repository content globally',
-        searchTerms: ['cdn', 'cloudfront', 'edge', 'cache'],
-        editionPill: 'enterprise',
-        visibilityRequirements: {
-          requiresAnyPermission: [
-            Permissions.SETTINGS.READ,
-            Permissions.REPOSITORY_ADMIN.READ,
-            Permissions.BLOB_STORES.READ,
-          ],
-        },
       },
     ],
   },
@@ -489,18 +473,6 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
         label: 'Nexus One UI',
         description: 'Configure Nexus One UI settings and features',
         searchTerms: ['interface', 'ui', 'theme'],
-        visibilityRequirements: { requiresPermission: 'nexus:settings:read' },
-      },
-      {
-        id: 'upgrade',
-        path: 'system/upgrade',
-        label: 'Upgrade',
-        description: 'Manage system upgrades and updates',
-        searchTerms: ['update', 'version'],
-        cloudExcluded: true,
-        // NEXUS-54237: informational page only (see previewAdminRoutes.js). The NEXUS-54019
-        // migration:read + 'migration' capability gate mirrored the Nexus 2→3 wizard being removed,
-        // and becomes permanently unsatisfiable once its capability descriptor is gone.
         visibilityRequirements: { requiresPermission: 'nexus:settings:read' },
       },
     ],

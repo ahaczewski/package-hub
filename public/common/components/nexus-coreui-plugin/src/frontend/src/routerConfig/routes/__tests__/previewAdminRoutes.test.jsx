@@ -14,7 +14,6 @@
 import { UIView, UIRouterReact, servicesPlugin } from '@uirouter/react';
 import {
   Permissions,
-  UpgradePage,
   PRO_AND_COMMUNITY_EDITIONS,
   PRO_FAMILY_EDITIONS,
 } from '@sonatype/nexus-ui-plugin';
@@ -62,7 +61,6 @@ describe('previewAdminRoutes', () => {
       'preview.admin.repository.routingrules',
       'preview.admin.repository.datastore',
       'preview.admin.repository.proprietary',
-      'preview.admin.repository.globaldistribution',
       'preview.admin.security.anonymous',
       'preview.admin.security.realms',
       'preview.admin.security.saml',
@@ -71,7 +69,6 @@ describe('previewAdminRoutes', () => {
       'preview.admin.system.emailserver',
       'preview.admin.system.http',
       'preview.admin.system.nodes',
-      'preview.admin.system.upgrade',
     ];
 
     routesRequiringPermissionGuards.forEach((routeName) => {
@@ -96,22 +93,6 @@ describe('previewAdminRoutes', () => {
       const route = previewAdminRoutes.find((r) => r.name === routeName);
       expect(route).toBeDefined();
       expect(route.data.visibilityRequirements.requiresPermission).toBe(Permissions.ADMIN);
-    });
-  });
-
-  it('shows global-distribution on every edition behind any of settings, repository-admin or blobstore read', () => {
-    const route = previewAdminRoutes.find(
-      (r) => r.name === 'preview.admin.repository.globaldistribution',
-    );
-
-    expect(route).toBeDefined();
-    expect(route.url).toBe('/global-distribution');
-    expect(route.data.visibilityRequirements).toEqual({
-      requiresAnyPermission: [
-        Permissions.SETTINGS.READ,
-        Permissions.REPOSITORY_ADMIN.READ,
-        Permissions.BLOB_STORES.READ,
-      ],
     });
   });
 
@@ -265,18 +246,6 @@ describe('previewAdminRoutes', () => {
     it('gates supportzip on atlas:read', () => {
       const route = previewAdminRoutes.find((r) => r.name === 'preview.admin.support.supportzip');
       expect(route.data.visibilityRequirements.requiresPermission).toBe(Permissions.ATLAS.READ);
-    });
-
-    // NEXUS-54237: informational page — no migration capability or migration:read requirement.
-    it('gates upgrade on settings:read with no capability requirement', () => {
-      const route = previewAdminRoutes.find((r) => r.name === 'preview.admin.system.upgrade');
-      expect(route.data.visibilityRequirements.requiresPermission).toBe(Permissions.SETTINGS.READ);
-      expect(route.data.visibilityRequirements.capability).toBeUndefined();
-    });
-
-    it('renders the real Upgrade page component, not a FeatureGate placeholder', () => {
-      const route = previewAdminRoutes.find((r) => r.name === 'preview.admin.system.upgrade');
-      expect(route.component).toBe(UpgradePage);
     });
   });
 
