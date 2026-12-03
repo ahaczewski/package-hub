@@ -13,6 +13,8 @@ telemetry-free. Push to `origin` (self-hosted Gitea), never to `upstream`.
 - Full build: `./mvnw clean install`. `.mvn/maven.config` adds `-Dpublic`; never remove it: the
   `sonatype` profile activates when the `public` property is absent and runs spotless `apply`.
 - One module: `./mvnw install -pl <path> -am` (drop `-am` once dependencies are installed).
+  Worktrees share `~/.m2` and install the same version, so an assembly built with `-pl` may bundle
+  another worktree's modules; build the assembly in the same reactor as the modules you test.
 - Run: `public/selfhosted/assemblies/nexus-repository-core/target/assembly/bin/nexus run`; data in
   `.../target/sonatype-work/nexus3` (`admin.password`, `etc/nexus.properties` for
   `application-port`). Copy the assembly elsewhere before running a build that does `clean`.

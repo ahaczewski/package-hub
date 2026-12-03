@@ -14,7 +14,7 @@ Differences from upstream:
 - no Community, Pro or Enterprise edition features, licensing, or front ends for Sonatype's
   commercial services (IQ Server, Repository Firewall, Repository Health Check);
 - can store its data in PostgreSQL instead of the embedded H2 database;
-- PyPI repositories, which the open source edition dropped, are back.
+- PyPI and npm repositories, which the open source edition dropped, are back.
 
 ## Supported formats
 
@@ -22,6 +22,8 @@ Differences from upstream:
 - Raw
 - APT
 - PyPI (hosted, proxy and group; pip, uv and twine compatible)
+- npm (hosted, proxy and group; npm, pnpm and yarn compatible, with `npm login` tokens from the
+  "npm Bearer Token Realm" in Security > Realms; `npm audit` is not supported)
 
 ## Build requirements
 
