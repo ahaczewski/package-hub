@@ -814,6 +814,7 @@ export function DetailPanel({
           repositoryName={repositoryName}
           assetData={assetData}
           canDelete={canDelete}
+          onDownloadClick={handleDownload}
           onDeleteMetadataClick={() => { setDeleteAsFolder(false); handleDeleteClick(); }}
           onDeleteFolderClick={() => { setDeleteAsFolder(true); handleDeleteClick(); }}
         />
@@ -867,6 +868,7 @@ interface PackageRootDetailsProps {
   repositoryName: string;
   assetData?: AssetData | null;
   canDelete: boolean;
+  onDownloadClick: () => void;
   onDeleteMetadataClick: () => void;
   onDeleteFolderClick: () => void;
 }
@@ -876,6 +878,7 @@ function PackageRootDetails({
   repositoryName,
   assetData,
   canDelete,
+  onDownloadClick,
   onDeleteMetadataClick,
   onDeleteFolderClick,
 }: PackageRootDetailsProps): JSX.Element {
@@ -887,22 +890,25 @@ function PackageRootDetails({
       {/* Header — title plus the two right-aligned delete actions (metadata vs entire package). */}
       <Flex p="3" className="detail-panel__header" align="start" justify="between" gap="3" wrap="wrap">
         <Heading size="5">{node.text}</Heading>
-        {canDelete && (
-          <DetailHeaderActions>
+        <DetailHeaderActions>
+          <DownloadButton onClick={onDownloadClick} />
+          {canDelete && (
             <Tooltip content={STRINGS.actions.deleteTooltip}>
               <Button variant="outline" color="orange" size="2" onClick={onDeleteMetadataClick}>
                 <Trash2 size={14} />
                 Delete Metadata Only
               </Button>
             </Tooltip>
+          )}
+          {canDelete && (
             <Tooltip content={STRINGS.actions.deleteTooltip}>
               <Button variant="outline" color="red" size="2" onClick={onDeleteFolderClick}>
                 <Trash2 size={14} />
                 Delete Entire Package
               </Button>
             </Tooltip>
-          </DetailHeaderActions>
-        )}
+          )}
+        </DetailHeaderActions>
       </Flex>
 
       <Separator size="4" />
@@ -916,19 +922,24 @@ function PackageRootDetails({
         <PathRowWithCopy label="Path" value={assetData?.path || assetData?.name} copyUrl={fullAssetUrl} />
       </Box>
 
-      <Separator size="4" />
+      {canDelete && (
+        <>
+          <Separator size="4" />
 
-      <Box p="3">
-        <Callout.Root color="blue" size="1">
-          <Callout.Icon>
-            <AlertCircle size={14} />
-          </Callout.Icon>
-          <Callout.Text>
-            This node represents both a package folder (containing version subfolders) and
-            a metadata asset. Choose which to delete from the actions above.
-          </Callout.Text>
-        </Callout.Root>
-      </Box>
+          <Box p="3">
+            <Callout.Root color="blue" size="1">
+              <Callout.Icon>
+                <AlertCircle size={14} />
+              </Callout.Icon>
+              <Callout.Text>
+                This node represents both a package folder (containing version subfolders) and a metadata
+                asset. Delete Metadata Only removes just the metadata asset; Delete Entire Package removes
+                the package folder and everything in it.
+              </Callout.Text>
+            </Callout.Root>
+          </Box>
+        </>
+      )}
     </Card>
   );
 }

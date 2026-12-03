@@ -19,7 +19,7 @@ import { Theme } from '@radix-ui/themes';
 
 import { DetailPanel, type AssetData, type ComponentData } from '../DetailPanel';
 import type { BrowseNode } from '../../tree/browse-tree.types';
-import { deleteAsset, deleteComponent } from '../../browse.api';
+import { deleteAsset, deleteComponent, deleteFolder } from '../../browse.api';
 import { formatDate } from '../detail.utils';
 import ExtJS from '../../../../../../interface/ExtJS';
 
@@ -29,6 +29,7 @@ const mockFetchComponentTags = jest.fn();
 jest.mock('../../browse.api', () => ({
   deleteComponent: jest.fn().mockResolvedValue(['mock-id']),
   deleteAsset: jest.fn().mockResolvedValue(undefined),
+  deleteFolder: jest.fn().mockResolvedValue(undefined),
   fetchBrowseNodes: (...args: unknown[]) => mockFetchBrowseNodes(...args),
   fetchComponentTags: (...args: unknown[]) => mockFetchComponentTags(...args),
 }));
