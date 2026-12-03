@@ -15,7 +15,8 @@ Differences from upstream:
   commercial services (IQ Server, Repository Firewall, Repository Health Check);
 - can store its data in PostgreSQL instead of the embedded H2 database;
 - LDAP authentication and authorization, which upstream ships only as closed source, is built in;
-- PyPI and npm repositories, which the open source edition dropped, are back.
+- PyPI and npm repositories, which the open source edition dropped, are back;
+- Docker repositories, which Sonatype never published the source of, are implemented anew.
 
 ## Supported formats
 
@@ -25,6 +26,8 @@ Differences from upstream:
 - PyPI (hosted, proxy and group; pip, uv and twine compatible)
 - npm (hosted, proxy and group; npm, pnpm and yarn compatible, with `npm login` tokens from the
   "npm Bearer Token Realm" in Security > Realms; `npm audit` is not supported)
+- Docker (hosted, proxy and group; Docker and OCI images, multi-platform indexes and OCI artifacts;
+  see [Docker](#docker))
 
 ## Build requirements
 
@@ -58,6 +61,35 @@ The server listens on port 8081 and keeps its data in
 `public/selfhosted/assemblies/nexus-repository-core/target/sonatype-work`, including the initial
 `admin` password in `nexus3/admin.password`. To use another port, put `application-port=<port>` in
 `sonatype-work/nexus3/etc/nexus.properties`.
+
+### Docker
+
+Docker repositories speak the registry API (`/v2`) that `docker`, `buildx`, `crane`, `skopeo`
+and `oras` use. Enable the "Docker Bearer Token Realm" in Security > Realms so clients can log in
+with `docker login` and pull anonymously when anonymous access is on, unless the repository forces
+basic authentication (which also refuses anonymous pulls). Clients reach a repository
+in one of two ways:
+
+- on the main port, with the repository name as the first part of the image name:
+  `docker pull nexus.example.com/my-docker-group/alpine:3.20` (on by default);
+- on a port of its own, set under Repository Connectors (`docker.httpPort` in the REST API):
+  `docker pull nexus.example.com:8082/alpine:3.20`.
+
+Clients talk plain HTTP only to `localhost`; anything else needs HTTPS (a reverse proxy, or an
+HTTPS port after enabling HTTPS in Jetty) or an `insecure-registries` entry in the client.
+
+- Push to hosted repositories; groups and proxies are read-only.
+- A Docker Hub proxy uses `https://registry-1.docker.io` as its remote URL; other registries use
+  their own URL (`https://ghcr.io`, `https://quay.io`). Remote credentials are used for the
+  registry's token service.
+- Blobs are shared by all images of a repository, so anyone who may pull one image of a repository
+  can fetch any layer stored in it by digest. Keep images that need separate permissions in
+  separate repositories.
+- Deleting tags or images frees no space until the "Docker - Delete unused manifests, layers and
+  incomplete uploads" task runs; the blob store then releases the space after the automatic
+  "Cleanup unused docker blobs" task (an hour later at the earliest) and "Admin - Compact blob
+  store".
+- The V1 API, schema 1 manifests, subdomain routing and pushing through groups are not supported.
 
 ### PostgreSQL
 
