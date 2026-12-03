@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+
+    Sonatype Nexus (TM) Open Source Version
+    Copyright (c) 2008-present Sonatype, Inc.
+    All rights reserved. Includes the third-party code listed at http://links.sonatype.com/products/nexus/oss/attributions.
+
+    This program and the accompanying materials are made available under the terms of the Eclipse Public License Version 1.0,
+    which accompanies this distribution and is available at http://www.eclipse.org/legal/epl-v10.html.
+
+    Sonatype Nexus (TM) Professional Version is available from Sonatype, Inc. "Sonatype" and "Sonatype Nexus" are trademarks
+    of Sonatype, Inc. Apache Maven is a trademark of the Apache Software Foundation. M2eclipse is a trademark of the
+    Eclipse Foundation. All other trademarks are the property of their respective owners.
+
+-->
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.sonatype.nexus.ldap.internal.persist.LdapServerDAO">
+
+  <insert id="createSchema">
+    CREATE TABLE IF NOT EXISTS ldap_server (
+      id                        VARCHAR(36)   NOT NULL,
+      name                      VARCHAR(200)  NOT NULL,
+      server_order              INT           NOT NULL,
+      protocol                  VARCHAR(10)   NOT NULL,
+      host                      VARCHAR(500)  NOT NULL,
+      port                      INT           NOT NULL,
+      use_trust_store           BOOLEAN       NOT NULL,
+      search_base               VARCHAR(1000) NOT NULL,
+      auth_scheme               VARCHAR(20)   NOT NULL,
+      auth_realm                VARCHAR(500)  NULL,
+      auth_username             VARCHAR(1000) NULL,
+      auth_password             VARCHAR(200)  NULL,
+      connection_timeout        INT           NOT NULL,
+      connection_retry_delay    INT           NOT NULL,
+      max_incidents_count       INT           NOT NULL,
+      user_base_dn              VARCHAR(1000) NULL,
+      user_subtree              BOOLEAN       NOT NULL,
+      user_object_class         VARCHAR(200)  NOT NULL,
+      user_ldap_filter          VARCHAR(2000) NULL,
+      user_id_attribute         VARCHAR(200)  NOT NULL,
+      user_real_name_attribute  VARCHAR(200)  NOT NULL,
+      user_email_attribute      VARCHAR(200)  NOT NULL,
+      user_password_attribute   VARCHAR(200)  NULL,
+      ldap_groups_as_roles      BOOLEAN       NOT NULL,
+      group_type                VARCHAR(20)   NULL,
+      group_base_dn             VARCHAR(1000) NULL,
+      group_subtree             BOOLEAN       NOT NULL,
+      group_object_class        VARCHAR(200)  NULL,
+      group_id_attribute        VARCHAR(200)  NULL,
+      group_member_attribute    VARCHAR(200)  NULL,
+      group_member_format       VARCHAR(1000) NULL,
+      user_member_of_attribute  VARCHAR(200)  NULL,
+
+      CONSTRAINT pk_ldap_server_id PRIMARY KEY (id),
+      CONSTRAINT uk_ldap_server_name UNIQUE (name)
+    );
+  </insert>
+
+  <resultMap id="LdapServerResult" type="org.sonatype.nexus.ldap.internal.persist.LdapServer">
+    <id property="id" column="id"/>
+    <result property="name" column="name"/>
+    <result property="order" column="server_order"/>
+    <result property="protocol" column="protocol"/>
+    <result property="host" column="host"/>
+    <result property="port" column="port"/>
+    <result property="useTrustStore" column="use_trust_store"/>
+    <result property="searchBase" column="search_base"/>
+    <result property="authScheme" column="auth_scheme"/>
+    <result property="authRealm" column="auth_realm"/>
+    <result property="authUsername" column="auth_username"/>
+    <result property="authPasswordSecret" column="auth_password" typeHandler="SecretTypeHandler"/>
+    <result property="connectionTimeout" column="connection_timeout"/>
+    <result property="connectionRetryDelay" column="connection_retry_delay"/>
+    <result property="maxIncidentsCount" column="max_incidents_count"/>
+    <result property="userBaseDn" column="user_base_dn"/>
+    <result property="userSubtree" column="user_subtree"/>
+    <result property="userObjectClass" column="user_object_class"/>
+    <result property="userLdapFilter" column="user_ldap_filter"/>
+    <result property="userIdAttribute" column="user_id_attribute"/>
+    <result property="userRealNameAttribute" column="user_real_name_attribute"/>
+    <result property="userEmailAddressAttribute" column="user_email_attribute"/>
+    <result property="userPasswordAttribute" column="user_password_attribute"/>
+    <result property="ldapGroupsAsRoles" column="ldap_groups_as_roles"/>
+    <result property="groupType" column="group_type"/>
+    <result property="groupBaseDn" column="group_base_dn"/>
+    <result property="groupSubtree" column="group_subtree"/>
+    <result property="groupObjectClass" column="group_object_class"/>
+    <result property="groupIdAttribute" column="group_id_attribute"/>
+    <result property="groupMemberAttribute" column="group_member_attribute"/>
+    <result property="groupMemberFormat" column="group_member_format"/>
+    <result property="userMemberOfAttribute" column="user_member_of_attribute"/>
+  </resultMap>
+
+  <select id="browse" resultMap="LdapServerResult">
+    SELECT * FROM ldap_server ORDER BY server_order, name;
+  </select>
+
+  <select id="read" resultMap="LdapServerResult">
+    SELECT * FROM ldap_server WHERE name = #{value};
+  </select>
+
+  <insert id="create" parameterType="org.sonatype.nexus.ldap.internal.persist.LdapServer">
+    INSERT INTO ldap_server (id, name, server_order, protocol, host, port, use_trust_store, search_base, auth_scheme,
+        auth_realm, auth_username, auth_password, connection_timeout, connection_retry_delay, max_incidents_count,
+        user_base_dn, user_subtree, user_object_class, user_ldap_filter, user_id_attribute, user_real_name_attribute,
+        user_email_attribute, user_password_attribute, ldap_groups_as_roles, group_type, group_base_dn, group_subtree,
+        group_object_class, group_id_attribute, group_member_attribute, group_member_format, user_member_of_attribute)
+    VALUES (#{id}, #{name}, #{order}, #{protocol}, #{host}, #{port}, #{useTrustStore}, #{searchBase}, #{authScheme},
+        #{authRealm}, #{authUsername}, #{authPasswordSecret, typeHandler=SecretTypeHandler}, #{connectionTimeout},
+        #{connectionRetryDelay}, #{maxIncidentsCount}, #{userBaseDn}, #{userSubtree}, #{userObjectClass},
+        #{userLdapFilter}, #{userIdAttribute}, #{userRealNameAttribute}, #{userEmailAddressAttribute},
+        #{userPasswordAttribute}, #{ldapGroupsAsRoles}, #{groupType}, #{groupBaseDn}, #{groupSubtree},
+        #{groupObjectClass}, #{groupIdAttribute}, #{groupMemberAttribute}, #{groupMemberFormat},
+        #{userMemberOfAttribute});
+  </insert>
+
+  <update id="update" parameterType="org.sonatype.nexus.ldap.internal.persist.LdapServer">
+    UPDATE ldap_server SET
+        name = #{name}, protocol = #{protocol}, host = #{host}, port = #{port}, use_trust_store = #{useTrustStore},
+        search_base = #{searchBase}, auth_scheme = #{authScheme}, auth_realm = #{authRealm},
+        auth_username = #{authUsername}, auth_password = #{authPasswordSecret, typeHandler=SecretTypeHandler},
+        connection_timeout = #{connectionTimeout}, connection_retry_delay = #{connectionRetryDelay},
+        max_incidents_count = #{maxIncidentsCount}, user_base_dn = #{userBaseDn}, user_subtree = #{userSubtree},
+        user_object_class = #{userObjectClass}, user_ldap_filter = #{userLdapFilter},
+        user_id_attribute = #{userIdAttribute}, user_real_name_attribute = #{userRealNameAttribute},
+        user_email_attribute = #{userEmailAddressAttribute}, user_password_attribute = #{userPasswordAttribute},
+        ldap_groups_as_roles = #{ldapGroupsAsRoles}, group_type = #{groupType}, group_base_dn = #{groupBaseDn},
+        group_subtree = #{groupSubtree}, group_object_class = #{groupObjectClass},
+        group_id_attribute = #{groupIdAttribute}, group_member_attribute = #{groupMemberAttribute},
+        group_member_format = #{groupMemberFormat}, user_member_of_attribute = #{userMemberOfAttribute}
+    WHERE id = #{id};
+  </update>
+
+  <update id="updateOrder">
+    UPDATE ldap_server SET server_order = #{order} WHERE name = #{name};
+  </update>
+
+  <delete id="delete">
+    DELETE FROM ldap_server WHERE name = #{value};
+  </delete>
+
+</mapper>

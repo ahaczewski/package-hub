@@ -61,6 +61,7 @@
     <module>nexus-httpclient</module>
     <module>nexus-jetty-log</module>
     <module>nexus-jmx</module>
+    <module>nexus-ldap-plugin</module>
     <module>nexus-logging</module>
     <module>nexus-mime</module>
     <module>nexus-onboarding-plugin</module>
@@ -417,6 +418,12 @@
       <dependency>
         <groupId>org.sonatype.nexus.common.components</groupId>
         <artifactId>nexus-ssl</artifactId>
+        <version>3.98.1-01</version>
+      </dependency>
+
+      <dependency>
+        <groupId>org.sonatype.nexus.common.components</groupId>
+        <artifactId>nexus-ldap-plugin</artifactId>
         <version>3.98.1-01</version>
       </dependency>
 
