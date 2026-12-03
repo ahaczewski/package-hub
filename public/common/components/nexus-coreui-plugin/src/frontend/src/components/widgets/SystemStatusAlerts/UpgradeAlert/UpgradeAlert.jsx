@@ -48,7 +48,6 @@ export default function UpgradeAlert({onClose}) {
               <div>{PENDING.TEXT}</div>
 
               <NxButton
-                  data-analytics-id="nxrm-upgrade-alert-finalize-upgrade-btn"
                   variant="primary"
                   onClick={() => setShowModal(true)}
               >

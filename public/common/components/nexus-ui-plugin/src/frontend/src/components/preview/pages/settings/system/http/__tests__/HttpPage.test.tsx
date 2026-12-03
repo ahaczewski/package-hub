@@ -484,13 +484,6 @@ describe('HttpPage', () => {
     expect(status).toHaveAttribute('aria-live', 'polite');
   });
 
-  it('save button carries the nxrm-http-save analytics id', async () => {
-    mockedUseHttpForm.mockReturnValue(createHttpFormMock(mockSettings, { isPristine: false }));
-    render(<HttpPage />, { wrapper: TestWrapper });
-    const saveButton = await screen.findByRole('button', { name: 'Save' });
-    expect(saveButton).toHaveAttribute('data-analytics-id', 'nxrm-http-save');
-  });
-
   describe('number field key filtering', () => {
     it('prevents typing "e" in timeout field', async () => {
       render(<HttpPage />, { wrapper: TestWrapper });

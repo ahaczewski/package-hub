@@ -66,7 +66,7 @@ export function RolesPage() {
           title: 'Roles',
           description: 'Manage roles and their privilege assignments',
           actions: (
-            <Button variant="solid" onClick={handleCreate} disabled={!canCreate} data-testid="create-role-button" data-analytics-id="nxrm-role-create">
+            <Button variant="solid" onClick={handleCreate} disabled={!canCreate} data-testid="create-role-button">
               <Plus size={16} /> Create Role
             </Button>
           )

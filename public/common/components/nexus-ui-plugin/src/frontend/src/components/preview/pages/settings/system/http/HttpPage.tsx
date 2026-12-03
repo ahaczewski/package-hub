@@ -264,7 +264,6 @@ export function HttpPage({ className }: HttpPageProps) {
           loading={form.isSaving}
           pristine={form.isPristine}
           error={form.saveError || undefined}
-          submitAnalyticsId="nxrm-http-save"
         >
         <SettingsFormSection title="Connection Settings">
           <SettingsTextInput

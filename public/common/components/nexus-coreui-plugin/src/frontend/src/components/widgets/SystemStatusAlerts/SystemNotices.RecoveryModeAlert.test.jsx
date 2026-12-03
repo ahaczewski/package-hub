@@ -15,7 +15,7 @@ import { when } from 'jest-when';
 import { render, screen, within } from '@testing-library/react';
 import UIStrings from '../../../constants/UIStrings';
 import {
-  assertCommunityEditionLimitMessageShowing
+  assertSystemNoticeShowing
 } from './SystemNotices.testutils';
 import RecoveryModeAlert from './RecoveryModeAlert/RecoveryModeAlert';
 
@@ -53,7 +53,7 @@ describe('SystemNotices - Recovery Mode Alert', () => {
     givenRecoveryModeEnabled(true);
     renderComponent();
 
-    const alert = assertCommunityEditionLimitMessageShowing(
+    const alert = assertSystemNoticeShowing(
       'While Recovery Mode is on, data repair conflicting tasks are blocked to protect data consistency.',
       LABEL
     );

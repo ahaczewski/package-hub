@@ -262,7 +262,6 @@ export const getActionsForPrivilegeType = (type: string): FieldOption[] => {
  */
 export const APPLICATION_DOMAINS: FieldOption[] = [
   { value: '*', label: '* (All)' },
-  { value: 'analytics', label: 'analytics' },
   { value: 'apikey', label: 'apikey' },
   { value: 'blobstores', label: 'blobstores' },
   { value: 'bundles', label: 'bundles' },

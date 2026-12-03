@@ -49,7 +49,6 @@ describe('AnonymousAccess', () => {
       render(<AnonymousAccess />);
       const link = screen.getByTestId('continue-without-login-button');
 
-      expect(link).toHaveAttribute('data-analytics-id', 'nxrm-login-anonymous');
       expect(link).toHaveAttribute('href', '#browse/welcome');
     });
 
@@ -126,15 +125,6 @@ describe('AnonymousAccess', () => {
 
       link.focus();
       expect(link).toHaveFocus();
-    });
-  });
-
-  describe('analytics', () => {
-    it('has analytics tracking attribute', () => {
-      render(<AnonymousAccess />);
-      const link = screen.getByTestId('continue-without-login-button');
-
-      expect(link).toHaveAttribute('data-analytics-id', 'nxrm-login-anonymous');
     });
   });
 

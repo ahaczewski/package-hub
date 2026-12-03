@@ -16,13 +16,7 @@ import {NxTextLink} from '@sonatype/react-shared-components';
 import './CommunityOnboarding.scss';
 
 export default function CommunityDiscoverOnboarding() {
-  const params = {
-    utm_medium: 'product',
-    utm_source: 'nexus_repo_community',
-    utm_campaign: 'repo_community_usage'
-  };
-
-  const discoverLink = `http://links.sonatype.com/products/nxrm3/discover-community-edition?${new URLSearchParams(params).toString()}`;
+  const discoverLink = 'http://links.sonatype.com/products/nxrm3/discover-community-edition';
 
   return (
     <div className="discover-onboarding-screen">

@@ -201,26 +201,6 @@ describe('SearchRadix', () => {
     });
   });
 
-  describe('data-analytics-id (per-distribution)', () => {
-    it('uses the self-hosted analytics id when not on cloud', () => {
-      setupMocks({isCloud: false});
-      render(<SearchRadix isPreviewUI routes={ROUTES} />);
-      expect(screen.getByPlaceholderText(/search/i)).toHaveAttribute(
-        'data-analytics-id',
-        'nxrm-header-search'
-      );
-    });
-
-    it('uses the cloud analytics id when on cloud', () => {
-      setupMocks({isCloud: true});
-      render(<SearchRadix isPreviewUI routes={ROUTES} />);
-      expect(screen.getByPlaceholderText(/search/i)).toHaveAttribute(
-        'data-analytics-id',
-        'nxrm-global-header-search-input'
-      );
-    });
-  });
-
   describe('Enter key navigation (preview UI)', () => {
     it('navigates to previewSearchUnified with a query on Enter', () => {
       render(<SearchRadix isPreviewUI routes={ROUTES} />);

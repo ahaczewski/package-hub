@@ -351,8 +351,6 @@ export function CrowdPage({ className }: CrowdPageProps) {
         className="crowd-page__form"
         data-valid={isFormValid ? 'true' : 'false'}
         data-mode="edit"
-        submitAnalyticsId="nxrm-crowd-save"
-        cancelAnalyticsId="nxrm-crowd-discard"
         footerExtra={
           canRead && (
             <Flex gap="2">
@@ -362,7 +360,6 @@ export function CrowdPage({ className }: CrowdPageProps) {
                 onClick={onVerify}
                 disabled={isBusy || !isFormValid}
                 icon={CheckCircle}
-                data-analytics-id="nxrm-crowd-verify-connection"
               >
                 Verify connection
               </SettingsButton>
@@ -373,7 +370,6 @@ export function CrowdPage({ className }: CrowdPageProps) {
                   onClick={handleClearCache}
                   disabled={isBusy}
                   icon={Trash2}
-                  data-analytics-id="nxrm-crowd-clear-cache"
                 >
                   Clear cache
                 </SettingsButton>
@@ -391,7 +387,6 @@ export function CrowdPage({ className }: CrowdPageProps) {
             onChange={changeEnabled}
             description="Enable Crowd Capability"
             disabled={!canUpdate}
-            analyticsId="nxrm-crowd-toggle-enabled"
           />
           <SettingsCheckbox
             name="realmActive"
@@ -400,7 +395,6 @@ export function CrowdPage({ className }: CrowdPageProps) {
             onChange={changeRealmActive}
             description={<>To control ordering, go to the <a href="#preview/admin/security/realms">Realms</a> page.</>}
             disabled={!canUpdate}
-            analyticsId="nxrm-crowd-toggle-realm-active"
           />
         </SettingsFormSection>
 
@@ -428,7 +422,6 @@ export function CrowdPage({ className }: CrowdPageProps) {
               onChange={(checked) => changeField('useTrustStoreForUrl', checked)}
               description={<>Use certificates stored in the NXRM truststore to connect to external systems. <a href="#preview/admin/security/sslcertificates">Configure the NXRM truststore</a></>}
               disabled={!canUpdate}
-              analyticsId="nxrm-crowd-toggle-truststore"
             />
           )}
 

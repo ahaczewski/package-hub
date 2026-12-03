@@ -142,7 +142,7 @@ export function ComponentDetailPanel({
                     format === 'maven2' && group
                       ? `${encodeURIComponent(group)}%3A${encodeURIComponent(name)}`
                       : encodeURIComponent(name);
-                  return `https://guide.sonatype.com/component/${formatName}/${componentPath}/${encodeURIComponent(version)}?referrer=repo-componentdetail`;
+                  return `https://guide.sonatype.com/component/${formatName}/${componentPath}/${encodeURIComponent(version)}`;
                 })()}
                 target="_blank"
                 rel="noopener noreferrer"

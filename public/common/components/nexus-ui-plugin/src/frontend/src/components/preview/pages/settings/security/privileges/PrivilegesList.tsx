@@ -266,7 +266,6 @@ export function PrivilegesList({ onSelect, onEdit, onDelete, onCreate, canEdit =
             onChange={(e) => setFilters({ filter: e.target.value })}
             className="privileges-list__search-input"
             data-testid="privileges-search"
-            data-analytics-id="nxrm-privilege-filter"
           >
             <TextField.Slot>
               <Search size={16} />

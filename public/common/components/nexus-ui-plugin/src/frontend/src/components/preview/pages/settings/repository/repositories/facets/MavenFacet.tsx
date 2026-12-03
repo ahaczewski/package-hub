@@ -70,7 +70,7 @@ export function MavenFacet({
       title={UIStrings.MAVEN.SECTION.title}
       description={UIStrings.MAVEN.SECTION.description}
     >
-      <div data-analytics-id="nxrm-repository-maven-version-policy">
+      <div>
         <SettingsSelect
           name="maven-versionPolicy"
           label={UIStrings.MAVEN.VERSION_POLICY.label}
@@ -83,7 +83,7 @@ export function MavenFacet({
         />
       </div>
 
-      <div data-analytics-id="nxrm-repository-maven-layout-policy">
+      <div>
         <SettingsSelect
           name="maven-layoutPolicy"
           label={UIStrings.MAVEN.LAYOUT_POLICY.label}
@@ -96,7 +96,7 @@ export function MavenFacet({
 
       {!isCloud && (
         <>
-          <div data-analytics-id="nxrm-repository-maven-content-disposition">
+          <div>
             <SettingsSelect
               name="maven-contentDisposition"
               label={UIStrings.MAVEN.CONTENT_DISPOSITION.label}

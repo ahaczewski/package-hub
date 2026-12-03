@@ -34,7 +34,6 @@ describe('LicenseRequiredCallout', () => {
     );
     const link = screen.getByRole('link', { name: /learn more/i });
     expect(link).toHaveAttribute('href', 'https://links.sonatype.com/products/nxrm3/enterprise-license');
-    expect(link).toHaveAttribute('data-analytics-id', 'nxrm-blobstore-global-distribution-license-learn-more-link');
   });
 
   it('links Learn more to the edition page in a new tab and says so to screen readers', () => {
@@ -45,7 +44,6 @@ describe('LicenseRequiredCallout', () => {
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     expect(link).toHaveAccessibleName('Learn more (opens in a new tab)');
-    expect(link).toHaveAttribute('data-analytics-id', 'nxrm-blobstore-presigned-url-license-learn-more-link');
   });
 
   it('applies the bottom margin prop', () => {
@@ -62,7 +60,6 @@ describe('LicenseRequiredCallout', () => {
     );
     const link = screen.getByRole('link', { name: /learn more/i });
     expect(link).toHaveAttribute('href', 'https://links.sonatype.com/products/nxrm3/enterprise-license');
-    expect(link).toHaveAttribute('data-analytics-id', 'nxrm-global-distribution-license-learn-more-link');
   });
 
   it('renders the repository form Global Distribution message', () => {
@@ -73,6 +70,5 @@ describe('LicenseRequiredCallout', () => {
     );
     const link = screen.getByRole('link', { name: /learn more/i });
     expect(link).toHaveAttribute('href', 'https://links.sonatype.com/products/nxrm3/enterprise-license');
-    expect(link).toHaveAttribute('data-analytics-id', 'nxrm-repository-global-distribution-license-learn-more-link');
   });
 });

@@ -194,7 +194,6 @@ export const SearchResultCard = memo(function SearchResultCard({
                 version={result.version}
                 size="2"
                 appearance="link"
-                referrer="search-results"
               />
             </Box>
           )}

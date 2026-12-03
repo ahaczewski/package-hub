@@ -53,7 +53,7 @@ export function NugetFacet({
       title={UIStrings.NUGET.SECTION.title}
       description={UIStrings.NUGET.SECTION.description}
     >
-      <div data-analytics-id="nxrm-repository-nuget-protocol-version">
+      <div>
         <SettingsSelect
           name="nuget-nugetVersion"
           label={UIStrings.NUGET.PROTOCOL_VERSION.label}
@@ -63,7 +63,7 @@ export function NugetFacet({
         />
       </div>
 
-      <div data-analytics-id="nxrm-repository-nuget-query-cache-age">
+      <div>
         <SettingsTextInput
           name="nuget-queryCacheItemMaxAge"
           label={UIStrings.NUGET.QUERY_CACHE_AGE.label}

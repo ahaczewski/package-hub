@@ -288,19 +288,11 @@ export {
   type SystemAlertProps,
   type SystemAlertTier,
   type SystemAlertAction,
-  CELimitsAlert,
 } from './SystemAlerts';
 
 // HelpMenu - Shared global-header help menu for self-hosted and cloud (NEXUS-54847)
 export {
   HelpMenu,
-  DocumentationUTMparams,
-  ReleaseNotesUTMparams,
-  KnowledgeBaseUTMparams,
-  SonatypeGuidesUTMparams,
-  CommunityUTMparams,
-  IssueTrackerUTMparams,
-  SupportUTMparams,
 } from './HelpMenu';
 
 export { LoginAndUserMenu } from './LoginAndUserMenu';

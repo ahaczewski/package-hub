@@ -39,8 +39,6 @@ export interface NavItemProps {
   badge?: number | null;
   /** Accessible label for the badge, from the count. Defaults to the bare count. */
   badgeLabel?: (count: number) => string;
-  /** Usage analytics id, rendered as data-analytics-id on the link. */
-  analyticsId?: string;
 }
 
 /**
@@ -58,7 +56,6 @@ export function NavItem({
   isExternal,
   badge,
   badgeLabel: getBadgeLabel,
-  analyticsId,
 }: NavItemProps) {
   // Defensive check: ensure name is always a valid string for useSref
   if (!name) {
@@ -88,7 +85,6 @@ export function NavItem({
       target={isExternal ? '_blank' : undefined}
       rel={isExternal ? 'noopener noreferrer' : undefined}
       className={`guide-nav-item ${isActive ? 'guide-nav-item--active' : ''}`}
-      data-analytics-id={analyticsId}
       aria-label={showBadge ? `${text}, ${badgeLabel}` : isCollapsed ? text : undefined}
     >
       <Flex align="center" justify={isCollapsed ? 'center' : 'start'} gap="3" px="3" py="2">

@@ -65,15 +65,6 @@ describe('RepositoryGlobalDistribution', () => {
       expect(screen.queryByTestId('global-distribution-enabled-callout')).not.toBeInTheDocument();
     });
 
-    it('tags the checkbox with its analytics id', () => {
-      renderBlock({ mode: 'available' });
-
-      expect(screen.getByTestId(CHECKBOX_TESTID)).toHaveAttribute(
-        'data-analytics-id',
-        'nxrm-repository-global-distribution-checkbox'
-      );
-    });
-
     it('shows the green enabled callout with the serving blob store when checked', () => {
       renderBlock({ mode: 'available', checked: true, blobStoreName: 'cdn-store' });
 
@@ -140,10 +131,6 @@ describe('RepositoryGlobalDistribution', () => {
       expect(link).toHaveAttribute('href', '#preview/admin/repository/blobstores/s3/plain-store');
       expect(link).toHaveAttribute('target', '_blank');
       expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-      expect(link).toHaveAttribute(
-        'data-analytics-id',
-        'nxrm-repository-global-distribution-configure-blob-store-link'
-      );
     });
 
     it('omits the Configure Blob Store link without an href', () => {

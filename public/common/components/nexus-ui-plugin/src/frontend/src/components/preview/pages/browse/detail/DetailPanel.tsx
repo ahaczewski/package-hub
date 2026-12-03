@@ -373,20 +373,18 @@ function ResearchInGuideButton({
   group,
   name,
   version,
-  referrer,
 }: {
   format: string;
   group: string | null | undefined;
   name: string;
   version: string;
-  referrer: string;
 }): JSX.Element {
   const guideFormat = format === 'maven2' ? 'maven' : format;
   const componentPath =
     format === 'maven2' && group
       ? `${encodeURIComponent(group)}%3A${encodeURIComponent(name)}`
       : encodeURIComponent(name);
-  const href = `https://guide.sonatype.com/component/${guideFormat}/${componentPath}/${encodeURIComponent(version)}?referrer=${referrer}`;
+  const href = `https://guide.sonatype.com/component/${guideFormat}/${componentPath}/${encodeURIComponent(version)}`;
 
   return (
     <Tooltip content={STRINGS.actions.researchInGuideTooltip}>
@@ -1156,7 +1154,6 @@ function ComponentDetails({
               group={componentData.group}
               name={guideName}
               version={componentData.version}
-              referrer="browse-tree-component"
             />
           )}
           {canDelete && (
@@ -1445,7 +1442,6 @@ function AssetDetails({
               group={componentData.group}
               name={componentData.name}
               version={componentData.version}
-              referrer="repo-browse-asset"
             />
           )}
           <DownloadButton onClick={onDownloadClick} />
@@ -1563,7 +1559,6 @@ function AssetDetails({
                           version={componentData.version}
                           iconOnly
                           size="1"
-                          referrer="browse-tree"
                         />
                       </Box>
                     )}

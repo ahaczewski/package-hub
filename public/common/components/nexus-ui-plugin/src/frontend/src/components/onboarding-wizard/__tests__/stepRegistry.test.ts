@@ -13,7 +13,6 @@
 
 import AnonymousAccessStep from '../AnonymousAccessStep';
 import ChangePasswordStep from '../ChangePasswordStep';
-import MandatoryTelemetryAcknowledgementStep from '../steps/MandatoryTelemetryAcknowledgementStep/MandatoryTelemetryAcknowledgementStep';
 import { stepRegistry } from '../stepRegistry';
 
 describe('stepRegistry', () => {
@@ -23,12 +22,6 @@ describe('stepRegistry', () => {
 
   it('resolves ConfigureAnonymousAccess to the AnonymousAccessStep component', () => {
     expect(stepRegistry.ConfigureAnonymousAccess).toBe(AnonymousAccessStep);
-  });
-
-  it('resolves MandatoryTelemetryAcknowledgement to its step component', () => {
-    expect(stepRegistry.MandatoryTelemetryAcknowledgement).toBe(
-      MandatoryTelemetryAcknowledgementStep
-    );
   });
 
   it('returns undefined for unknown step types (drives Wizard fallback rendering)', () => {

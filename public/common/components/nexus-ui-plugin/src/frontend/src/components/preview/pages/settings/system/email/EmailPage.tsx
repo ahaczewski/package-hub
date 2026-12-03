@@ -137,7 +137,6 @@ export function EmailPage({ className }: EmailPageProps) {
           pristine={form.isPristine}
           cancelDisabled={form.isPristine}
           error={form.saveError || undefined}
-          submitAnalyticsId="nxrm-email-save"
         >
           <SettingsFormSection title="SMTP Configuration">
             <SettingsCheckbox

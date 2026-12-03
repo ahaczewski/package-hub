@@ -103,14 +103,12 @@ function FilterSection({
   selected,
   onChange,
   disabled,
-  analyticsId,
 }: {
   label: string;
   options: FilterOption[];
   selected: string[];
   onChange: (values: string[]) => void;
   disabled?: boolean;
-  analyticsId?: string;
 }): JSX.Element {
   const [showAll, setShowAll] = useState(false);
   const visibleOptions = showAll ? options : options.slice(0, VISIBLE_OPTIONS_COUNT);
@@ -156,7 +154,6 @@ function FilterSection({
               onCheckedChange={() => toggle(opt.value)}
               disabled={disabled}
               aria-label={opt.label}
-              data-analytics-id={analyticsId ? `${analyticsId}-${opt.value}` : undefined}
             />
             <Text size="2">{opt.label}</Text>
             <Badge size="1" color="gray" variant="soft" radius="full">
@@ -235,7 +232,6 @@ export function BrowseFilterSidebar({
             color="gray"
             size="2"
             onClick={onResetFilters}
-            data-analytics-id="nxrm-repository-filter-reset"
           >
             <RefreshCw size={12} />
             Reset filters
@@ -292,7 +288,6 @@ export function BrowseFilterSidebar({
           selected={selectedFormats}
           onChange={onFormatsChange}
           disabled={disabled}
-          analyticsId="nxrm-repository-filter-format"
         />
 
         {/* Type */}
@@ -302,7 +297,6 @@ export function BrowseFilterSidebar({
           selected={selectedTypes}
           onChange={onTypesChange}
           disabled={disabled}
-          analyticsId="nxrm-repository-filter-type"
         />
 
         {/* Status */}
@@ -312,7 +306,6 @@ export function BrowseFilterSidebar({
           selected={selectedStatuses}
           onChange={onStatusesChange}
           disabled={disabled}
-          analyticsId="nxrm-repository-filter-status"
         />
 
         {/* Protection (optional) */}
@@ -323,7 +316,6 @@ export function BrowseFilterSidebar({
             selected={selectedProtection}
             onChange={onProtectionChange}
             disabled={disabled}
-            analyticsId="nxrm-repository-filter-protection"
           />
         )}
 
@@ -335,7 +327,6 @@ export function BrowseFilterSidebar({
             selected={selectedHealthCheck}
             onChange={onHealthCheckChange}
             disabled={disabled}
-            analyticsId="nxrm-repository-filter-healthcheck"
           />
         )}
       </Flex>

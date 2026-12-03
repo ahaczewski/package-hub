@@ -148,9 +148,9 @@ describe('guideIntegration', () => {
   describe('buildGuideComponentUrlFromGaId', () => {
     it('builds npm URL from gaId', () => {
       expect(
-        buildGuideComponentUrlFromGaId('npm:lodash', '4.17.20', 'search-component-detail')
+        buildGuideComponentUrlFromGaId('npm:lodash', '4.17.20')
       ).toBe(
-        'https://guide.sonatype.com/component/npm/lodash/4.17.20?referrer=search-component-detail'
+        'https://guide.sonatype.com/component/npm/lodash/4.17.20'
       );
     });
 

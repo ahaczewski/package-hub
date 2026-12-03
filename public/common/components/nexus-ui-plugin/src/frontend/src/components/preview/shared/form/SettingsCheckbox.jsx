@@ -38,7 +38,6 @@ export function SettingsCheckbox({
   description = '',
   disabled = false,
   className = '',
-  analyticsId,
   badge,
   ariaDescribedBy,
 }) {
@@ -65,7 +64,6 @@ export function SettingsCheckbox({
             disabled={disabled}
             aria-describedby={describedBy}
             data-testid={`checkbox-${name}`}
-            {...(analyticsId ? { 'data-analytics-id': analyticsId } : {})}
             className="settings-checkbox__input"
           />
           {checked && <Check size={14} className="settings-checkbox__icon" />}
@@ -105,8 +103,6 @@ SettingsCheckbox.propTypes = {
   disabled: PropTypes.bool,
   /** Additional CSS class */
   className: PropTypes.string,
-  /** Analytics ID for the checkbox input */
-  analyticsId: PropTypes.string,
   /** Optional node rendered next to the label (e.g. an edition pill) */
   badge: PropTypes.node,
   /** Id of an element outside the checkbox that also describes it (e.g. why it is disabled) */

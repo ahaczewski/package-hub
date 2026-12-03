@@ -20,9 +20,7 @@ import {
 
 import welcomeMachine from './WelcomeMachine';
 import OutreachActions from './OutreachActions';
-import UsageCenter from './UsageCenter/UsageCenter';
 import MaliciousRiskOnDisk from '../../../widgets/riskondisk/MaliciousRiskOnDisk';
-import CEHardLimitAlerts from './CEHardLimitAlerts/CEHardLimitAlerts';
 
 import './Welcome.scss';
 
@@ -110,9 +108,7 @@ export default function Welcome() {
         <div className="nxrm-welcome">
           <NxLoadWrapper loading={loading} error={error} retryHandler={load}>
             <div className="nxrm-welcome__outreach nx-viewport-sized__scrollable">
-              <CEHardLimitAlerts />
               <MaliciousRiskOnDisk />
-              {isAdmin && <UsageCenter />}
               <OutreachActions/>
               {state.context.data?.showOutreachIframe &&
                   <Box style={{ width: '100%', minHeight: '400px' }}>

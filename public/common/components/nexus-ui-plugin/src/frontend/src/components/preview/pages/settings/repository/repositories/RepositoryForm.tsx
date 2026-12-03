@@ -719,8 +719,6 @@ export function RepositoryForm({
         submitLabel={isCreate ? FORM_STRINGS.BUTTONS.createRepository : FORM_STRINGS.BUTTONS.saveChanges}
         cancelLabel={FORM_STRINGS.BUTTONS.cancel}
         testId="repository-form"
-        submitAnalyticsId={isCreate ? 'nxrm-repository-create' : 'nxrm-repository-save'}
-        cancelAnalyticsId="nxrm-repository-cancel"
         footerExtra={
           hasAnyAction ? (
             <Flex gap="2" wrap="wrap" align="center">
@@ -731,7 +729,6 @@ export function RepositoryForm({
                   disabled={browseRepositoryDisabled}
                   icon={FolderTree}
                   testId="form-browse-repository"
-                  data-analytics-id="nxrm-repository-browse"
                   title={browseRepositoryTitle}
                 >
                   {FORM_STRINGS.BUTTONS.browseRepository}
@@ -744,7 +741,6 @@ export function RepositoryForm({
                   disabled={actionsDisabled}
                   icon={Database}
                   testId="form-rebuild-index"
-                  data-analytics-id="nxrm-repository-rebuild-index"
                 >
                   {FORM_STRINGS.BUTTONS.rebuildIndex}
                 </SettingsButton>
@@ -756,7 +752,6 @@ export function RepositoryForm({
                   disabled={actionsDisabled}
                   icon={RotateCcw}
                   testId="form-invalidate-cache"
-                  data-analytics-id="nxrm-repository-invalidate-cache"
                 >
                   {FORM_STRINGS.BUTTONS.invalidateCache}
                 </SettingsButton>
@@ -768,7 +763,6 @@ export function RepositoryForm({
                   disabled={toggleOnlineDisabled}
                   icon={Power}
                   testId="form-toggle-online"
-                  data-analytics-id="nxrm-repository-toggle-online"
                   title={toggleOnlineTitle}
                 >
                   {isOnlineSaved ? FORM_STRINGS.BUTTONS.takeOffline : FORM_STRINGS.BUTTONS.bringOnline}
@@ -781,7 +775,6 @@ export function RepositoryForm({
                   disabled={actionsDisabled}
                   icon={Trash2}
                   testId="form-delete"
-                  data-analytics-id="nxrm-repository-delete"
                 >
                   {FORM_STRINGS.BUTTONS.delete}
                 </SettingsButton>

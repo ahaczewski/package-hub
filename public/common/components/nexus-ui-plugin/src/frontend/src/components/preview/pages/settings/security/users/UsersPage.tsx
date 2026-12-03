@@ -348,7 +348,6 @@ export function UsersPage() {
       <DeleteConfirmationModal
         open={deleteDialogOpen}
         testId="delete-user-dialog"
-        data-analytics-id="nxrm-user-delete"
         onClose={() => setDeleteDialogOpen(false)}
         onConfirm={handleDeleteConfirm}
         entityName={user?.userId}

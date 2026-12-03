@@ -23,12 +23,6 @@ import {maliciousRiskOnDiskResponse, maliciousRiskOnDiskResponseWithCount0} from
 import MaliciousRiskOnDisk from "./MaliciousRiskOnDisk";
 import FeatureFlags from '../../../constants/FeatureFlags';
 import MaliciousRiskStrings from '../../../../../../../nexus-ui-plugin/src/frontend/src/components/preview/constants/pages/maliciousrisk/MaliciousRiskStrings';
-import { helperFunctions } from "../SystemStatusAlerts/CELimits/UsageHelper";
-
-const {
-  useThrottlingStatusValue,
-  useGracePeriodEndsDate
-} = helperFunctions;
 
 const {
   CLM,
@@ -78,8 +72,6 @@ describe('MaliciousRiskOnDisk', () => {
     });
 
     ExtJS.useState.mockImplementation((fn) => {
-      if (fn === useThrottlingStatusValue) return 'Under limits';
-      if (fn === useGracePeriodEndsDate) return new Date('');
       try { return fn(); } catch { return undefined; }
     });
     when(ExtJS.state().getValue)

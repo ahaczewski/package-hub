@@ -23,11 +23,6 @@ import type { RepoRow } from '../gaRepositoriesMachine';
 
 import ExtAPIUtils from '../../../../../../interface/ExtAPIUtils';
 
-const mockTrackSnippetCopy = jest.fn();
-jest.mock('../dependencySnippets/trackSnippetCopy', () => ({
-  trackSnippetCopy: (...args: unknown[]) => mockTrackSnippetCopy(...args),
-}));
-
 /*
  * The Overview tab resolves Repository Health Check intelligence over Ext.Direct. Spy on the
  * transport (matching DetectTable's use of jest.spyOn for ExtJS) so the snippet and detail tests
@@ -150,17 +145,15 @@ describe('GAOverviewTab', () => {
     expect(screen.queryByRole('option', { name: 'Apache Maven' })).not.toBeInTheDocument();
   });
 
-  it('copies the currently selected snippet text and fires the copy analytics event', async () => {
+  it('copies the currently selected snippet text', async () => {
     renderTab(detail({ gaId: 'npm:angular:core', format: 'npm', displayName: 'core' }));
 
     await userEvent.click(screen.getByRole('button', { name: /copy npm snippet/i }));
     expect(writeText).toHaveBeenCalledWith('npm install @angular/core@1.0.0');
-    expect(mockTrackSnippetCopy).toHaveBeenCalledWith('npm', 'npm');
 
     await chooseSnippet('Yarn');
     await userEvent.click(screen.getByRole('button', { name: /copy yarn snippet/i }));
     expect(writeText).toHaveBeenCalledWith('yarn add @angular/core@1.0.0');
-    expect(mockTrackSnippetCopy).toHaveBeenCalledWith('npm', 'Yarn');
   });
 
   it('does not raise an unhandled rejection when the clipboard write fails', async () => {
@@ -176,8 +169,6 @@ describe('GAOverviewTab', () => {
     process.off('unhandledRejection', onRejection);
 
     expect(rejections).toEqual([]);
-    // The copy intent is still tracked even though the clipboard write failed.
-    expect(mockTrackSnippetCopy).toHaveBeenCalledWith('npm', 'npm');
   });
 
   it('clears the pending copied-reset timer when unmounted', () => {

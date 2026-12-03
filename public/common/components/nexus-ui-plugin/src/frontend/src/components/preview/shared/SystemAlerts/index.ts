@@ -19,4 +19,3 @@ export {
   type SystemAlertAction,
 } from './SystemAlert';
 export { RecoveryModeAlert } from './RecoveryModeAlert';
-export { default as CELimitsAlert } from './CELimitsAlert';

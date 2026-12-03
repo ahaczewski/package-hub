@@ -558,15 +558,6 @@ describe('TasksPage', () => {
   // 3. Data fetching coordination
   // These aspects are tested in the describe blocks above.
 
-  describe('analytics ids', () => {
-    it('Create Task button carries data-analytics-id="nxrm-task-create"', async () => {
-      mockCheckPermission.mockReturnValue(true);
-      renderWithProviders(<TasksPage />);
-      const createBtn = await screen.findByRole('button', {name: /create task/i});
-      expect(createBtn).toHaveAttribute('data-analytics-id', 'nxrm-task-create');
-    });
-  });
-
   // NEXUS-53525: live status polling on the detail route. These tests exercise the
   // orchestration (fetch cadence, visibility gating, route-change/unmount cleanup,
   // Run/Stop reconciliation, 404 degradation). The badge/Stop rendering and dirty-

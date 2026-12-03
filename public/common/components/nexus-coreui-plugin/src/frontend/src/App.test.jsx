@@ -509,33 +509,6 @@ describe('App', () => {
       });
     });
 
-    describe('Community Edition Hard Limit Banner', () => {
-      // We will just a simple test here to make sure the banner is rendered in the context of the page
-      // Full testing of the CELimitsAlert logic has its own test suite
-      it('should render given a community edition is over the limit and an admin user is logged in', async () => {
-        const givenGracePeriodEndDate = givenDateNDaysInTheFuture(20);
-
-        // Must explicitly set COMMUNITY edition to test CE hard limit banner.
-        // The banner (CELimitsAlert, NEXUS-53215) lives in nexus-ui-plugin and
-        // reads its own copy of UsageHelper, whose functions have different
-        // source text than nexus-coreui-plugin's copy (no test-override
-        // branches) — so mock the underlying ExtJS state keys directly; both
-        // UsageHelper copies bottom out in these same two state reads.
-        givenExtJSState({
-          ...getDefaultState(),
-          'nexus.community.throttlingStatus': 'Over limits',
-          'nexus.community.gracePeriodEnds': givenGracePeriodEndDate.toISOString(),
-        }, 'COMMUNITY');
-
-        await renderComponent();
-
-        await assertStandardLayoutRenders();
-        await assertCommunityEditionLimitMessageShowing(
-            '20 Days Remaining',
-            'This instance of Nexus Repository Community Edition has exceeded its usage limit.');
-      });
-    });
-
     describe('Login Prompting', () => {
       it('shows login given user does not have permissions to view a route and is not authenticated', async () => {
         // Phase 1: Override to disable anonymous access so router routes to login
@@ -750,17 +723,6 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Login Test Mock' })).toBeVisible();
   }
 
-  function assertCommunityEditionLimitMessageShowing(title, message) {
-    // CE usage banner is now the Radix SystemAlert (NEXUS-53215) — no longer an
-    // RSC NxSystemNotice, so look it up by its testid/title-text rather than
-    // the old `role="complementary"` accessible name.
-    const alerts = screen.getAllByTestId('nxrm-system-alert');
-    const alert = alerts.find(el => within(el).queryByText(title));
-    expect(alert).toBeTruthy();
-    expect(alert).toBeVisible();
-    expect(within(alert).getByText(message, { exact: false })).toBeVisible()
-  }
-
   function givenExtJSState(values = getDefaultState(), edition = 'PRO') {
     const getValueMock = jest.fn().mockImplementation((key, defaultValue) => {
       return values[key] || defaultValue;
@@ -793,13 +755,6 @@ describe('App', () => {
   function givenUser(user = { name: 'admin', administrator: true, authenticated: true }) {
     jest.spyOn(ExtJS, 'useUser').mockReturnValue(user);
     global.NX.Security.hasUser = jest.fn().mockReturnValue(true);
-  }
-
-  function givenDateNDaysInTheFuture(days) {
-    const date = new Date()
-    date.setDate(date.getDate() + days);
-
-    return date;
   }
 
   async function assertMissingRoutePageRendered() {

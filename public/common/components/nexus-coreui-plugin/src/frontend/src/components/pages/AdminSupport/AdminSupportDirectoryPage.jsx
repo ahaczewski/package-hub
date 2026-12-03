@@ -25,7 +25,6 @@ export default function AdminSupportDirectoryPage() {
       >
         <DirectoryList>
           <DirectoryList.DirectoryListItem
-              data-analytics-id="nxrm-admin-support-directory-logging-lnk"
               text={UIStrings.LOGGING.MENU.text}
               description={UIStrings.LOGGING.MENU.description}
               routeName={ROUTE_NAMES.ADMIN.SUPPORT.LOGGING.LIST}
@@ -33,7 +32,6 @@ export default function AdminSupportDirectoryPage() {
           />
 
           <DirectoryList.DirectoryListItem
-              data-analytics-id="nxrm-admin-support-directory-logs-lnk"
               text={UIStrings.LOGS.MENU.text}
               description={UIStrings.LOGS.MENU.description}
               routeName={ROUTE_NAMES.ADMIN.SUPPORT.LOGS.ROOT}
@@ -41,14 +39,12 @@ export default function AdminSupportDirectoryPage() {
           />
 
           <DirectoryList.DirectoryListItem
-              data-analytics-id="nxrm-admin-support-directory-recovery-lnk"
               text={UIStrings.RECOVERY_MODE.MENU.text}
               description={UIStrings.RECOVERY_MODE.MENU.description}
               routeName={ROUTE_NAMES.ADMIN.SUPPORT.RECOVERY.ROOT}
           />
 
           <DirectoryList.DirectoryListItem
-              data-analytics-id="nxrm-admin-support-directory-status-lnk"
               text={UIStrings.METRIC_HEALTH.MENU.text}
               description={UIStrings.METRIC_HEALTH.MENU.description}
               routeName={ROUTE_NAMES.ADMIN.SUPPORT.STATUS.ROOT}
@@ -56,21 +52,18 @@ export default function AdminSupportDirectoryPage() {
           />
 
           <DirectoryList.DirectoryListItem
-              data-analytics-id="nxrm-admin-support-directory-supportreqeuest-lnk"
               text={UIStrings.SUPPORT_REQUEST.MENU.text}
               description={UIStrings.SUPPORT_REQUEST.MENU.description}
               routeName={ROUTE_NAMES.ADMIN.SUPPORT.SUPPORTREQUEST.ROOT}
           />
 
           <DirectoryList.DirectoryListItem
-              data-analytics-id="nxrm-admin-support-directory-supportzip-lnk"
               text={UIStrings.SUPPORT_ZIP.MENU.text}
               description={UIStrings.SUPPORT_ZIP.MENU.description}
               routeName={ROUTE_NAMES.ADMIN.SUPPORT.SUPPORTZIP.ROOT}
           />
 
           <DirectoryList.DirectoryListItem
-              data-analytics-id="nxrm-admin-support-directory-system-info-lnk"
               text={UIStrings.SYSTEM_INFORMATION.MENU.text}
               description={UIStrings.SYSTEM_INFORMATION.MENU.description}
               routeName={ROUTE_NAMES.ADMIN.SUPPORT.SYSTEMINFORMATION.ROOT}

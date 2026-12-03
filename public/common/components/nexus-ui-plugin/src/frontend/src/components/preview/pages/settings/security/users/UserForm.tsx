@@ -186,7 +186,6 @@ export function UserForm({ vm }: UserFormProps) {
                 icon={Key}
                 onClick={showPasswordChangeSection}
                 testId="change-password-btn"
-                data-analytics-id="nxrm-user-change-password"
               >
                 Change Password
               </SettingsButton>

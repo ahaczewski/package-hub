@@ -332,7 +332,6 @@ export function RepositoryListTable({
                     repoName: repo.name,
                   })}
                   onClick={handleSelectRepository(repo.name)}
-                  data-analytics-id="nxrm-browse-select-repository"
                 >
                   {repo.name}
                 </Link>
@@ -354,7 +353,6 @@ export function RepositoryListTable({
                     size="1"
                     onClick={handleCopyUrl(repo.url)}
                     aria-label={STRINGS.copyUrlTitle}
-                    data-analytics-id="nxrm-repository-copy-url"
                   >
                     <Copy size={16} />
                   </IconButton>

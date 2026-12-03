@@ -41,7 +41,7 @@ export function NoIqBanner(): JSX.Element {
             </span>
             {canConfigure && (
               <Button asChild size="2" variant="outline">
-                <a href={href} onClick={onClick} data-analytics-id="nxrm-security-configure-iq-btn">
+                <a href={href} onClick={onClick}>
                   Configure IQ Server
                 </a>
               </Button>

@@ -170,7 +170,6 @@ export function EditableRoleDetail({
               onClick={onDelete}
               disabled={isSaving}
               data-testid="role-detail-delete"
-              data-analytics-id="nxrm-role-delete"
             >
               <Trash2 size={16} />
               {ROLE_DETAIL.BUTTON_DELETE}

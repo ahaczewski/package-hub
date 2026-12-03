@@ -14,7 +14,6 @@
 import React from 'react';
 import { Box, Text, Card, Grid, Link } from '@radix-ui/themes';
 import { ExternalLink } from 'lucide-react';
-import { scrollToUsageCenter } from '../../../../../../interface/LocationUtils';
 
 import './LicensedUsage.scss';
 
@@ -60,22 +59,10 @@ export function LicensedUsage({ maxRepoRequests, maxRepoComponents }: LicensedUs
           <Box className="licensed-usage__description">
             <Text size="2" className="licensed-usage__description-text">
               Your license is based on the total components stored and monthly requests.
-              Track your current consumption on the{' '}
-              <Link
-                href="#"
-                onClick={(e) => {
-                  e.preventDefault();
-                  scrollToUsageCenter();
-                }}
-                className="licensed-usage__link"
-              >
-                Usage Center
-              </Link>
-              .
             </Text>
             <Text size="2" className="licensed-usage__description-text">
               <Link
-                href="http://links.sonatype.com/products/nexus/pro/store?utm_medium=product&utm_source=nexus_repository&utm_campaign=repo_pricing_expansion"
+                href="http://links.sonatype.com/products/nexus/pro/store"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="licensed-usage__link"

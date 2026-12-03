@@ -197,8 +197,7 @@ public class RaptureWebResourceBundle
             .set("urlSuffix", generateUrlSuffix())
             .set("styles", getStyles())
             .set("scripts", getScripts())
-            .set("util", new TemplateUtil())
-            .set("analyticsEnabled", true));
+            .set("util", new TemplateUtil()));
       }
     };
   }

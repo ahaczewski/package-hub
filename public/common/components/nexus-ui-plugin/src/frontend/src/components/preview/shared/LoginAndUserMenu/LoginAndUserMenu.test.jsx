@@ -192,7 +192,6 @@ describe('LoginAndUserMenu', () => {
       renderMenu();
       const button = screen.getByRole('button', {name: 'Account settings, tokens and keys'});
       expect(button).toHaveAttribute('data-testid', 'user-menu');
-      expect(button).toHaveAttribute('data-analytics-id', 'nxrm-header-user-menu');
     });
 
     it('shows the user id in the menu header', () => {

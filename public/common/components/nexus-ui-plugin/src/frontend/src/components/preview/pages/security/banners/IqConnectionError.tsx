@@ -76,7 +76,7 @@ export function IqConnectionError(): JSX.Element {
               {failed && ' Nexus Repository still cannot reach IQ Server. Try again later.'}
             </span>
             {canRetry && (
-              <Button size="2" variant="outline" onClick={retry} disabled={pending} data-analytics-id="nxrm-security-iq-retry-btn">
+              <Button size="2" variant="outline" onClick={retry} disabled={pending}>
                 {pending ? 'Retrying...' : 'Retry'}
               </Button>
             )}

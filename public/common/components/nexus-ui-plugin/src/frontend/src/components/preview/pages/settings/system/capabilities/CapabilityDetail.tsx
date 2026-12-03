@@ -230,7 +230,6 @@ export function CapabilityDetail({
                 ? 'Insufficient privileges to enable this capability because it activates a security realm.'
                 : undefined}
               icon={Power}
-              data-analytics-id="nxrm-capability-toggle-enable"
             >
               Enable
             </SettingsButton>
@@ -241,7 +240,6 @@ export function CapabilityDetail({
               onClick={handleDisable}
               disabled={loading}
               icon={PowerOff}
-              data-analytics-id="nxrm-capability-toggle-disable"
             >
               Disable
             </SettingsButton>
@@ -253,7 +251,6 @@ export function CapabilityDetail({
               disabled={!canDelete || loading}
               icon={Trash2}
               testId="capability-delete-button"
-              data-analytics-id="nxrm-capability-delete"
             >
               Delete
             </SettingsButton>

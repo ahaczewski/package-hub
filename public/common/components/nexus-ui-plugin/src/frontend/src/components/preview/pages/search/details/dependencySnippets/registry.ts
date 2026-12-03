@@ -53,8 +53,8 @@ export const FORMAT_ALIASES: Readonly<Record<string, string>> = {
 };
 
 /**
- * Normalize a raw repository format to the registry key used by the generators and the
- * Classic analytics endpoint (e.g. `maven` -> `maven2`). Lowercases and applies aliases.
+ * Normalize a raw repository format to the registry key used by the generators
+ * (e.g. `maven` -> `maven2`). Lowercases and applies aliases.
  */
 export function normalizeFormatKey(format: string): string {
   const key = (format ?? '').toLowerCase();

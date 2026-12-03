@@ -55,7 +55,6 @@ export default function AnonymousAccess() {
         className="login-continue"
         size="2"
         data-testid="continue-without-login-button"
-        data-analytics-id="nxrm-login-anonymous"
       >
         {CONTINUE_WITHOUT_LOGIN}
       </Link>

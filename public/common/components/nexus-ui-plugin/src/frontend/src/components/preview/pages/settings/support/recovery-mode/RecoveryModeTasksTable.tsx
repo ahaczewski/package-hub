@@ -144,7 +144,7 @@ export function RecoveryModeTasksTable({ tasks }: RecoveryModeTasksTableProps): 
   }, []);
 
   // Clicking a row navigates to that task's detail page (mirrors classic UI),
-  // using UI-Router so the transition lifecycle (guards, analytics) applies.
+  // using UI-Router so the transition lifecycle (guards) applies.
   const handleRowClick = useCallback((taskId: string) => {
     router.stateService.go(TASK_DETAIL_STATE, { taskId });
   }, [router]);

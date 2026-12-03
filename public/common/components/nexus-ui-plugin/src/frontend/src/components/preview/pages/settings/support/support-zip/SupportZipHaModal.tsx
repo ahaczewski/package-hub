@@ -75,7 +75,6 @@ export function SupportZipHaModal({
             variant="outline"
             onClick={handleCancel}
             data-testid="support-zip-ha-modal-cancel"
-            data-analytics-id="nxrm-support-zip-modal-cancel"
           >
             Cancel
           </Button>
@@ -84,7 +83,6 @@ export function SupportZipHaModal({
             onClick={handleConfirm}
             disabled={disabled}
             data-testid="support-zip-ha-modal-confirm"
-            data-analytics-id="nxrm-support-zip-modal-confirm"
           >
             Generate
           </Button>

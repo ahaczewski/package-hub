@@ -90,7 +90,6 @@ export default function SsoLogin({ autoFocus = true }) {
       onClick={handleSsoLogin}
       disabled={isRedirecting}
       className="login-submit"
-      data-analytics-id="nxrm-login-sso"
       autoFocus={autoFocus}
     >
       {isRedirecting ? SSO_BUTTON_LOADING : buttonText}

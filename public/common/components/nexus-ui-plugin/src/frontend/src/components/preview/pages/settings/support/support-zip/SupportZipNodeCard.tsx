@@ -132,7 +132,6 @@ export function SupportZipNodeCard({
             disabled={generateDisabled}
             onClick={() => onGenerate(node)}
             data-testid={`support-zip-node-card-generate-${node.nodeId}`}
-            data-analytics-id="nxrm-support-zip-create-node"
           >
             <Archive size={16} aria-hidden="true" />
             {buttonLabel}

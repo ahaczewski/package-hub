@@ -47,13 +47,6 @@ Ext.define('NX.coreui.controller.react.ReactViewController', {
       '#Menu': {
         refresh: 'refresh'
       },
-      '#State': {
-        changed: function() {
-          if (Ext.dom.Query.select('div.nxrm-usage-center')[0]) {
-            this.refresh();
-          }
-        }
-      },
     },
     component: {
       'nx-coreui-react-main-container': {

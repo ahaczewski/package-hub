@@ -41,7 +41,4 @@ export const SEARCH_HELP = {
   // Names the destination rather than the action, so the link's accessible name
   // is meaningful on its own out of context.
   linkLabel: 'View search documentation',
-  // Gainsight identifier for the docs link, per the data-analytics-id convention
-  // (nxrm-[page]-[purpose]-[role]).
-  linkAnalyticsId: 'nxrm-search-documentation-lnk',
 } as const;

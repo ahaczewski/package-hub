@@ -592,7 +592,6 @@ export function DynamicCapabilityForm({
         pristine={isCreate ? false : form.isPristine}
         error={error || form.saveError || undefined}
         submitLabel={isCreate ? 'Create' : 'Save'}
-        submitAnalyticsId={isCreate ? 'nxrm-capability-create' : 'nxrm-capability-save'}
         cancelLabel="Cancel"
         showActions={isCreate || !form.isPristine}
         noDirtyTracking={true}
@@ -604,7 +603,6 @@ export function DynamicCapabilityForm({
               onClick={onDelete}
               disabled={form.isSaving || loading}
               icon={Trash2}
-              data-analytics-id="nxrm-capability-delete"
             >
               Delete
             </SettingsButton>

@@ -38,7 +38,7 @@ export function NodesPage({ className }: NodesPageProps) {
   const isClustered = ExtJS.useState(() => ExtJS.state().getValue('nexus.datastore.clustered.enabled'));
 
   return (
-    <Box className={`nodes-page ${className || ''}`.trim()} data-analytics-id="nxrm-nodes-nav-detail">
+    <Box className={`nodes-page ${className || ''}`.trim()}>
       <PageHeader
         icon={Server}
         title="Nodes"

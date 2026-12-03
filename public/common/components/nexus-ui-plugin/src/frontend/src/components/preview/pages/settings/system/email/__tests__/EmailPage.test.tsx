@@ -335,17 +335,6 @@ describe('EmailPage', () => {
     });
   });
 
-  it('has nxrm-email-save analytics ID on the Save button', async () => {
-    mockedUseEmailForm.mockReturnValue(
-      createEmailFormMock(mockSettings, { isPristine: false })
-    );
-    render(<EmailPage />, { wrapper: TestWrapper });
-    await waitForFormToLoad();
-
-    const saveButton = screen.getByRole('button', { name: 'Save' });
-    expect(saveButton).toHaveAttribute('data-analytics-id', 'nxrm-email-save');
-  });
-
   it('renders EmailVerify outside the SettingsForm element', async () => {
     mockedUseEmailForm.mockReturnValue(createEmailFormMock(mockSettings));
     render(<EmailPage />, { wrapper: TestWrapper });

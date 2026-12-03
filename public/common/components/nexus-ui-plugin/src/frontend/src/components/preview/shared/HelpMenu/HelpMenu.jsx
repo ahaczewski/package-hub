@@ -37,47 +37,10 @@ import {useIsCloud} from '../hooks';
 import {AboutModal} from '../AboutModal';
 import {getEditionDisplayName, EDITION_ID_STATE_KEY} from '../../../../interface/editionUtils';
 
-export const DocumentationUTMparams = {
-  utm_medium: 'product',
-  utm_source: 'nexus_repo',
-  utm_campaign: 'menu-docs'
-};
-export const ReleaseNotesUTMparams = {
-  utm_medium: 'product',
-  utm_source: 'nexus_repo',
-  utm_campaign: 'menu-release-notes'
-};
-export const KnowledgeBaseUTMparams = {
-  utm_medium: 'product',
-  utm_source: 'nexus_repo',
-  utm_campaign: 'menu-knowledge'
-};
-export const SonatypeGuidesUTMparams = {
-  utm_medium: 'product',
-  utm_source: 'nexus_repo',
-  utm_campaign: 'menu-guides'
-};
-export const CommunityUTMparams = {
-  utm_medium: 'product',
-  utm_source: 'nexus_repo',
-  utm_campaign: 'menu-community'
-};
-export const IssueTrackerUTMparams = {
-  utm_medium: 'product',
-  utm_source: 'nexus_repo',
-  utm_campaign: 'menu-issuetracker'
-};
-export const SupportUTMparams = {
-  utm_medium: 'product',
-  utm_source: 'nexus_repo',
-  utm_campaign: 'menu-support'
-};
-
 const baseUrl = 'https://links.sonatype.com/products/nexus';
 
-function buildUrl(path, utmParams) {
-  const params = new URLSearchParams(utmParams);
-  return `${baseUrl}/${path}?${params.toString()}`;
+function buildUrl(path) {
+  return `${baseUrl}/${path}`;
 }
 
 export default function HelpMenu() {
@@ -117,33 +80,33 @@ export default function HelpMenu() {
 
   const versionSegment = getVersionMajorMinor();
   const documentationPath = isCloud || !versionSegment ? 'docs' : `docs/${versionSegment}`;
-  const documentationUrl = buildUrl(documentationPath, DocumentationUTMparams);
-  const releaseNotesUrl = `https://links.sonatype.com/products/nxrm3/release-notes?${new URLSearchParams(ReleaseNotesUTMparams).toString()}`;
-  const knowledgeBaseUrl = buildUrl('kb', KnowledgeBaseUTMparams);
-  const guidesUrl = `https://links.sonatype.com/products/nxrm3/guides?${new URLSearchParams(SonatypeGuidesUTMparams).toString()}`;
-  const communityUrl = buildUrl('community', CommunityUTMparams);
-  const issueTrackerUrl = buildUrl('issues', IssueTrackerUTMparams);
-  const supportUrl = buildUrl('support', SupportUTMparams);
+  const documentationUrl = buildUrl(documentationPath);
+  const releaseNotesUrl = 'https://links.sonatype.com/products/nxrm3/release-notes';
+  const knowledgeBaseUrl = buildUrl('kb');
+  const guidesUrl = 'https://links.sonatype.com/products/nxrm3/guides';
+  const communityUrl = buildUrl('community');
+  const issueTrackerUrl = buildUrl('issues');
+  const supportUrl = buildUrl('support');
 
   return (
     <>
     <DropdownMenu.Root>
       <Tooltip content="Help & Documentation">
         <DropdownMenu.Trigger>
-          <IconButton variant="outline" size="2" color="gray" aria-label="Help & Documentation" data-analytics-id="nxrm-header-help">
+          <IconButton variant="outline" size="2" color="gray" aria-label="Help & Documentation">
             <HelpCircle size={16} />
           </IconButton>
         </DropdownMenu.Trigger>
       </Tooltip>
 
       <DropdownMenu.Content align="end" container={portalContainer} color="gray" variant="soft">
-        <DropdownMenu.Item onSelect={() => setAboutOpen(true)} data-analytics-id="nxrm-global-header-help-about">
+        <DropdownMenu.Item onSelect={() => setAboutOpen(true)}>
           <Flex align="center" justify="start" gap="3">
             <Text size="2">About</Text>
           </Flex>
         </DropdownMenu.Item>
 
-        <DropdownMenu.Item asChild data-analytics-id="nxrm-global-header-help-documentation">
+        <DropdownMenu.Item asChild>
           <a href={documentationUrl} target="_blank" rel="noopener noreferrer">
             <Flex align="center" justify="start" gap="3">
               <Text size="2">Documentation</Text>
@@ -152,7 +115,7 @@ export default function HelpMenu() {
           </a>
         </DropdownMenu.Item>
 
-        <DropdownMenu.Item asChild data-analytics-id="nxrm-global-header-help-release-notes">
+        <DropdownMenu.Item asChild>
           <a href={releaseNotesUrl} target="_blank" rel="noopener noreferrer">
             <Flex align="center" justify="start" gap="3">
               <Text size="2">Release Notes</Text>
@@ -161,7 +124,7 @@ export default function HelpMenu() {
           </a>
         </DropdownMenu.Item>
 
-        <DropdownMenu.Item asChild data-analytics-id="nxrm-global-header-help-knowledge-base">
+        <DropdownMenu.Item asChild>
           <a href={knowledgeBaseUrl} target="_blank" rel="noopener noreferrer">
             <Flex align="center" justify="start" gap="3">
               <Text size="2">Knowledge Base</Text>
@@ -170,7 +133,7 @@ export default function HelpMenu() {
           </a>
         </DropdownMenu.Item>
 
-        <DropdownMenu.Item asChild data-analytics-id="nxrm-global-header-help-guides">
+        <DropdownMenu.Item asChild>
           <a href={guidesUrl} target="_blank" rel="noopener noreferrer">
             <Flex align="center" justify="start" gap="3">
               <Text size="2">Sonatype Guides</Text>
@@ -181,7 +144,7 @@ export default function HelpMenu() {
 
         <DropdownMenu.Separator />
 
-        <DropdownMenu.Item asChild data-analytics-id="nxrm-global-header-help-community">
+        <DropdownMenu.Item asChild>
           <a href={communityUrl} target="_blank" rel="noopener noreferrer">
             <Flex align="center" justify="start" gap="3">
               <Text size="2">Community</Text>
@@ -190,7 +153,7 @@ export default function HelpMenu() {
           </a>
         </DropdownMenu.Item>
 
-        <DropdownMenu.Item asChild data-analytics-id="nxrm-global-header-help-issue-tracker">
+        <DropdownMenu.Item asChild>
           <a href={issueTrackerUrl} target="_blank" rel="noopener noreferrer">
             <Flex align="center" justify="start" gap="3">
               <Text size="2">Issue Tracker</Text>
@@ -201,7 +164,7 @@ export default function HelpMenu() {
 
         <DropdownMenu.Separator />
 
-        <DropdownMenu.Item asChild data-analytics-id="nxrm-global-header-help-support">
+        <DropdownMenu.Item asChild>
           <a href={supportUrl} target="_blank" rel="noopener noreferrer">
             <Flex align="center" justify="start" gap="3">
               <Text size="2">Support</Text>

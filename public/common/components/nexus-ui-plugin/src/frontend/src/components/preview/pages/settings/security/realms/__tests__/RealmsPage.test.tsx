@@ -491,21 +491,6 @@ describe('RealmsPage', () => {
     expect(activeList).not.toContainElement(screen.queryByText('Local Authenticating Realm'));
   });
 
-  it('has nxrm-realms-save analytics ID on save button', async () => {
-    const activeRealms = mockActiveRealmIds
-      .map(id => mockAvailableRealms.find(r => r.id === id))
-      .filter((r): r is Realm => r !== undefined);
-    mockedUseRealmsForm.mockReturnValue(createRealmsFormMock(mockAvailableRealms, activeRealms, { isPristine: false }));
-
-    render(<RealmsPage />, { wrapper: TestWrapper });
-
-    await waitFor(() => {
-      expect(screen.getByText('LDAP Realm')).toBeInTheDocument();
-    });
-
-    const saveButton = screen.getByRole('button', { name: 'Save' });
-    expect(saveButton).toHaveAttribute('data-analytics-id', 'nxrm-realms-save');
-  });
 });
 
 

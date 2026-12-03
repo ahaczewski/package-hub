@@ -120,13 +120,6 @@ describe('InstallLicense', () => {
     expect(mockedUseLicensingApi).toHaveBeenCalled();
   });
 
-  it('upload button has data-analytics-id="nxrm-licensing-upload"', () => {
-    renderWithTheme(<InstallLicense hasExistingLicense={false} onLicenseInstalled={mockOnLicenseInstalled} />);
-
-    const uploadButton = screen.getByRole('button', { name: 'Upload License' });
-    expect(uploadButton).toHaveAttribute('data-analytics-id', 'nxrm-licensing-upload');
-  });
-
   it('disables upload button when licenseUrl is missing', () => {
     mockedUseLicensingApi.mockReturnValue({
       loading: false,

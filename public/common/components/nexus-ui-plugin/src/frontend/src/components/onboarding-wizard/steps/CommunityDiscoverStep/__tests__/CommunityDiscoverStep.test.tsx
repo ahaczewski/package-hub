@@ -84,7 +84,7 @@ describe('CommunityDiscoverStep', () => {
     });
   });
 
-  it('shouldRenderLearnMoreLinkBelowBenefitsWithUtmParameters', () => {
+  it('shouldRenderLearnMoreLinkBelowBenefits', () => {
     render(<CommunityDiscoverStep />);
 
     const learnMoreLink = screen.getByTestId('community-discover-step__learn-more-link');
@@ -93,11 +93,10 @@ describe('CommunityDiscoverStep', () => {
     expect(learnMoreLink).toHaveAttribute('target', '_blank');
     expect(learnMoreLink).toHaveAttribute('rel', 'noopener noreferrer');
 
-    const href = learnMoreLink.getAttribute('href');
-    expect(href).toContain('https://links.sonatype.com/products/nxrm3/discover-community-edition');
-    expect(href).toContain('utm_medium=product');
-    expect(href).toContain('utm_source=nexus_repo_community');
-    expect(href).toContain('utm_campaign=repo_community_usage');
+    expect(learnMoreLink).toHaveAttribute(
+      'href',
+      'https://links.sonatype.com/products/nxrm3/discover-community-edition'
+    );
 
     // AC #4: Learn More link is positioned below the benefits list in DOM order.
     const benefitsList = screen

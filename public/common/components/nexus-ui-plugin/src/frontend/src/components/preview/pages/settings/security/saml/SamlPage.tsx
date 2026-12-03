@@ -167,8 +167,6 @@ export function SamlPage({ className }: SamlPageProps) {
         pristine={isPristine}
         externalDirtyTracking
         submitLabel="Save"
-        submitAnalyticsId="nxrm-saml-save"
-        cancelAnalyticsId={undefined}
         data-testid="saml-form"
         data-dirty={!isPristine ? 'true' : 'false'}
         data-valid={!fieldError('idpMetadata') && !fieldError('entityId') && !fieldError('usernameAttribute') ? 'true' : 'false'}

@@ -224,7 +224,6 @@ export function GADetailHeader({
               version={selectedVersion}
               variant="soft"
               size="2"
-              referrer="repo-componentdetail"
             />
           )}
           <GADownloadMenu gaId={gaId} version={selectedVersion} repository={selectedRepository} />

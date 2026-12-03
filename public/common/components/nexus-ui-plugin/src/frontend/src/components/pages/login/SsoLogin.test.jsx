@@ -104,7 +104,6 @@ describe('SsoLogin', () => {
       const button = screen.getByRole('button');
 
       expect(button).toHaveAttribute('type', 'button');
-      expect(button).toHaveAttribute('data-analytics-id', 'nxrm-login-sso');
       expect(button).toHaveClass('login-submit');
     });
 
@@ -455,23 +454,6 @@ describe('SsoLogin', () => {
       // Check that the button can receive focus and has proper attributes
       expect(button).toHaveAttribute('type', 'button');
       expect(button).not.toHaveAttribute('tabindex', '-1');
-    });
-  });
-
-  describe('analytics', () => {
-    beforeEach(() => {
-      mockUseState
-        .mockReturnValueOnce(true)  // samlEnabled
-        .mockReturnValueOnce(false) // oauth2Enabled
-        .mockReturnValueOnce('/')   // contextPath
-        .mockReturnValueOnce(false); // isCloud
-    });
-
-    it('has analytics attribute', () => {
-      render(<SsoLogin />);
-      const button = screen.getByRole('button');
-
-      expect(button).toHaveAttribute('data-analytics-id', 'nxrm-login-sso');
     });
   });
 

@@ -44,7 +44,6 @@ export function ThemeSwitcher() {
         size="2"
         color="gray"
         aria-label={getTooltip()}
-        data-analytics-id="nxrm-header-toggle-theme"
         onClick={toggleTheme}
       >
         {getIcon()}

@@ -211,7 +211,6 @@ export function ContentSelectorsList({ onSelect, onCreate, canCreate = true }: C
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           className="content-selectors-list__search"
-          data-analytics-id="nxrm-content-selector-filter"
         >
           <TextField.Slot>
             <Search size={16} />

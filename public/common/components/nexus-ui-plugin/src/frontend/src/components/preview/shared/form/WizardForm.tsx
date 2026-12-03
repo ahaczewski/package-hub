@@ -68,12 +68,6 @@ export interface WizardFormProps {
   hideSubmitButton?: boolean;
   /** Hide the step title (for custom title rendering in children) */
   hideStepTitle?: boolean;
-  /** Analytics ID for the submit button */
-  submitAnalyticsId?: string;
-  /** Analytics ID for the cancel button */
-  cancelAnalyticsId?: string;
-  /** Analytics ID for the back (previous step) button */
-  backAnalyticsId?: string;
 }
 
 function StepIndicator({
@@ -177,9 +171,6 @@ export function WizardForm({
   onStepSubmitOverride,
   hideSubmitButton = false,
   hideStepTitle = false,
-  submitAnalyticsId,
-  cancelAnalyticsId,
-  backAnalyticsId,
 }: WizardFormProps) {
   const isFirstStep = currentStep === 0;
   const isLastStep = currentStep === steps.length - 1;
@@ -235,8 +226,6 @@ export function WizardForm({
       showActions
       error={error}
       testId={testId || 'wizard-form'}
-      submitAnalyticsId={submitAnalyticsId}
-      cancelAnalyticsId={cancelAnalyticsId}
       className={`wizard-form ${className}`.trim()}
       cancelOnLeft={true}
       actionButtons={
@@ -248,7 +237,6 @@ export function WizardForm({
             onClick={handleBack}
             disabled={loading}
             data-testid="wizard-back"
-            data-analytics-id={backAnalyticsId}
           >
             <ArrowLeft size={14} />
             Back

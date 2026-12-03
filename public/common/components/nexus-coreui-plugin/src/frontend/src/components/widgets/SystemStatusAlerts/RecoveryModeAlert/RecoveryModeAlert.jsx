@@ -61,7 +61,6 @@ export default function RecoveryModeAlert() {
 
           <NxButton
               onClick={onClick}
-              data-analytics-id="nxrm-recovery-mode-alert-btn"
               variant="primary"
           >
               {BUTTON}

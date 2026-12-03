@@ -148,7 +148,6 @@ export default function CapabilitiesEdit() {
             <NxStatefulForm
               {...formProps}
               onCancel={handleCancel}
-              data-analytics-id='nxrm-edit-capabilities-form'
               className='nxrm-capabilities-form'
               submitBtnClasses={!canEdit && 'nx-read-only-submit-button'}
               additionalFooterBtns={canEdit && canDelete && DeleteButton({ capability, isDeleting, onDeleteClicked })}
@@ -312,7 +311,6 @@ function DeleteButton({ capability, isDeleting, onDeleteClicked }) {
     <NxButton
       variant='tertiary'
       disabled={disabled}
-      data-analytics-id='nxrm-capabilities-edit-page-delete-button'
       onClick={onDeleteClicked}
     >
       {isDeleting ? <NxFontAwesomeIcon icon={faSpinner} spin /> : <NxFontAwesomeIcon icon={faTrash} />}

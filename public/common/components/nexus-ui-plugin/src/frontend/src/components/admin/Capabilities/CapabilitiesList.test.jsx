@@ -180,7 +180,6 @@ describe('CapabilitiesList', () => {
     const createButton = await screen.findByText(CAPABILITIES.LIST.CREATE_BUTTON);
 
     expect(createButton).not.toBeDisabled();
-    expect(createButton).toHaveAttribute('data-analytics-id', 'nxrm-create-capability');
     expect(createButton).toBeInTheDocument();
   });
 

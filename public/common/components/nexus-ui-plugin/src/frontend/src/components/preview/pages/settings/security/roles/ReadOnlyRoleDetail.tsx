@@ -129,7 +129,6 @@ export function ReadOnlyRoleDetail({ role, canDelete = false, onDelete, error }:
             color="red"
             onClick={onDelete}
             data-testid="role-detail-delete"
-            data-analytics-id="nxrm-role-delete"
           >
             <Trash2 size={16} />
             {ROLE_DETAIL.BUTTON_DELETE}

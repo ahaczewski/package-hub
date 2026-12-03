@@ -29,8 +29,8 @@ const ROLES = [
         source: 'default'
     },
     {
-        name: "nx-analytics-all",
-        description: "All permissions for Analytics",
+        name: "nx-anonymous-all",
+        description: "All permissions for Anonymous",
         privileges: ['nx-healthcheck-read'],
         roles: [],
     },
@@ -162,7 +162,7 @@ describe('RolesSelectionModal', function () {
         const tableRow = (index) => modal().querySelectorAll('tbody tr')[index];
         expect(tableRow(0).cells[1]).toHaveTextContent('nx-admin');
         expect(tableRow(0).cells[2]).toHaveTextContent('Administrator Role');
-        expect(tableRow(1).cells[1]).toHaveTextContent('nx-analytics-all');
+        expect(tableRow(1).cells[1]).toHaveTextContent('nx-anonymous-all');
         expect(tableRow(2).cells[1]).toHaveTextContent('nx-apikey-all');
 
         const tableRowHeader = (index) => modal().querySelectorAll('thead tr')[index];
@@ -192,11 +192,11 @@ describe('RolesSelectionModal', function () {
 
         const tableRow = (index) => modal().querySelectorAll('tbody tr')[index];
         expect(tableRow(0).cells[1]).toHaveTextContent('nx-admin');
-        expect(tableRow(1).cells[1]).toHaveTextContent('nx-analytics-all');
+        expect(tableRow(1).cells[1]).toHaveTextContent('nx-anonymous-all');
         expect(tableRow(2).cells[1]).toHaveTextContent('nx-apikey-all');
 
-        await TestUtils.changeField(filter, 'ana');
-        expect(tableRow(0).cells[1]).toHaveTextContent('nx-analytics-all');
+        await TestUtils.changeField(filter, 'ano');
+        expect(tableRow(0).cells[1]).toHaveTextContent('nx-anonymous-all');
 
         await TestUtils.changeField(filter, 'z');
         expect(modal().querySelectorAll('tbody tr[id]').length).toBe(0);

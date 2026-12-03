@@ -394,7 +394,6 @@ export function UsersList({
             onChange={(e) => setFilter(e.target.value)}
             className="users-list__search-input"
             data-testid="users-search"
-            data-analytics-id="nxrm-user-filter"
             aria-label="Search users by user ID"
           >
             <TextField.Slot>

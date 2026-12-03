@@ -14,7 +14,7 @@ import { screen, within } from '@testing-library/react';
 import UIStrings from '../../../constants/UIStrings';
 import {
   assertCanDismissTheBanner,
-  assertCommunityEditionLimitMessageShowing, assertHasLinkWithText,
+  assertSystemNoticeShowing, assertHasLinkWithText,
   renderView
 } from './SystemNotices.testutils';
 import UpgradeAlertStrings from '../../../constants/UpgradeAlertStrings';
@@ -58,7 +58,7 @@ describe('SystemNotices - Upgrade Alert', () => {
 
     const expectedMessage = UpgradeAlertStrings.UPGRADE_ALERT.PENDING.TEXT;
     const expectedTitle = UpgradeAlertStrings.UPGRADE_ALERT.PENDING.LABEL;
-    const alert = assertCommunityEditionLimitMessageShowing(expectedMessage, expectedTitle);
+    const alert = assertSystemNoticeShowing(expectedMessage, expectedTitle);
 
     assertDismissButtonNotShown(alert);
 
@@ -81,7 +81,7 @@ describe('SystemNotices - Upgrade Alert', () => {
   it('renders the upgrade alert for node version mismatch', async () => {
     renderComponent('versionMismatch');
 
-    const alert = assertCommunityEditionLimitMessageShowing(WARN.TEXT, WARN.LABEL);
+    const alert = assertSystemNoticeShowing(WARN.TEXT, WARN.LABEL);
     await assertCanDismissTheBanner(alert);
     expect(axios.delete).toHaveBeenCalledWith('service/rest/v1/clustered/upgrade-database-schema');
   });
@@ -89,7 +89,7 @@ describe('SystemNotices - Upgrade Alert', () => {
   it('renders the upgrade alert for upgrade in progress', async () => {
     renderComponent('nexusUpgradeInProgress');
 
-    const alert = assertCommunityEditionLimitMessageShowing(PROGRESS.LABEL);
+    const alert = assertSystemNoticeShowing(PROGRESS.LABEL);
     expect(alert).toBeVisible();
 
     assertDismissButtonNotShown(alert);
@@ -99,7 +99,7 @@ describe('SystemNotices - Upgrade Alert', () => {
     renderComponent('nexusUpgradeError', "Failed, retry");
 
     const alertMessage = 'Failed, retry ' + ERROR.TEXT;
-    const alert = assertCommunityEditionLimitMessageShowing(alertMessage, ERROR.LABEL);
+    const alert = assertSystemNoticeShowing(alertMessage, ERROR.LABEL);
 
     assertHasContactSupportLink(alert)
     await assertCanDismissTheBanner(alert);
@@ -108,7 +108,7 @@ describe('SystemNotices - Upgrade Alert', () => {
   it('renders the upgrade alert for completed upgrade', async () => {
     renderComponent('nexusUpgradeComplete');
 
-    const alert = assertCommunityEditionLimitMessageShowing(COMPLETE.TEXT, COMPLETE.LABEL);
+    const alert = assertSystemNoticeShowing(COMPLETE.TEXT, COMPLETE.LABEL);
     await assertCanDismissTheBanner(alert);
     expect(axios.delete).toHaveBeenCalledWith('service/rest/v1/clustered/upgrade-database-schema');
   });
@@ -124,11 +124,11 @@ describe('SystemNotices - Upgrade Alert', () => {
 
     const expectedMessage = UpgradeAlertStrings.UPGRADE_ALERT.PENDING.TEXT;
     const expectedTitle = UpgradeAlertStrings.UPGRADE_ALERT.PENDING.LABEL;
-    assertCommunityEditionLimitMessageShowing(expectedMessage, expectedTitle);
+    assertSystemNoticeShowing(expectedMessage, expectedTitle);
   });
 
   function renderComponent(currentState, message, recoveryModeEnabled) {
-    return renderView(null, null, currentState, message, recoveryModeEnabled);
+    return renderView(currentState, message, recoveryModeEnabled);
   }
 
   function assertDismissButtonNotShown(alert) {

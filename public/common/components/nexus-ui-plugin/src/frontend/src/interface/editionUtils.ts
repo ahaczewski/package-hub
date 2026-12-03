@@ -91,8 +91,7 @@ export type EditionIdStateSource = {
  * publish in try/catch and silently omits the key on failure).
  *
  * Centralised so the fallback logic only needs to be reasoned about — and tested — in one
- * place; callers include {@code meetsEditionRequirement}, {@code ExtJS.isLicensedEdition},
- * and {@code CELimitsAlert}.
+ * place; callers include {@code meetsEditionRequirement} and {@code ExtJS.isLicensedEdition}.
  */
 export function resolveEditionId(
   state: EditionIdStateSource | null | undefined,

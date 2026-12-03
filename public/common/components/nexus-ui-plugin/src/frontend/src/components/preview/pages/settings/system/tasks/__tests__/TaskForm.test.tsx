@@ -85,7 +85,7 @@ jest.mock('../TaskScheduler', () => ({
 
 // Mock shared form components
 jest.mock('../../../../../shared/form', () => ({
-  WizardForm: ({ children, steps, currentStep, onStepChange, onComplete, onCancel, completeLabel, canAdvance, loading, error, testId, footerExtra, submitAnalyticsId }) => {
+  WizardForm: ({ children, steps, currentStep, onStepChange, onComplete, onCancel, completeLabel, canAdvance, loading, error, testId, footerExtra }) => {
     const isLastStep = currentStep === steps.length - 1;
     return (
       <div data-testid={testId || 'wizard-form'}>
@@ -101,7 +101,7 @@ jest.mock('../../../../../shared/form', () => ({
         </div>
         <button onClick={onCancel} disabled={loading}>Cancel</button>
         {isLastStep ? (
-          <button onClick={onComplete} disabled={!canAdvance || loading} {...(submitAnalyticsId ? {'data-analytics-id': submitAnalyticsId} : {})}>{completeLabel || 'Complete'}</button>
+          <button onClick={onComplete} disabled={!canAdvance || loading}>{completeLabel || 'Complete'}</button>
         ) : (
           <button
             onClick={() => onStepChange?.(currentStep + 1)}
@@ -489,70 +489,6 @@ describe('TaskForm', () => {
       expect(mockSend).toHaveBeenCalledWith(
         expect.objectContaining({ type: 'SCHEDULE_CHANGE', value: 'manual' }),
       );
-    });
-  });
-
-  describe('analytics ids', () => {
-    const EDIT_TASK = {
-      id: 'task-1', enabled: true, name: 'Test', typeId: 'repository.cleanup',
-      typeName: 'Cleanup', status: 'WAITING', statusDescription: '',
-      nextRun: null, lastRun: null, lastRunResult: '', runnable: true, stoppable: false,
-      alertEmail: '', notificationCondition: 'FAILURE', properties: {}, schedule: 'manual',
-      startDate: null, recurringDays: [], cronExpression: '', timeZoneOffset: '',
-    };
-
-    function renderEditTask(extra: Record<string, unknown> = {}) {
-      mockUseTasksForm.mockImplementation(({task}: any) => ({
-        form: createMockTaskForm(
-          // repositoryName must be filled so canAdvance lets the wizard reach the Schedule step
-          // (the wizard's Save button only appears on the last step).
-          {id: 'task-1', enabled: true, name: 'Test', typeId: 'repository.cleanup',
-            alertEmail: '', notificationCondition: 'FAILURE',
-            properties: {repositoryName: 'maven-central'}, schedule: 'manual',
-            startDate: null, recurringDays: [], cronExpression: '', timeZoneOffset: ''},
-          defaultProps.taskTypes,
-        ),
-        task: task || null,
-        taskTypes: defaultProps.taskTypes,
-        selectedTaskType: defaultProps.taskTypes[0],
-        isCreate: false,
-      } as any));
-
-      return renderWithTheme(
-        <TaskForm
-          taskTypes={defaultProps.taskTypes}
-          isCreate={false}
-          task={EDIT_TASK as any}
-          onSave={jest.fn()}
-          onCancel={jest.fn()}
-          {...extra}
-        />,
-      );
-    }
-
-    it('Save button carries data-analytics-id="nxrm-task-save" in edit mode', () => {
-      renderEditTask();
-
-      // In edit mode: 2 steps, wizard shows Complete (Save Task) button on step 1.
-      // Advance to schedule step to make the Save button appear.
-      fireEvent.click(screen.getByTestId('wizard-next'));
-      const saveBtn = screen.getByRole('button', {name: /save task/i});
-      expect(saveBtn).toHaveAttribute('data-analytics-id', 'nxrm-task-save');
-    });
-
-    it('Delete button in footerExtra carries data-analytics-id="nxrm-task-delete"', () => {
-      renderEditTask();
-
-      const deleteBtn = screen.getByRole('button', {name: /delete/i});
-      expect(deleteBtn).toHaveAttribute('data-analytics-id', 'nxrm-task-delete');
-    });
-
-    it('Run Now button in footerExtra carries data-analytics-id="nxrm-task-run"', () => {
-      const onRun = jest.fn();
-      renderEditTask({onRun});
-
-      const runBtn = screen.getByRole('button', {name: /run now/i});
-      expect(runBtn).toHaveAttribute('data-analytics-id', 'nxrm-task-run');
     });
   });
 

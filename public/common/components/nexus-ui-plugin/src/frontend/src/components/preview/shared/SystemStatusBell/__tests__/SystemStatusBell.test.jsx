@@ -172,21 +172,6 @@ describe('SystemStatusBell', () => {
     expect(ackOrder).toBeLessThan(goOrder);
   });
 
-  it('applies data-analytics-id when the prop is provided', () => {
-    renderBell({dataAnalyticsId: 'nxrm-global-header-system-status'});
-
-    expect(screen.getByLabelText('System Status')).toHaveAttribute(
-      'data-analytics-id',
-      'nxrm-global-header-system-status',
-    );
-  });
-
-  it('omits data-analytics-id when the prop is not provided', () => {
-    renderBell();
-
-    expect(screen.getByLabelText('System Status')).not.toHaveAttribute('data-analytics-id');
-  });
-
   it('renders the bell IconButton with the outline variant, size 2, and gray accent to match sibling global-header buttons', () => {
     renderBell();
 

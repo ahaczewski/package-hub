@@ -17,10 +17,7 @@ import {
   NxH2,
   NxTile,
 } from '@sonatype/react-shared-components';
-import {
-  ReadOnlyField,
-  scrollToUsageCenter
-} from '@sonatype/nexus-ui-plugin';
+import {ReadOnlyField} from '@sonatype/nexus-ui-plugin';
 
 import UIStrings from '../../../../constants/UIStrings';
 
@@ -41,7 +38,7 @@ export default function LicensedUsage({maxRepoRequests, maxRepoComponents}) {
               <NxGrid.Column>
                 <NxReadOnly>
                   <NxReadOnly.Item>
-                    <ReadOnlyField value={LABELS.USAGE_DESCRIPTION.LABEL(scrollToUsageCenter)}/>
+                    <ReadOnlyField value={LABELS.USAGE_DESCRIPTION.LABEL()}/>
                   </NxReadOnly.Item>
                 </NxReadOnly>
               </NxGrid.Column>

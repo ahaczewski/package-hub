@@ -81,21 +81,4 @@ describe('DeepResearchLink', () => {
     expect(screen.getByTestId('deep-research-link')).toHaveClass('custom-class');
   });
 
-  it('includes referrer parameter when provided', () => {
-    renderWithTheme(
-      <DeepResearchLink ecosystem="npm" packageName="lodash" version="4.17.21" referrer="repo-componentdetail" />
-    );
-
-    const link = screen.getByRole('link');
-    expect(link).toHaveAttribute('href', 'https://guide.sonatype.com/component/npm/lodash/4.17.21?referrer=repo-componentdetail');
-  });
-
-  it('encodes special characters in referrer parameter', () => {
-    renderWithTheme(
-      <DeepResearchLink ecosystem="npm" packageName="test" version="1.0.0" referrer="source&page=1" />
-    );
-
-    const link = screen.getByRole('link');
-    expect(link).toHaveAttribute('href', 'https://guide.sonatype.com/component/npm/test/1.0.0?referrer=source%26page%3D1');
-  });
 });

@@ -186,8 +186,6 @@ export function ContentSelectorForm({
           noDirtyTracking={isInDeleteFlow}
           confirmDiscard={true}
           testId="content-selector-form"
-          submitAnalyticsId={isCreate ? 'nxrm-content-selector-create' : 'nxrm-content-selector-save'}
-          cancelAnalyticsId="nxrm-content-selector-cancel"
           data-mode={isCreate ? 'create' : 'edit'}
           data-loading={loading ? 'true' : 'false'}
           data-dirty={!form.isPristine ? 'true' : 'false'}
@@ -212,7 +210,6 @@ export function ContentSelectorForm({
           <ConfirmDialog
             open={form.isConfirmingDelete}
             testId="delete-content-selector-dialog"
-            analyticsId="nxrm-content-selector-delete"
             onOpenChange={(open) => { if (!open) form.cancelDelete(); }}
             title="Delete Content Selector"
             message={`Are you sure you want to delete the content selector "${formData?.name}"? This action cannot be undone.`}

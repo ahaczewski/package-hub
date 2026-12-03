@@ -28,7 +28,6 @@ import MaliciousRiskOnDiskMachine from "./MaliciousRiskOnDiskMachine";
 import UIStrings from '../../../constants/UIStrings';
 import "./MaliciousRiskOnDisk.scss";
 import FeatureFlags from '../../../constants/FeatureFlags';
-import {helperFunctions} from '../SystemStatusAlerts/CELimits/UsageHelper';
 import { useSize } from '../../../hooks/useSize';
 import classNames from 'classnames';
 
@@ -45,10 +44,6 @@ const {
   CONTACT_SONATYPE,
   VIEW_MALWARE_RISK,
 } = UIStrings.MALICIOUS_RISK.RISK_ON_DISK;
-
-const {
-  useThrottlingStatus
-} = helperFunctions;
 
 const EXTJS_EXPANDED_HEIGHT = 292;
 const EXTJS_COLLAPSED_HEIGHT = 115;
@@ -105,7 +100,6 @@ function MaliciousRiskOnDiskContent({ toggle, onSizeChanged, className }) {
   const riskOnDiskCount = testOverrideContent || (maliciousRiskOnDisk?.totalCount ?? 0);
   // Show banner if malware count > 0 (and not dismissed)
   const showWarningAlert = riskOnDiskCount > 0 && !closeMalwareBanner;
-  const throttlingStatus = useThrottlingStatus();
 
   const startsExpanded = shouldStartExpanded();
   const [isExpanded, onToggleCollapse] = useToggle(startsExpanded);
@@ -172,17 +166,6 @@ function MaliciousRiskOnDiskContent({ toggle, onSizeChanged, className }) {
     send({type: 'DISMISS'});
   }
 
-  function hasUsageBanner() {
-    if (throttlingStatus === 'BELOW_LIMITS_GRACE_PERIOD_ENDED' &&
-        document.cookie.includes('under_end_grace=dismissed')) {
-      return false;
-    }
-    else if (throttlingStatus === 'NO_THROTTLING') {
-      return false;
-    }
-    return true;
-  }
-
   function shouldStartExpanded() {
     if (isOnBrowseOrSearch) {
       return true;
@@ -190,7 +173,7 @@ function MaliciousRiskOnDiskContent({ toggle, onSizeChanged, className }) {
     else if (!isAdmin) {
       return true;
     }
-    else if (isWelcomePage && !hasUsageBanner()) {
+    else if (isWelcomePage) {
       return true;
     }
     return false;

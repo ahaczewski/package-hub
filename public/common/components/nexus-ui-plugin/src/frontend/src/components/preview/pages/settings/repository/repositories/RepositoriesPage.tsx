@@ -632,7 +632,6 @@ export function RepositoriesPage() {
             size="2"
             weight="medium"
             data-testid="repositories-page-eval-back-link"
-            data-analytics-id="nxrm-repository-eval-back-link"
           >
             <Flex align="center" gap="1" as="span">
               <ArrowLeft size={14} aria-hidden />

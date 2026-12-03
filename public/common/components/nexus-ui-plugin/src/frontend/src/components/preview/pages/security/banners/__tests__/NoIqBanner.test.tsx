@@ -58,7 +58,6 @@ describe('NoIqBanner', () => {
     expect(useSref).toHaveBeenCalledWith('preview.admin.iq');
     const link = screen.getByRole('link', { name: 'Configure IQ Server' });
     expect(link).toHaveAttribute('href', '#/admin/iq');
-    expect(link).toHaveAttribute('data-analytics-id', 'nxrm-security-configure-iq-btn');
     userEvent.click(link);
     expect(mockOnClick).toHaveBeenCalled();
   });

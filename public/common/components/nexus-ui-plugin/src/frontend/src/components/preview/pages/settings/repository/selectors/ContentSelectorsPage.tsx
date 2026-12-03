@@ -248,7 +248,6 @@ export function ContentSelectorsPage() {
               disabled={!canCreate}
               icon={Plus}
               testId="create-selector-button"
-              data-analytics-id="nxrm-content-selector-create"
             >
               Create Selector
             </SettingsButton>

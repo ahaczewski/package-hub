@@ -14,6 +14,7 @@
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import LeftNavigationMenu from './LeftNavigationMenu';
+import UIStrings from '../../constants/UIStrings';
 import { UIRouter, UIView } from '@uirouter/react';
 import { getRouter } from '../../routerConfig/routerConfig';
 import { useClmDashboardVisibility } from './useClmDashboardVisibility';
@@ -112,17 +113,14 @@ describe('LeftNavigationMenu', () => {
       await userEvent.click(chevron);
 
       await waitFor(() => {
-        const expandableList = container.querySelector('[data-analytics-id="nxrm-global-navbar-search"] ul');
-        expect(expandableList).toBeNull();
+        expect(screen.queryByRole('link', { name: 'Yum' })).toBeNull();
       });
 
       const sidebarToggle = container.querySelector('.nx-global-sidebar-2__toggle');
       await userEvent.click(sidebarToggle);
       await userEvent.click(sidebarToggle);
 
-      const searchList = container.querySelector('[data-analytics-id="nxrm-global-navbar-search"] ul');
-
-      expect(searchList).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Yum' })).toBeNull();
     });
     it('should reopen Search if it was open before collapsing sidebar', async () => {
       givenBrowsableFormats();
@@ -750,7 +748,7 @@ describe('LeftNavigationMenu Trash entry gate', () => {
 
     // Wait for the component to render
     await waitFor(() => {
-      const trashElement = container.querySelector('[data-analytics-id="nxrm-global-navbar-trash"]');
+      const trashElement = screen.queryByText(UIStrings.TRASH.MENU.text);
       expect(trashElement).toBeInTheDocument();
     });
   });
@@ -759,7 +757,7 @@ describe('LeftNavigationMenu Trash entry gate', () => {
     givenTrashGates({ trashEnabled: false, edition: 'PRO', administrator: true });
 
     const { container } = renderComponent();
-    const trashElement = container.querySelector('[data-analytics-id="nxrm-global-navbar-trash"]');
+    const trashElement = screen.queryByText(UIStrings.TRASH.MENU.text);
     expect(trashElement).not.toBeInTheDocument();
   });
 
@@ -767,7 +765,7 @@ describe('LeftNavigationMenu Trash entry gate', () => {
     givenTrashGates({ trashEnabled: true, edition: 'OSS', administrator: true });
 
     const { container } = renderComponent();
-    const trashElement = container.querySelector('[data-analytics-id="nxrm-global-navbar-trash"]');
+    const trashElement = screen.queryByText(UIStrings.TRASH.MENU.text);
     expect(trashElement).not.toBeInTheDocument();
   });
 
@@ -775,7 +773,7 @@ describe('LeftNavigationMenu Trash entry gate', () => {
     givenTrashGates({ trashEnabled: true, edition: 'PRO', administrator: false });
 
     const { container } = renderComponent();
-    const trashElement = container.querySelector('[data-analytics-id="nxrm-global-navbar-trash"]');
+    const trashElement = screen.queryByText(UIStrings.TRASH.MENU.text);
     expect(trashElement).not.toBeInTheDocument();
   });
 

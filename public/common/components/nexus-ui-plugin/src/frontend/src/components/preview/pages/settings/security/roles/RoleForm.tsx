@@ -240,7 +240,6 @@ export function RoleForm({
               onClick={onDelete}
               disabled={form.isSaving || loading}
               data-testid="form-delete"
-              data-analytics-id="nxrm-role-delete"
             >
               <Trash2 size={16} />
               {ROLE_FORM.BUTTON_DELETE}

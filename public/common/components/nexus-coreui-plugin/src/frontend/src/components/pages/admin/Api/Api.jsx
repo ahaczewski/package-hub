@@ -113,7 +113,6 @@ export default function Api() {
               placeholder="Enter search term..."
               value={searchTerm}
               onChange={setSearchTerm}
-              data-analytics-id="swagger-ui-search-input"
             />
           </NxFormGroup>
           {searchTerm && (
@@ -123,7 +122,6 @@ export default function Api() {
                 variant="tertiary"
                 className="api-search-clear-btn"
                 onClick={() => setSearchTerm('')}
-                data-analytics-id="swagger-ui-search-clear-btn"
               >
                 Clear
               </NxButton>

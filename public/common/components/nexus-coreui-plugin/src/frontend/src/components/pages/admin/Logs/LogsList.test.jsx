@@ -42,14 +42,6 @@ describe('LogsList', () => {
     expect(container.querySelector('tbody tr:nth-child(2) td:nth-child(1)')).toHaveTextContent('tasks.log');
   });
 
-  it('has the filter input with analytics id on the underlying input element', async () => {
-    const { container } = await renderView([]);
-
-    // inputAttributes threads the attribute through NxFilterInput → NxTextInput → <input>
-    const input = container.querySelector('input[data-analytics-id="nxrm-logs-filter"]');
-    expect(input).toBeInTheDocument();
-  });
-
   it('encodes plain log filenames when clicked', async () => {
     const logs = [{ fileName: 'nexus.log', size: 1024, lastModified: Date.now() }];
     const { container, onEdit } = await renderView(logs);

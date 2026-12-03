@@ -57,15 +57,6 @@ describe('ThemeSwitcher', () => {
     expect(button).toHaveAttribute('aria-label', 'Switch to dark mode');
   });
 
-  it('carries the analytics id used for header telemetry', () => {
-    renderWithTheme();
-
-    expect(screen.getByRole('button', {name: 'Switch to dark mode'})).toHaveAttribute(
-      'data-analytics-id',
-      'nxrm-header-toggle-theme',
-    );
-  });
-
   it('toggles between light and dark on click', () => {
     renderWithTheme();
 

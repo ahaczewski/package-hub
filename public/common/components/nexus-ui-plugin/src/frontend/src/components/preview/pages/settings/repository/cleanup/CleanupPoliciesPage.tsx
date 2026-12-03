@@ -209,7 +209,6 @@ export function CleanupPoliciesPage() {
               onClick={handleCreate}
               icon={Plus}
               testId="create-policy-button"
-              data-analytics-id="nxrm-cleanup-policy-create"
             >
               Create Cleanup Policy
             </SettingsButton>

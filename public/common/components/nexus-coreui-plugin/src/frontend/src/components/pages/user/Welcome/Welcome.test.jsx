@@ -21,7 +21,6 @@ import {ExtJS, Permissions} from '@sonatype/nexus-ui-plugin';
 import UIStrings from '../../../../constants/UIStrings';
 import Welcome from './Welcome.jsx';
 import * as testData from './Welcome.testdata.js';
-import {helperFunctions} from '../../../widgets/SystemStatusAlerts/CELimits/UsageHelper';
 
 const {WELCOME: {
   ACTIONS: {
@@ -79,9 +78,7 @@ describe('Welcome', function() {
 
     when(ExtJS.state().getValue).calledWith('browseableformats').mockReturnValue([]);
     when(ExtJS.state().getValue).calledWith('status').mockReturnValue(status);
-    when(ExtJS.useState)
-      .mockImplementation((getValue) => getValue())
-      .calledWith(helperFunctions.useGracePeriodEndsDate).mockReturnValue(new Date(''));
+    ExtJS.useState.mockImplementation((getValue) => getValue());
   });
 
   it('renders a main content area', function() {
@@ -314,35 +311,6 @@ describe('Welcome', function() {
       await waitForElementToBeRemoved(loadingStatus());
 
       expect(quickAction(CONNECT.subTitle)).not.toBeInTheDocument();
-    });
-  });
-
-  describe('usage section', function() {
-    it("renders metrics cards when an administrator", async () => {
-      user = {administrator: true};
-
-      render(<Welcome />);
-      await waitForElementToBeRemoved(selectors.loadingStatus());
-
-      expect(selectors.queryAllCards().length).toBe(3);
-    });
-
-    it("renders the UsageCenter component when an administrator", async () => {
-      user = {administrator: true};
-
-      render(<Welcome />);
-      await waitForElementToBeRemoved(selectors.loadingStatus());
-
-      expect(screen.getByText('Usage Center')).toBeInTheDocument();
-    });
-
-    it("does not render any card when not an administrator", async () => {
-      user = {administrator: false};
-
-      render(<Welcome />);
-      await waitForElementToBeRemoved(selectors.loadingStatus());
-
-      expect(selectors.queryAllCards().length).toBe(0);
     });
   });
 });

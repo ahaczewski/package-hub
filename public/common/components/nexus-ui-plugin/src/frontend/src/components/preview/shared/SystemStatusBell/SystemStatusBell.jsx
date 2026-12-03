@@ -27,10 +27,9 @@ import {useUnreadStatusFailure} from '../hooks';
  * health checks are failing.
  *
  * `SystemStatusRadix` (coreui) and `SystemStatus` (cloud) are thin wrappers
- * around this component — they differ only in the root class name and the
- * analytics attribute the cloud build attaches to its icon button.
+ * around this component and differ only in the root class name.
  */
-export default function SystemStatusBell({className, dataAnalyticsId}) {
+export default function SystemStatusBell({className}) {
   const isPreviewUI = useIsPreviewUI();
   const supportStatusStateIdentifier = isPreviewUI
     ? 'preview.admin.support.metrichealth'
@@ -64,7 +63,6 @@ export default function SystemStatusBell({className, dataAnalyticsId}) {
         onClick={onClick}
         title="System Status"
         aria-label={showDot ? 'System status -- unhealthy' : 'System Status'}
-        {...(dataAnalyticsId ? {'data-analytics-id': dataAnalyticsId} : {})}
       >
         <Bell size={16} />
       </IconButton>

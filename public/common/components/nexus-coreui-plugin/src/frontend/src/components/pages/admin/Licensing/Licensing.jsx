@@ -67,8 +67,8 @@ export default function Licensing() {
     <ContentBody className="nxrm-licensing">
     <NxTabs activeTab={activeTabId} onTabSelect={setActiveTabId}>
           <NxTabList aria-label="Tabs in a tile with no header">
-            <NxTab data-analytics-id="license-tab">License</NxTab>
-            {canViewHistoricalUsage && <NxTab data-analytics-id="usage-tab">Usage</NxTab>}
+            <NxTab>License</NxTab>
+            {canViewHistoricalUsage && <NxTab>Usage</NxTab>}
           </NxTabList>
           <NxTabPanel>
             {showDetails && <LicenseDetails service={service}/>}

@@ -199,7 +199,6 @@ export function SupportZipForm({
               disabled={disabled}
               icon={Archive}
               data-testid="support-zip-create-button"
-              data-analytics-id="nxrm-support-zip-create"
             >
               Create support ZIP
             </SettingsButton>
@@ -211,7 +210,6 @@ export function SupportZipForm({
                 disabled={disabled}
                 icon={Server}
                 data-testid="support-zip-create-all-button"
-                data-analytics-id="nxrm-support-zip-create-all"
               >
                 Create support ZIP (all nodes)
               </SettingsButton>

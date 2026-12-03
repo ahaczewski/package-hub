@@ -147,7 +147,6 @@ export function AnonymousPage({ className }: AnonymousPageProps) {
         loading={anonForm.isSaving}
         pristine={anonForm.isPristine}
         testId="anonymous-form"
-        submitAnalyticsId="nxrm-anonymous-save"
         data-loading={anonForm.isSaving ? 'true' : 'false'}
         data-dirty={!anonForm.isPristine ? 'true' : 'false'}
         data-submitting={anonForm.isSaving ? 'true' : 'false'}
@@ -163,7 +162,6 @@ export function AnonymousPage({ className }: AnonymousPageProps) {
             {...anonForm.checkbox('enabled')}
             label="Allow anonymous users to access the server"
             description="Enable anonymous access to repository content"
-            analyticsId="nxrm-anonymous-toggle"
           />
 
           <SettingsTextInput

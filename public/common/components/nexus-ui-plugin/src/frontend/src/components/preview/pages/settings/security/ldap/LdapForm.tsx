@@ -602,9 +602,6 @@ export function LdapForm({
         error={error}
         noDirtyTracking={form.isPristine}
         testId="ldap-wizard-form"
-        submitAnalyticsId={currentStep < WIZARD_STEPS.length - 1 ? 'nxrm-ldap-form-next' : (isCreate ? 'nxrm-ldap-form-create' : 'nxrm-ldap-form-save')}
-        cancelAnalyticsId="nxrm-ldap-form-cancel"
-        backAnalyticsId="nxrm-ldap-form-back"
         footerExtra={
           !isCreate && onDelete ? (
             <SettingsButton
@@ -613,7 +610,6 @@ export function LdapForm({
               onClick={() => setShowDeleteConfirm(true)}
               disabled={loading || form.isSaving}
               testId="form-delete"
-              data-analytics-id="nxrm-ldap-form-delete"
             >
               Delete
             </SettingsButton>
@@ -806,7 +802,6 @@ export function LdapForm({
                 disabled={connectionVerifying || !connectionValid || !canUpdate}
                 loading={connectionVerifying}
                 icon={Play}
-                data-analytics-id="nxrm-ldap-form-verify-connection"
               >
                 Verify Connection
               </SettingsButton>
@@ -1033,7 +1028,6 @@ export function LdapForm({
                 disabled={userMappingVerifying || !userGroupValid || !canUpdate}
                 loading={userMappingVerifying}
                 data-testid="ldap-verify-user-mapping"
-                data-analytics-id="nxrm-ldap-form-verify-user-mapping"
                 icon={Play}
               >
                 Verify User Mapping
@@ -1043,7 +1037,6 @@ export function LdapForm({
                 onClick={handleOpenLoginModal}
                 disabled={!userGroupValid || !canUpdate}
                 data-testid="ldap-verify-login-button"
-                data-analytics-id="nxrm-ldap-form-verify-login"
                 icon={KeyRound}
               >
                 Verify Login
@@ -1238,7 +1231,6 @@ export function LdapForm({
               disabled={!reenteredPassword || form.isSaving || passwordVerifying}
               loading={form.isSaving || passwordVerifying}
               data-testid="ldap-password-submit"
-              data-analytics-id="nxrm-ldap-form-password-submit"
             >
               {pendingVerifyAction ? 'Verify' : 'Save'}
             </SettingsButton>
@@ -1257,7 +1249,6 @@ export function LdapForm({
         cancelLabel="Cancel"
         variant="danger"
         onConfirm={handleDeleteConfirm}
-        analyticsId="nxrm-ldap-form-delete-confirm"
       />
     </Box>
   );

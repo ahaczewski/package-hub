@@ -314,7 +314,7 @@ export function LdapPage({ className }: LdapPageProps) {
             { label: 'LDAP' }
           ]}
           actions={canCreate && (
-            <SettingsButton variant="primary" onClick={handleCreate} icon={Plus} data-analytics-id="nxrm-ldap-create">
+            <SettingsButton variant="primary" onClick={handleCreate} icon={Plus}>
               Create LDAP Server
             </SettingsButton>
           )}

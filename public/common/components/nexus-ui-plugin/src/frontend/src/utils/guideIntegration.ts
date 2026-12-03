@@ -106,22 +106,20 @@ export function guidePackageName(format: string, group: string | undefined, name
  */
 export function buildGuideComponentUrlFromGaId(
   gaId: string,
-  version: string,
-  referrer?: string
+  version: string
 ): string | null {
   const parts = gaId.split(':');
   if (parts.length < 2 || !version) return null;
   const ecosystem = parts[0].toLowerCase();
   const packageName = guidePackageNameFromGaId(gaId);
   if (!packageName) return null;
-  return buildGuideComponentUrl(ecosystem, packageName, version, referrer);
+  return buildGuideComponentUrl(ecosystem, packageName, version);
 }
 
 export function buildGuideComponentUrl(
   ecosystem: string,
   packageName: string,
-  version: string,
-  referrer?: string
+  version: string
 ): string | null {
   const guideEcosystem = ECOSYSTEM_MAP[ecosystem.toLowerCase()];
   if (!guideEcosystem) {
@@ -131,11 +129,7 @@ export function buildGuideComponentUrl(
   const encodedPackage = encodeURIComponent(packageName);
   const encodedVersion = encodeURIComponent(version);
 
-  let url = `${GUIDE_BASE_URL}/component/${guideEcosystem}/${encodedPackage}/${encodedVersion}`;
-  if (referrer) {
-    url += `?referrer=${encodeURIComponent(referrer)}`;
-  }
-  return url;
+  return `${GUIDE_BASE_URL}/component/${guideEcosystem}/${encodedPackage}/${encodedVersion}`;
 }
 
 /**

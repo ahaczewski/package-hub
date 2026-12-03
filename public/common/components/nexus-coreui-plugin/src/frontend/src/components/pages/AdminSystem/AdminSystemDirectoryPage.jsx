@@ -28,7 +28,6 @@ export default function AdminSystemDirectoryPage() {
       >
         <DirectoryList>
           <DirectoryList.DirectoryListItem
-              data-analytics-id="nxrm-admin-system-directory-api-lnk"
               text={UIStrings.API.MENU.text}
               description={UIStrings.API.MENU.description}
               routeName={ADMIN.SYSTEM.API.ROOT}
@@ -36,7 +35,6 @@ export default function AdminSystemDirectoryPage() {
 
           {isExtjsCapabilitiesEnabled() &&
             <DirectoryList.DirectoryListItem
-                data-analytics-id="nxrm-admin-system-directory-capabilities-lnk"
                 text={UIStrings.CAPABILITIES.MENU.text}
                 description={UIStrings.CAPABILITIES.MENU.description}
                 routeName={ADMIN.SYSTEM.CAPABILITIES_EXTJS.ROOT}
@@ -46,7 +44,6 @@ export default function AdminSystemDirectoryPage() {
 
           {isReactCapabilitiesEnabled() &&
             <DirectoryList.DirectoryListItem
-                data-analytics-id="nxrm-admin-system-directory-capabilities-lnk"
                 text={UIStrings.CAPABILITIES.MENU.text}
                 description={UIStrings.CAPABILITIES.MENU.description}
                 routeName={ADMIN.SYSTEM.CAPABILITIES.LIST}
@@ -56,7 +53,6 @@ export default function AdminSystemDirectoryPage() {
 
           {ExtJS.state().getValue('nexus.previewui.enabled') &&
             <DirectoryList.DirectoryListItem
-                data-analytics-id="nxrm-admin-system-directory-previewui-lnk"
                 text={UIStrings.PREVIEW_UI_SETTINGS.MENU.text}
                 description={UIStrings.PREVIEW_UI_SETTINGS.MENU.description}
                 routeName={ADMIN.SYSTEM.PREVIEWUI.ROOT}
@@ -64,7 +60,6 @@ export default function AdminSystemDirectoryPage() {
           }
 
           <DirectoryList.DirectoryListItem
-              data-analytics-id="nxrm-admin-system-directory-email-server-lnk"
               text={UIStrings.EMAIL_SERVER.MENU.text}
               description={UIStrings.EMAIL_SERVER.MENU.description}
               routeName={ADMIN.SYSTEM.EMAILSERVER.ROOT}
@@ -72,28 +67,24 @@ export default function AdminSystemDirectoryPage() {
 
 
           <DirectoryList.DirectoryListItem
-              data-analytics-id="nxrm-admin-system-directory-http-lnk"
               text={UIStrings.HTTP.MENU.text}
               description={UIStrings.HTTP.MENU.description}
               routeName={ADMIN.SYSTEM.HTTP.ROOT}
           />
 
           <DirectoryList.DirectoryListItem
-              data-analytics-id="nxrm-admin-system-directory-licensing-lnk"
               text={UIStrings.LICENSING.MENU.text}
               description={UIStrings.LICENSING.MENU.description}
               routeName={ADMIN.SYSTEM.LICENSING.ROOT}
           />
 
           <DirectoryList.DirectoryListItem
-              data-analytics-id="nxrm-admin-system-directory-nodes-lnk"
               text={UIStrings.NODES.MENU.text}
               description={UIStrings.NODES.MENU.description}
               routeName={ADMIN.SYSTEM.NODES.ROOT}
           />
 
           <DirectoryList.DirectoryListItem
-              data-analytics-id="nxrm-admin-system-directory-tasks-lnk"
               text={UIStrings.TASKS.MENU.text}
               description={UIStrings.TASKS.MENU.description}
               routeName={ADMIN.SYSTEM.TASKS.ROOT}

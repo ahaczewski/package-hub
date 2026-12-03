@@ -16,7 +16,6 @@ import {ExtJS} from '@sonatype/nexus-ui-plugin';
 import {
   NxSystemNotice,
 } from '@sonatype/react-shared-components';
-import TelemetryWarningBanner from '../../shared/telemetry/TelemetryWarningBanner';
 
 import './SystemNotices.scss';
 import UpgradeAlert from './UpgradeAlert/UpgradeAlert';
@@ -32,8 +31,6 @@ export default function SystemNotices ({isPreviewUI = false} = {}) {
   const showClassicRecoveryAlert = recoveryModeEnabled && !isPreviewUI;
 
   return <NxSystemNotice.Container className="nxrm-system-notices">
-    <TelemetryWarningBanner />
-
     {showClassicRecoveryAlert ? <RecoveryModeAlert /> : <UpgradeAlert />}
 
     <LicenseExpiryAlert />

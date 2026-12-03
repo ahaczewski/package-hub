@@ -116,11 +116,11 @@ export function useMonthlyMetrics(): MonthlyMetricsResult {
     error: null,
   });
 
-  // Check if this is a cloud deployment - only cloud uses CloudUsageCenterPanel
+  // Only cloud deployments serve monthly metrics
   const isCloud = typeof ExtJS !== 'undefined' && ExtJS.state?.()?.getValue?.('isCloud', false);
 
   const fetchData = useCallback(async () => {
-    // Skip fetch for self-hosted deployments - they use UsageCenter instead
+    // Self-hosted deployments have no monthly metrics endpoint
     if (!isCloud) {
       setState({
         peakStorage: null,

@@ -544,24 +544,6 @@ describe('TaskDetail', () => {
     });
   });
 
-  describe('analytics ids', () => {
-    it('Delete button carries data-analytics-id="nxrm-task-delete"', () => {
-      renderWithTheme(<TaskDetail {...defaultProps} canDelete={true} />);
-      expect(screen.getByTestId('form-delete')).toHaveAttribute('data-analytics-id', 'nxrm-task-delete');
-    });
-
-    it('Run button carries data-analytics-id="nxrm-task-run"', () => {
-      renderWithTheme(<TaskDetail {...defaultProps} canRun={true} />);
-      expect(screen.getByTestId('task-run')).toHaveAttribute('data-analytics-id', 'nxrm-task-run');
-    });
-
-    it('Stop button carries data-analytics-id="nxrm-task-stop"', () => {
-      const runningTask = {...defaultProps.task, status: 'RUNNING'};
-      renderWithTheme(<TaskDetail {...defaultProps} task={runningTask} canStop={true} />);
-      expect(screen.getByTestId('task-stop')).toHaveAttribute('data-analytics-id', 'nxrm-task-stop');
-    });
-  });
-
   describe('NEXUS-53044 Save button reflects validation state', () => {
     /**
      * Regression: clearing a required dynamic field (e.g. Repository on PurgeUnusedTask)

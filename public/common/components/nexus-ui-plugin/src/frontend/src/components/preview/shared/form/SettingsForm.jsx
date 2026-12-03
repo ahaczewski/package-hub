@@ -89,9 +89,6 @@ export function SettingsForm({
   className = '',
   // Testability props
   testId,
-  // Analytics props
-  submitAnalyticsId,
-  cancelAnalyticsId,
   // Spread additional data-* attributes
   ...restProps
 }) {
@@ -220,7 +217,6 @@ export function SettingsForm({
                     onClick={handleCancelClick}
                     disabled={isLoading || cancelDisabled}
                     data-testid="form-cancel"
-                    data-analytics-id={cancelAnalyticsId}
                   >
                     {cancelLabel}
                   </Button>
@@ -240,7 +236,6 @@ export function SettingsForm({
                     loading={isLoading}
                     aria-busy={isLoading ? 'true' : undefined}
                     data-testid="form-submit"
-                    data-analytics-id={submitAnalyticsId}
                   >
                     {submitLabel}
                   </Button>
@@ -280,7 +275,6 @@ export function SettingsForm({
                     onClick={handleCancelClick}
                     disabled={isLoading || cancelDisabled}
                     data-testid="form-cancel"
-                    data-analytics-id={cancelAnalyticsId}
                   >
                     {cancelLabel}
                   </Button>
@@ -294,7 +288,6 @@ export function SettingsForm({
                     loading={isLoading}
                     aria-busy={isLoading ? 'true' : undefined}
                     data-testid="form-submit"
-                    data-analytics-id={submitAnalyticsId}
                   >
                     {submitLabel}
                   </Button>
@@ -404,10 +397,6 @@ SettingsForm.propTypes = {
   className: PropTypes.string,
   /** Custom test ID for the form (overrides default 'settings-form') */
   testId: PropTypes.string,
-  /** Analytics ID for the submit button */
-  submitAnalyticsId: PropTypes.string,
-  /** Analytics ID for the cancel button */
-  cancelAnalyticsId: PropTypes.string,
   /** Called when user confirms discard in the dialog (after form clears its own dirty state) */
   onDiscardConfirm: PropTypes.func,
   /** Explicit opt-in to skip internal dirty tracking when parent manages state via form machine */

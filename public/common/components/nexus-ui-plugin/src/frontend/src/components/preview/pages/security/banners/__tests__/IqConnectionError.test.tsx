@@ -75,14 +75,6 @@ describe('IqConnectionError', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
   });
 
-  it('tags the Retry button for usage analytics', () => {
-    renderError();
-    expect(screen.getByRole('button', { name: 'Retry' })).toHaveAttribute(
-      'data-analytics-id',
-      'nxrm-security-iq-retry-btn'
-    );
-  });
-
   it('shows the still-cannot-reach text and still refreshes state when IQ answers unreachable', async () => {
     mockPost.mockResolvedValue({ iqReachable: false });
     renderError();

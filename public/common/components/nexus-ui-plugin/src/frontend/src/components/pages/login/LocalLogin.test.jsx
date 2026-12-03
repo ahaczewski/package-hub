@@ -131,18 +131,6 @@ describe('LocalLogin', () => {
       expect(loginButton).toHaveClass('rt-variant-outline');
     });
 
-    it('adds analytics ids to form controls', () => {
-      renderComponent();
-
-      const usernameInput = document.querySelector('[data-analytics-id="login-username-input"]');
-      const passwordInput = document.querySelector('[data-analytics-id="login-password-input"]');
-      const submitButton = document.querySelector('[data-analytics-id="nxrm-login-local"]');
-
-      expect(usernameInput).toBeInTheDocument();
-      expect(passwordInput).toBeInTheDocument();
-      expect(submitButton).toBe(selectors.loginButton());
-    });
-
   });
 
   describe('validation', () => {

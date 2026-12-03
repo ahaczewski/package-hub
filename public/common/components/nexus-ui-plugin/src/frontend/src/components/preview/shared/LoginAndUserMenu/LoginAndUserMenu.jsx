@@ -173,7 +173,6 @@ export default function LoginAndUserMenu({
             color="gray"
             aria-label="Account settings, tokens and keys"
             data-testid="user-menu"
-            data-analytics-id="nxrm-header-user-menu"
           >
             <User size={16} />
           </IconButton>
@@ -193,7 +192,6 @@ export default function LoginAndUserMenu({
           <DropdownMenu.Item
             onSelect={toggleTheme}
             data-testid="user-menu-theme-toggle"
-            data-analytics-id="nxrm-header-user-menu-toggle-theme"
           >
             <Flex align="center" justify="start" gap="3">
               {isDarkMode ? <Sun size={16} /> : <MoonStar size={16} />}
@@ -206,7 +204,6 @@ export default function LoginAndUserMenu({
           <DropdownMenu.Item
             onSelect={onUiSwitch}
             data-testid="user-menu-ui-switch"
-            data-analytics-id="nxrm-header-user-menu-switch-classic"
           >
             <Flex align="center" justify="start" gap="3">
               <Repeat size={16} />
@@ -219,7 +216,6 @@ export default function LoginAndUserMenu({
           <DropdownMenu.Item
             onSelect={onNexusOneSwitch}
             data-testid="user-menu-nexus-one-switch"
-            data-analytics-id="nxrm-header-user-menu-switch-preview"
           >
             <Flex align="center" justify="start" gap="3">
               <Repeat size={16} />
@@ -257,7 +253,7 @@ export default function LoginAndUserMenu({
 
         <DropdownMenu.Separator />
 
-        <DropdownMenu.Item onClick={onSignOutClick} data-analytics-id="nxrm-header-sign-out">
+        <DropdownMenu.Item onClick={onSignOutClick}>
           <Flex align="center" justify="start" gap="3">
             <LogOut size={16} />
             <Text size="2">Log Out</Text>

@@ -71,7 +71,7 @@ export function MissingRoutePage(): JSX.Element {
 
           <Flex gap="3" wrap="wrap" justify="center" className="nxrm-missing-route-page__buttons">
             <Button asChild variant="solid" size="3">
-              <a href={dashboardHref} data-analytics-id="nxrm-404-page-dashboard-lnk">
+              <a href={dashboardHref}>
                 <Home size={16} />
                 Return to Dashboard
               </a>
@@ -82,7 +82,6 @@ export function MissingRoutePage(): JSX.Element {
                 href="https://links.sonatype.com/products/nexus/docs"
                 target="_blank"
                 rel="noopener noreferrer"
-                data-analytics-id="nxrm-404-page-support-lnk"
               >
                 <BookOpen size={16} />
                 Visit Documentation

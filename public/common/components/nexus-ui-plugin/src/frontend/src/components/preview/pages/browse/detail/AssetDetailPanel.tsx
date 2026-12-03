@@ -400,7 +400,6 @@ export function AssetDetailPanel({
               version={component.version}
               variant="soft"
               size="2"
-              referrer="browse-asset-detail"
             />
           )}
           <Button variant="soft" onClick={handleDownloadClick}>
@@ -649,7 +648,6 @@ export function AssetDetailPanel({
             version={component.version}
             variant="soft"
             size="2"
-            referrer="browse-asset-detail"
           />
         )}
         <Button variant="soft" size="2" onClick={handleDownloadClick}>

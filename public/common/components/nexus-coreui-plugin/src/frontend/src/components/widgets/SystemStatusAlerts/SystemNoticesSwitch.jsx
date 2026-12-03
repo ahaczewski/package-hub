@@ -12,18 +12,16 @@
  */
 
 import React from 'react';
-import {useIsPreviewUI, SystemAlerts, CELimitsAlert} from '@sonatype/nexus-ui-plugin';
+import {useIsPreviewUI, SystemAlerts} from '@sonatype/nexus-ui-plugin';
 
 import SystemNotices from './SystemNotices';
 import './SystemNoticesSwitch.scss';
 
 /**
  * Global system-notice host.
- *   - CELimitsAlert: the fully-migrated Radix CE usage banner, rendered in BOTH
- *     Classic and Preview UI (replaces the legacy RSC CEHardLimitAlert).
  *   - SystemAlerts: Radix host for banners that are Preview-only (recovery mode);
  *     the classic equivalent still lives in SystemNotices.
- *   - SystemNotices: remaining legacy RSC banners (telemetry, upgrade/recovery,
+ *   - SystemNotices: remaining legacy RSC banners (upgrade/recovery,
  *     license expiry).
  *
  * All hosts claim `grid-area: notices`; the `.nxrm-notices-stack` wrapper makes
@@ -34,7 +32,6 @@ export default function SystemNoticesSwitch() {
 
   return (
     <div className="nxrm-notices-stack">
-      <CELimitsAlert />
       {isPreviewUI && <SystemAlerts />}
       <SystemNotices isPreviewUI={isPreviewUI} />
     </div>

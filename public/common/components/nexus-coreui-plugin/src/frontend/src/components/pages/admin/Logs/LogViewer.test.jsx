@@ -187,18 +187,4 @@ describe('LogViewer', () => {
     expect(screen.queryByText('Retry')).not.toBeInTheDocument();
   });
 
-  it('has the download button with analytics id', async () => {
-    const { container } = await renderView('test', 'This is a test log');
-
-    const downloadButton = container.querySelector('[data-analytics-id="nxrm-logs-download"]');
-    expect(downloadButton).toBeInTheDocument();
-    expect(downloadButton).toHaveTextContent('Download');
-  });
-
-  it('has the mark button with analytics id', async () => {
-    const { container } = await renderView('nexus.log', 'This is a test log');
-
-    const markButton = container.querySelector('[data-analytics-id="nxrm-logs-mark"]');
-    expect(markButton).toBeInTheDocument();
-  });
 });

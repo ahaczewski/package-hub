@@ -467,7 +467,6 @@ export function PrivilegeForm({
         pristine={form.isPristine}
         error={error || (form.state.matches('error') ? form.state.context.error : undefined)}
         submitLabel={isCreate ? 'Create' : 'Save'}
-        submitAnalyticsId={isCreate ? 'nxrm-privilege-create' : 'nxrm-privilege-save'}
         footerExtra={
           !isCreate && onDelete && !isReadOnly ? (
             <SettingsButton
@@ -476,7 +475,6 @@ export function PrivilegeForm({
               onClick={onDelete}
               disabled={isSaving || loading}
               icon={Trash2}
-              data-analytics-id="nxrm-privilege-delete"
             >
               Delete
             </SettingsButton>

@@ -23,7 +23,6 @@ let previewUI = false;
 jest.mock('@sonatype/nexus-ui-plugin', () => ({
   useIsPreviewUI: () => previewUI,
   SystemAlerts: () => <div data-testid="system-alerts" />,
-  CELimitsAlert: () => <div data-testid="ce-limits-alert" />,
 }));
 
 // SystemNotices records the isPreviewUI prop it was rendered with so we can
@@ -36,18 +35,16 @@ jest.mock('./SystemNotices', () => ({
 }));
 
 describe('SystemNoticesSwitch', () => {
-  it('classic UI: renders CELimitsAlert + SystemNotices(isPreviewUI=false), not SystemAlerts', () => {
+  it('classic UI: renders SystemNotices(isPreviewUI=false), not SystemAlerts', () => {
     previewUI = false;
     render(<SystemNoticesSwitch />);
-    expect(screen.getByTestId('ce-limits-alert')).toBeInTheDocument();
     expect(screen.getByTestId('system-notices')).toHaveAttribute('data-preview', 'false');
     expect(screen.queryByTestId('system-alerts')).not.toBeInTheDocument();
   });
 
-  it('preview UI: renders CELimitsAlert + SystemAlerts + SystemNotices(isPreviewUI=true)', () => {
+  it('preview UI: renders SystemAlerts + SystemNotices(isPreviewUI=true)', () => {
     previewUI = true;
     render(<SystemNoticesSwitch />);
-    expect(screen.getByTestId('ce-limits-alert')).toBeInTheDocument();
     expect(screen.getByTestId('system-alerts')).toBeInTheDocument();
     expect(screen.getByTestId('system-notices')).toHaveAttribute('data-preview', 'true');
   });

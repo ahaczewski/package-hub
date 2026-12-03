@@ -21,7 +21,6 @@ import { parseGaCoordinates } from './detailHelpers';
 import type { RepoRow } from './gaRepositoriesMachine';
 import { getDependencySnippets } from './dependencySnippets/registry';
 import { getFormatLabel } from './dependencySnippets/formatLabel';
-import { trackSnippetCopy } from './dependencySnippets/trackSnippetCopy';
 import type { SnippetComponentModel } from './dependencySnippets/types';
 import { useComponentIntelligence } from './useComponentIntelligence';
 import {
@@ -148,18 +147,17 @@ export function GAOverviewTab({ detail, selectedVersion, selectedRepository, rep
   }, []);
 
   const handleCopy = useCallback(
-    (displayName: string, snippetText: string) => {
+    (_displayName: string, snippetText: string) => {
       // writeText can reject (permissions, insecure context); swallow it so it isn't an
-      // unhandled rejection — the copy is best-effort and the analytics event still fires.
+      // unhandled rejection, the copy is best-effort.
       navigator.clipboard.writeText(snippetText).catch(() => {});
-      trackSnippetCopy(format, displayName);
       setCopied(true);
       if (copiedTimerRef.current) {
         clearTimeout(copiedTimerRef.current);
       }
       copiedTimerRef.current = setTimeout(() => setCopied(false), 2000);
     },
-    [format],
+    [],
   );
 
   // Repository Health Check intelligence, from the same Ext.Direct source the Classic component

@@ -169,12 +169,6 @@ describe('search documentation help section', () => {
     expect(within(main).getByRole('link', { name: /search documentation/i })).toBeInTheDocument();
   });
 
-  it('tags the documentation link with its Gainsight analytics id', () => {
-    renderPage();
-    // Asserted on the rendered anchor itself, which is what Gainsight queries.
-    expect(docsLink()).toHaveAttribute('data-analytics-id', 'nxrm-search-documentation-lnk');
-  });
-
   it('links to the canonical Nexus search documentation', () => {
     renderPage();
     expect(docsLink()).toHaveAttribute('href', SEARCH_DOCS_URL);

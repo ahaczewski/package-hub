@@ -26,7 +26,7 @@ export function ProPreviewBanner(): JSX.Element {
       </Callout.Icon>
       <Callout.Text>
         Preview: the pages below show example data.{' '}
-        <Link href={UPGRADE_URL} target="_blank" rel="noopener noreferrer" data-analytics-id="nxrm-security-learn-more-link">
+        <Link href={UPGRADE_URL} target="_blank" rel="noopener noreferrer">
           Learn more
         </Link>
       </Callout.Text>

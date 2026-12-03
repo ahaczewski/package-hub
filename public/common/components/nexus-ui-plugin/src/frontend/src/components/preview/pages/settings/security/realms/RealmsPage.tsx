@@ -232,7 +232,6 @@ export function RealmsPage({ className }: RealmsPageProps) {
         pristine={realmsForm.isPristine}
         showActions={canUpdate}
         testId="realms-form"
-        submitAnalyticsId="nxrm-realms-save"
         data-loading={realmsForm.isLoading || realmsForm.isSaving ? 'true' : 'false'}
         data-dirty={!realmsForm.isPristine ? 'true' : 'false'}
         data-valid="true"

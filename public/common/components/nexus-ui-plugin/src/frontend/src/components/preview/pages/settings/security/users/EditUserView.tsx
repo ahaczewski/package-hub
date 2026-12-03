@@ -102,7 +102,6 @@ export function EditUserView({
           disabled={statusToggleDisabled}
           aria-label={`Toggle user status (currently ${statusLabel})`}
           data-testid="user-status-toggle"
-          data-analytics-id="nxrm-user-toggle-status"
         />
         <Text size="2" data-testid="user-status-label">
           {statusLabel}
@@ -116,7 +115,6 @@ export function EditUserView({
           onClick={vm.openResetTokenDialog}
           loading={vm.isResettingToken}
           testId="reset-user-token-button"
-          data-analytics-id="nxrm-user-reset-token"
         >
           Reset User Token
         </SettingsButton>
@@ -139,7 +137,6 @@ export function EditUserView({
             ? `Delete User (${protectionReason})`
             : 'Delete User'
         }
-        data-analytics-id="nxrm-user-delete"
       >
         <Trash2 size={16} />
         Delete User

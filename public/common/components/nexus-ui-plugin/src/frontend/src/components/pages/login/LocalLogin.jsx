@@ -157,7 +157,6 @@ export default function LocalLogin({ primaryButton, onError }) {
           autoFocus={primaryButton}
           autoComplete="username"
           disabled={isLoading}
-          data-analytics-id="login-username-input"
           aria-required="true"
           aria-invalid={usernameHasError || undefined}
         />
@@ -178,7 +177,6 @@ export default function LocalLogin({ primaryButton, onError }) {
           required
           autoComplete="current-password"
           disabled={isLoading}
-          data-analytics-id="login-password-input"
           aria-required="true"
           aria-invalid={passwordHasError || undefined}
         />
@@ -211,7 +209,6 @@ export default function LocalLogin({ primaryButton, onError }) {
         variant={primaryButton ? 'solid' : 'outline'}
         className="login-submit"
         disabled={isLoading || !isFormValid || rateLimitWarning}
-        data-analytics-id="nxrm-login-local"
         data-testid="login-primary-button"
       >
         {isLoading ? LOGIN_BUTTON_LOADING : LOGIN_BUTTON}

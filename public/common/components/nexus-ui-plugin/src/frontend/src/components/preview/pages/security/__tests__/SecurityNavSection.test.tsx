@@ -35,7 +35,6 @@ jest.mock('../../../shared/Navigation/NavItemBox', () => ({
     badge,
     badgeLabel,
     icon,
-    analyticsId,
     isCollapsed,
   }: {
     name: string;
@@ -43,10 +42,9 @@ jest.mock('../../../shared/Navigation/NavItemBox', () => ({
     badge?: number | null;
     badgeLabel?: (count: number) => string;
     icon?: { displayName?: string };
-    analyticsId?: string;
     isCollapsed?: boolean;
   }) => (
-    <div data-testid={`nav-item-${name}`} data-analytics-id={analyticsId} data-collapsed={String(!!isCollapsed)}
+    <div data-testid={`nav-item-${name}`} data-collapsed={String(!!isCollapsed)}
       data-icon={icon?.displayName}
     >
       {text}
@@ -115,18 +113,6 @@ describe('SecurityNavSection', () => {
   it('does not make the label a link', () => {
     renderSection();
     expect(screen.queryByRole('link', { name: 'Security' })).not.toBeInTheDocument();
-  });
-
-  it('tags each link for usage analytics', () => {
-    renderSection();
-    expect(screen.getByTestId('nav-item-preview.security.malware')).toHaveAttribute(
-      'data-analytics-id',
-      'nxrm-security-malware-nav'
-    );
-    expect(screen.getByTestId('nav-item-preview.security.evaluations')).toHaveAttribute(
-      'data-analytics-id',
-      'nxrm-security-evaluations-nav'
-    );
   });
 
   it('shows only the links the user may see', () => {

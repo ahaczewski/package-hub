@@ -175,10 +175,6 @@ describe('previewFeatureFlags', () => {
       // by the backend hostedRepositoryEvaluationEnabled State flag.
       expect(PREVIEW_FEATURE_FLAGS['iqserver-connected']).toBe(true);
     });
-
-    it('has the Welcome usage metrics tab enabled by default', () => {
-      expect(PREVIEW_FEATURE_FLAGS['welcome.usageMetrics']).toBe(true); // NEXUS-54200
-    });
   });
 
   describe('isFeatureEnabled', () => {

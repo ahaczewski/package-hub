@@ -13,11 +13,4 @@
 
 export {
   default as HelpMenu,
-  DocumentationUTMparams,
-  ReleaseNotesUTMparams,
-  KnowledgeBaseUTMparams,
-  SonatypeGuidesUTMparams,
-  CommunityUTMparams,
-  IssueTrackerUTMparams,
-  SupportUTMparams,
 } from './HelpMenu';

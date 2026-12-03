@@ -29,30 +29,26 @@ export type LicenseRequiredFeature =
 
 const CALLOUTS: Record<
   LicenseRequiredFeature,
-  { message: string; testId: string; analyticsId: string; learnMoreUrl: string }
+  { message: string; testId: string; learnMoreUrl: string }
 > = {
   presignedUrl: {
     message: 'Pre-Signed URL requires a Pro license.',
     testId: 'license-callout-presigned-url',
-    analyticsId: 'nxrm-blobstore-presigned-url-license-learn-more-link',
     learnMoreUrl: PRO_LEARN_MORE_URL,
   },
   globalDistribution: {
     message: 'CloudFront and S3 Transfer Acceleration require an Enterprise license.',
     testId: 'license-callout-global-distribution',
-    analyticsId: 'nxrm-blobstore-global-distribution-license-learn-more-link',
     learnMoreUrl: ENTERPRISE_LEARN_MORE_URL,
   },
   globalDistributionSettings: {
     message: 'Global Distribution requires an Enterprise license.',
     testId: 'license-callout-global-distribution-settings',
-    analyticsId: 'nxrm-global-distribution-license-learn-more-link',
     learnMoreUrl: ENTERPRISE_LEARN_MORE_URL,
   },
   repositoryGlobalDistribution: {
     message: 'Global Distribution requires an Enterprise license.',
     testId: 'license-callout-repository-global-distribution',
-    analyticsId: 'nxrm-repository-global-distribution-license-learn-more-link',
     learnMoreUrl: ENTERPRISE_LEARN_MORE_URL,
   },
 };
@@ -63,7 +59,7 @@ export interface LicenseRequiredCalloutProps {
 }
 
 export function LicenseRequiredCallout({ feature, mb }: LicenseRequiredCalloutProps): React.ReactElement {
-  const { message, testId, analyticsId, learnMoreUrl } = CALLOUTS[feature];
+  const { message, testId, learnMoreUrl } = CALLOUTS[feature];
   return (
     <Callout.Root color="amber" variant="surface" mb={mb} data-testid={testId}>
       <Callout.Icon>
@@ -75,7 +71,6 @@ export function LicenseRequiredCallout({ feature, mb }: LicenseRequiredCalloutPr
           href={learnMoreUrl}
           target="_blank"
           rel="noopener noreferrer"
-          data-analytics-id={analyticsId}
         >
           Learn more <ExternalLink size={10} aria-hidden="true" />
           <VisuallyHidden>{OPENS_IN_NEW_TAB}</VisuallyHidden>

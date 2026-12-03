@@ -414,7 +414,6 @@ export default function GlobalHeader({routes = {}, accountMenuLabel}) {
           disabled={isFeedbackTooLong}
           aria-label="Use Classic UI"
           title="Use Classic UI"
-          data-analytics-id="nxrm-dialog-use-classic"
         >
           Use Classic UI
         </Button>
@@ -495,7 +494,6 @@ export default function GlobalHeader({routes = {}, accountMenuLabel}) {
                         aria-label="Switch to Classic UI"
                         title="Switch to Classic UI"
                         data-testid="ui-toggle-button"
-                        data-analytics-id="nxrm-global-switch-classic"
                         onClick={switchToClassicUI}
                       >
                         <Flex align="center" gap="2">
@@ -516,7 +514,6 @@ export default function GlobalHeader({routes = {}, accountMenuLabel}) {
                             aria-haspopup="dialog"
                             title="Switch to Classic UI"
                             data-testid="ui-toggle-button"
-                            data-analytics-id="nxrm-global-switch-classic"
                           >
                             <Flex align="center" gap="2">
                               <Repeat size={16} aria-hidden />
@@ -555,7 +552,6 @@ export default function GlobalHeader({routes = {}, accountMenuLabel}) {
                         aria-label="Switch to Nexus One UI"
                         title="Switch to Nexus One UI"
                         data-testid="ui-toggle-button"
-                        data-analytics-id="nxrm-global-switch-preview"
                       >
                         <Flex align="center" gap="2">
                           <Repeat size={16} aria-hidden />
@@ -569,7 +565,7 @@ export default function GlobalHeader({routes = {}, accountMenuLabel}) {
 
               {isPreviewUI && isMdUp && <ThemeSwitcher />}
 
-              <SystemStatusBell className="nxrm-system-status" dataAnalyticsId="nxrm-global-header-system-status" />
+              <SystemStatusBell className="nxrm-system-status" />
 
               {/* Refresh is hidden below xs by design: at that width users reload the browser instead. */}
               {isXsUp && (
@@ -579,7 +575,6 @@ export default function GlobalHeader({routes = {}, accountMenuLabel}) {
                     size="2"
                     color="gray"
                     aria-label="Refresh"
-                    data-analytics-id="nxrm-header-refresh"
                     onClick={onRefreshClick}
                   >
                     <RefreshCw size={16} />

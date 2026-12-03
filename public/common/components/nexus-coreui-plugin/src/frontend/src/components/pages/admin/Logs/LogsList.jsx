@@ -64,7 +64,6 @@ export default function LogsList({onEdit}) {
           <NxFilterInput
               className="nxrm-logs-filter"
               id="filter"
-              inputAttributes={{'data-analytics-id': 'nxrm-logs-filter'}}
               onChange={(value) => send({type: 'FILTER', filter: value})}
               value={filter}
               placeholder={UIStrings.LOGS.LIST.FILTER_PLACEHOLDER}/>

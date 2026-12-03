@@ -30,9 +30,7 @@ Ext.define('NX.view.Main', {
     'NX.view.header.QuickSearch',
     'Ext.button.Button',
     'NX.view.UpgradeAlert',
-    'NX.view.UpgradeModal',
-    'NX.view.CEBanners',
-    'NX.view.TelemetryWarningBanner'
+    'NX.view.UpgradeModal'
   ],
 
   layout: 'border',
@@ -53,10 +51,6 @@ Ext.define('NX.view.Main', {
         items: [
           {
             xtype: 'nx-header-panel'
-          },
-          {
-            xtype: 'nx-telemetry-warning-banner',
-            hidden: false
           }
         ],
         region: 'north',
@@ -92,12 +86,6 @@ Ext.define('NX.view.Main', {
       {
         xtype: 'nx-component-upgrade-alert',
         region: 'south',
-        hidden: true
-      },
-
-      {
-        xtype: 'nx-component-ce-banners',
-        region: 'north',
         hidden: true
       },
 

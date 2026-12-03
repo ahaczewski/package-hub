@@ -329,7 +329,7 @@ export function PrivilegesPage() {
           title: 'Privileges',
           description: 'Manage privileges and their permissions',
           actions: canCreate ? (
-            <Button variant="solid" onClick={handleCreate} data-analytics-id="nxrm-privilege-create">
+            <Button variant="solid" onClick={handleCreate}>
               <Plus size={16} /> Create Privilege
             </Button>
           ) : undefined
@@ -465,7 +465,6 @@ export function PrivilegesPage() {
             onComplete={handleFinalSubmit}
             onCancel={handleBack}
             completeLabel="Create Privilege"
-            submitAnalyticsId="nxrm-privilege-create"
             dirty={false}
             canAdvance={wizardStep === 0 ? !!pendingTypeId : wizardStep === 1 ? isPrivilegeFormValid : true}
             loading={loading && wizardStep >= 2}
@@ -527,7 +526,6 @@ export function PrivilegesPage() {
       <ConfirmDialog
         open={deleteDialogOpen}
         testId="delete-privilege-dialog"
-        data-analytics-id="nxrm-privilege-delete"
         onOpenChange={(open) => {
           setDeleteDialogOpen(open);
           if (!open) setListDeletePrivilegeId(null);

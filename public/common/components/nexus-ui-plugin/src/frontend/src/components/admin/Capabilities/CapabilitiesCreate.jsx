@@ -112,7 +112,6 @@ export default function CapabilitiesCreate() {
               showValidationErrors={shouldShowErrors}
               onSubmit={handleSubmit}
               onCancel={handleCancel}
-              data-analytics-id='nxrm-create-capabilities-form'
               className='nxrm-capabilities-form'
             >
               <NxTile.Subsection>

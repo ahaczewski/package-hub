@@ -83,7 +83,6 @@ export function RepositoryGlobalDistribution({
             checked={mode === 'available' && checked}
             onChange={onChange}
             disabled={mode === 'blobStoreOff'}
-            analyticsId="nxrm-repository-global-distribution-checkbox"
             ariaDescribedBy={describedById}
           />
 
@@ -120,7 +119,6 @@ export function RepositoryGlobalDistribution({
                       href={blobStoreHref}
                       target="_blank"
                       rel="noopener noreferrer"
-                      data-analytics-id="nxrm-repository-global-distribution-configure-blob-store-link"
                     >
                       {STRINGS.configureBlobStore} <ExternalLink size={14} aria-hidden="true" />
                       <VisuallyHidden>{OPENS_IN_NEW_TAB}</VisuallyHidden>

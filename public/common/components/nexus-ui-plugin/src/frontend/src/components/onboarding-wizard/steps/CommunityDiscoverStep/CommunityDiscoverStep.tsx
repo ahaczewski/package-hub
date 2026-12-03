@@ -19,18 +19,7 @@ import UIStrings from '../../UIStrings';
 
 import './CommunityDiscoverStep.scss';
 
-/**
- * Generates the discover link with UTM parameters for analytics tracking.
- */
-function getDiscoverLink(): string {
-  const params = {
-    utm_medium: 'product',
-    utm_source: 'nexus_repo_community',
-    utm_campaign: 'repo_community_usage',
-  };
-
-  return `https://links.sonatype.com/products/nxrm3/discover-community-edition?${new URLSearchParams(params).toString()}`;
-}
+const DISCOVER_LINK = 'https://links.sonatype.com/products/nxrm3/discover-community-edition';
 
 /**
  * CommunityDiscoverStep displays information about Community Edition features.
@@ -71,7 +60,7 @@ export default function CommunityDiscoverStep(): JSX.Element {
         ))}
       </ul>
       <a
-        href={getDiscoverLink()}
+        href={DISCOVER_LINK}
         target="_blank"
         rel="noopener noreferrer"
         className="community-discover-step__learn-more-link"

@@ -151,7 +151,6 @@ export function InstallLicense({ hasExistingLicense, onLicenseInstalled }: Insta
                 variant="primary"
                 onClick={handleShowAgreement}
                 disabled={loading || !isValid || !!error || !licenseUrl}
-                data-analytics-id="nxrm-licensing-upload"
               >
                 Upload License
               </SettingsButton>

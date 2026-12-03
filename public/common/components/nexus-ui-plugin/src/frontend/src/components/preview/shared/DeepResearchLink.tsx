@@ -35,8 +35,6 @@ export interface DeepResearchLinkProps {
    * treatment) and always shows the label, ignoring `iconOnly`.
    */
   appearance?: 'button' | 'link';
-  /** Analytics referrer parameter to track source page (e.g., 'repo-componentdetail', 'search-results') */
-  referrer?: string;
 }
 
 /**
@@ -58,9 +56,8 @@ export function DeepResearchLink({
   className = '',
   iconOnly = false,
   appearance = 'button',
-  referrer,
 }: DeepResearchLinkProps) {
-  const url = buildGuideComponentUrl(ecosystem, packageName, version, referrer);
+  const url = buildGuideComponentUrl(ecosystem, packageName, version);
 
   if (!url) {
     return null;

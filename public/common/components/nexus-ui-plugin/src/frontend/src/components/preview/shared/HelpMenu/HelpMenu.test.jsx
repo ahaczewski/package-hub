@@ -229,7 +229,7 @@ describe('HelpMenu', () => {
       render(<HelpMenu />);
 
       const link = getLinkByText('Documentation');
-      expect(link).toHaveAttribute('href', expect.stringMatching(new RegExp(`^${NEXUS_BASE}/docs/3\\.90\\?`)));
+      expect(link).toHaveAttribute('href', `${NEXUS_BASE}/docs/3.90`);
       expect(link).toHaveAttribute('target', '_blank');
       expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     });
@@ -240,7 +240,7 @@ describe('HelpMenu', () => {
       render(<HelpMenu />);
 
       const link = getLinkByText('Documentation');
-      expect(link.getAttribute('href')).toMatch(new RegExp(`^${NEXUS_BASE}/docs\\?`));
+      expect(link).toHaveAttribute('href', `${NEXUS_BASE}/docs`);
       expect(link.getAttribute('href')).not.toMatch(/\/docs\/3\.90/);
     });
 
@@ -250,46 +250,28 @@ describe('HelpMenu', () => {
       render(<HelpMenu />);
 
       const link = getLinkByText('Documentation');
-      expect(link.getAttribute('href')).toMatch(new RegExp(`^${NEXUS_BASE}/docs\\?`));
+      expect(link).toHaveAttribute('href', `${NEXUS_BASE}/docs`);
       expect(link.getAttribute('href')).not.toMatch(/\/docs\//);
     });
   });
 
   describe('link targets', () => {
     it.each([
-      ['Release Notes', `${NXRM3_BASE}/release-notes`, 'menu-release-notes'],
-      ['Knowledge Base', `${NEXUS_BASE}/kb`, 'menu-knowledge'],
-      ['Sonatype Guides', `${NXRM3_BASE}/guides`, 'menu-guides'],
-      ['Community', `${NEXUS_BASE}/community`, 'menu-community'],
-      ['Issue Tracker', `${NEXUS_BASE}/issues`, 'menu-issuetracker'],
-      ['Support', `${NEXUS_BASE}/support`, 'menu-support'],
-    ])('%s points at %s with campaign %s', (label, baseUrl, campaign) => {
+      ['Release Notes', `${NXRM3_BASE}/release-notes`],
+      ['Knowledge Base', `${NEXUS_BASE}/kb`],
+      ['Sonatype Guides', `${NXRM3_BASE}/guides`],
+      ['Community', `${NEXUS_BASE}/community`],
+      ['Issue Tracker', `${NEXUS_BASE}/issues`],
+      ['Support', `${NEXUS_BASE}/support`],
+    ])('%s points at %s', (label, url) => {
       render(<HelpMenu />);
       const link = getLinkByText(label);
       expect(link).toBeInTheDocument();
-      expect(link.getAttribute('href')).toMatch(new RegExp(`^${baseUrl}\\?`));
-      expect(link.getAttribute('href')).toContain(`utm_campaign=${campaign}`);
+      expect(link).toHaveAttribute('href', url);
       expect(link).toHaveAttribute('target', '_blank');
       expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     });
 
-    it('carries the UTM medium and source on every external link', () => {
-      render(<HelpMenu />);
-      const labels = [
-        'Documentation',
-        'Release Notes',
-        'Knowledge Base',
-        'Sonatype Guides',
-        'Community',
-        'Issue Tracker',
-        'Support',
-      ];
-      for (const label of labels) {
-        const href = getLinkByText(label).getAttribute('href');
-        expect(href).toContain('utm_medium=product');
-        expect(href).toContain('utm_source=nexus_repo');
-      }
-    });
   });
 
   describe('accessibility', () => {

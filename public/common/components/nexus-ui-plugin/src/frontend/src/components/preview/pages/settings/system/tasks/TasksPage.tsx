@@ -330,7 +330,7 @@ export function TasksPage({ className }: TasksPageProps) {
         { label: 'Tasks' },
       ];
       const actions = canCreate ? (
-        <SettingsButton variant="primary" onClick={handleCreate} icon={Plus} testId="tasks-create-button" data-analytics-id="nxrm-task-create">
+        <SettingsButton variant="primary" onClick={handleCreate} icon={Plus} testId="tasks-create-button">
           Create Task
         </SettingsButton>
       ) : undefined;

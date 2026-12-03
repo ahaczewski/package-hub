@@ -769,41 +769,4 @@ describe('BlobStoresForm', function () {
     expect(screen.queryByText('High Availability Path Warning')).not.toBeInTheDocument();
   });
 
-  describe('Analytics IDs', function () {
-    it('has nxrm-blobstore-delete analytics ID on delete button in edit mode', async function () {
-      when(axios.get)
-        .calledWith('service/rest/v1/blobstores/file/test')
-        .mockResolvedValue({
-          data: {
-            path: 'testPath',
-            softQuota: null,
-          },
-        });
-
-      renderEditView('file/test');
-
-      await waitForElementToBeRemoved(selectors.queryLoadingMask());
-
-      const deleteButton = screen.getByRole('button', { name: /delete/i });
-      expect(deleteButton).toHaveAttribute('data-analytics-id', 'nxrm-blobstore-delete');
-    });
-
-    it('has nxrm-blobstore-convert-to-group analytics ID on convert button in edit mode', async function () {
-      when(axios.get)
-        .calledWith('service/rest/v1/blobstores/file/test')
-        .mockResolvedValue({
-          data: {
-            path: 'testPath',
-            softQuota: null,
-          },
-        });
-
-      renderEditView('file/test');
-
-      await waitForElementToBeRemoved(selectors.queryLoadingMask());
-
-      const convertButton = screen.getByRole('button', { name: /convert to group/i });
-      expect(convertButton).toHaveAttribute('data-analytics-id', 'nxrm-blobstore-convert-to-group');
-    });
-  });
 });

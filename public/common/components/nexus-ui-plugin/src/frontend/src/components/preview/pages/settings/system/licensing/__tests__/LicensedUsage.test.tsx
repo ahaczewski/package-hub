@@ -12,15 +12,10 @@
  */
 
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { Theme } from '@radix-ui/themes';
 
 import { LicensedUsage } from '../LicensedUsage';
-
-// Mock scrollToUsageCenter at the path the source uses
-jest.mock('../../../../../../../interface/LocationUtils', () => ({
-  scrollToUsageCenter: jest.fn(),
-}));
 
 // Wrapper component for Radix Theme
 function TestWrapper({ children }: { children: React.ReactNode }) {
@@ -56,32 +51,6 @@ describe('LicensedUsage', () => {
     );
 
     expect(screen.getByText(/Your license is based on the total components stored and monthly requests/)).toBeInTheDocument();
-    expect(screen.getByText(/Track your current consumption on the/)).toBeInTheDocument();
-  });
-
-  it('displays Usage Center link', () => {
-    render(
-      <LicensedUsage maxRepoRequests="1,000,000" maxRepoComponents="50,000" />,
-      { wrapper: TestWrapper }
-    );
-
-    const usageCenterLink = screen.getByText('Usage Center');
-    expect(usageCenterLink).toBeInTheDocument();
-    expect(usageCenterLink.closest('a')).toHaveAttribute('href', '#');
-  });
-
-  it('calls scrollToUsageCenter when Usage Center link is clicked', () => {
-    const { scrollToUsageCenter } = require('../../../../../../../interface/LocationUtils');
-
-    render(
-      <LicensedUsage maxRepoRequests="1,000,000" maxRepoComponents="50,000" />,
-      { wrapper: TestWrapper }
-    );
-
-    const usageCenterLink = screen.getByText('Usage Center');
-    fireEvent.click(usageCenterLink);
-
-    expect(scrollToUsageCenter).toHaveBeenCalled();
   });
 
   it('displays Contact us link', () => {
@@ -94,7 +63,7 @@ describe('LicensedUsage', () => {
     expect(contactLink).toBeInTheDocument();
     expect(contactLink.closest('a')).toHaveAttribute(
       'href',
-      'http://links.sonatype.com/products/nexus/pro/store?utm_medium=product&utm_source=nexus_repository&utm_campaign=repo_pricing_expansion'
+      'http://links.sonatype.com/products/nexus/pro/store'
     );
     expect(contactLink.closest('a')).toHaveAttribute('target', '_blank');
     expect(contactLink.closest('a')).toHaveAttribute('rel', 'noopener noreferrer');

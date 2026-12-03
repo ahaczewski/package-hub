@@ -88,153 +88,34 @@ jest.mock('../HealthCheckStatusCard', () => ({
   default: () => <div data-testid="hc-card" />,
 }));
 
-jest.mock('../CELimitsAlerts', () => ({
-  __esModule: true,
-  default: () => <div data-testid="ce-limits-alerts">CE Limits Alerts</div>,
-}));
-
 jest.mock('../../../shared/security/MalwareBanner', () => ({
   __esModule: true,
   default: () => <div data-testid="malware-banner" />,
 }));
 
-jest.mock('../UsageMetricsTabContent', () => ({
-  __esModule: true,
-  default: () => <div data-testid="usage-metrics-tab-content">Usage Metrics Tab Content</div>,
-}));
-
 const {ExtJS} = require('../../../../../interface/ExtJS');
-
-describe('Welcome', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    mockParams = {};
-    ExtJS.checkPermission.mockReturnValue(true);
-  });
-
-  it('shows the Usage Metrics tab for an admin when the flag is enabled', () => {
-    isFeatureEnabled.mockReturnValue(true);
-    ExtJS.useUser.mockReturnValue({userId: 'admin', administrator: true});
-
-    render(<Welcome />);
-
-    expect(screen.getByRole('tab', {name: /Usage Metrics/})).toBeInTheDocument();
-  });
-
-  it('renders the CE alert exactly once inside the Usage Metrics tab', () => {
-    isFeatureEnabled.mockReturnValue(true);
-    ExtJS.useUser.mockReturnValue({userId: 'admin', administrator: true});
-    mockParams = {tab: 'usage-metrics'};
-
-    render(<Welcome />);
-
-    expect(screen.getByTestId('usage-metrics-tab-content')).toBeInTheDocument();
-    expect(screen.queryAllByTestId('ce-limits-alerts')).toHaveLength(0);
-  });
-
-  it('hides the Usage Metrics tab for a non-admin even when the flag is enabled', () => {
-    isFeatureEnabled.mockReturnValue(true);
-    ExtJS.useUser.mockReturnValue({userId: 'user', administrator: false});
-
-    render(<Welcome />);
-
-    expect(screen.queryByRole('tab', {name: 'Usage Metrics'})).not.toBeInTheDocument();
-  });
-
-  it('falls back to Overview when a non-admin deep-links to ?tab=usage-metrics', () => {
-    isFeatureEnabled.mockReturnValue(true);
-    ExtJS.useUser.mockReturnValue({userId: 'user', administrator: false});
-    mockParams = {tab: 'usage-metrics'};
-
-    render(<Welcome />);
-
-    expect(screen.getByRole('tab', {name: /Overview/, selected: true})).toBeInTheDocument();
-    expect(screen.queryByTestId('usage-metrics-tab-content')).not.toBeInTheDocument();
-    // Non-admins see their CE alert on Overview instead (NEXUS-53219)
-    expect(screen.getByTestId('ce-limits-alerts')).toBeInTheDocument();
-  });
-
-  it('corrects the URL to ?tab=overview when a non-admin deep-links to ?tab=usage-metrics', () => {
-    isFeatureEnabled.mockReturnValue(true);
-    ExtJS.useUser.mockReturnValue({userId: 'user', administrator: false});
-    mockParams = {tab: 'usage-metrics'};
-
-    render(<Welcome />);
-
-    expect(mockStateService.go).toHaveBeenCalledWith(
-      'preview.browse.welcome',
-      {tab: 'overview'},
-      {notify: false, location: 'replace'}
-    );
-  });
-
-  it('does not redirect an admin whose user object is still resolving on first render', () => {
-    isFeatureEnabled.mockReturnValue(true);
-    ExtJS.useUser.mockReturnValue(undefined);
-    mockParams = {tab: 'usage-metrics'};
-
-    const {rerender} = render(<Welcome />);
-
-    // Still resolving (isAuthenticated false): must not redirect a would-be admin away yet
-    expect(mockStateService.go).not.toHaveBeenCalledWith(
-      'preview.browse.welcome',
-      {tab: 'overview'},
-      expect.anything()
-    );
-
-    // User resolves to an admin
-    ExtJS.useUser.mockReturnValue({userId: 'admin', administrator: true});
-    rerender(<Welcome />);
-
-    expect(mockStateService.go).not.toHaveBeenCalledWith(
-      'preview.browse.welcome',
-      {tab: 'overview'},
-      expect.anything()
-    );
-    expect(screen.getByRole('tab', {name: /Usage Metrics/, selected: true})).toBeInTheDocument();
-  });
-
-  it('redirects to Overview once a resolving user settles as a non-admin', () => {
-    isFeatureEnabled.mockReturnValue(true);
-    ExtJS.useUser.mockReturnValue(undefined);
-    mockParams = {tab: 'usage-metrics'};
-
-    const {rerender} = render(<Welcome />);
-
-    // Still resolving (isAuthenticated false): no redirect yet either way
-    expect(mockStateService.go).not.toHaveBeenCalledWith(
-      'preview.browse.welcome',
-      {tab: 'overview'},
-      expect.anything()
-    );
-
-    // User resolves to a non-admin
-    ExtJS.useUser.mockReturnValue({userId: 'user', administrator: false});
-    rerender(<Welcome />);
-
-    expect(mockStateService.go).toHaveBeenCalledWith(
-      'preview.browse.welcome',
-      {tab: 'overview'},
-      {notify: false, location: 'replace'}
-    );
-    expect(screen.getByRole('tab', {name: /Overview/, selected: true})).toBeInTheDocument();
-  });
-
-  it('hides the Usage Metrics tab entirely when the flag is disabled', () => {
-    isFeatureEnabled.mockReturnValue(false);
-    ExtJS.useUser.mockReturnValue({userId: 'admin', administrator: true});
-
-    render(<Welcome />);
-
-    expect(screen.queryByRole('tab', {name: 'Usage Metrics'})).not.toBeInTheDocument();
-  });
-});
 
 // NEXUS-54212: The dashboard "Repository Security" section renders a Health Check card
 // backed by GET /service/rest/internal/ui/healthcheck/summary, which requires
 // nexus:healthcheck:read. Without it the card surfaced a raw "Request failed with status
 // code 403". The section must be hidden entirely for users lacking that permission, so it
 // matches Classic (which never shows repository-security status to unpermitted users).
+describe('Welcome dashboard tabs', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    ExtJS.useUser.mockReturnValue({userId: 'admin', administrator: true});
+    ExtJS.checkPermission.mockReturnValue(true);
+  });
+
+  it('shows the Overview tab when the URL names a tab that does not exist', () => {
+    mockParams = {tab: 'usage-metrics'};
+
+    render(<Theme><Welcome /></Theme>);
+
+    expect(screen.getByRole('tab', {name: /Overview/, selected: true})).toBeInTheDocument();
+  });
+});
+
 describe('Welcome dashboard — Repository Security section gating', () => {
   const renderWelcome = () => render(<Theme><Welcome /></Theme>);
 

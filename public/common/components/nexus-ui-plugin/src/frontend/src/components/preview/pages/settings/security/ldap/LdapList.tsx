@@ -201,7 +201,6 @@ export function LdapList({
             onChange={(e) => setFilter(e.target.value)}
             className="ldap-list__search-input"
             data-testid="ldap-search-input"
-            data-analytics-id="nxrm-ldap-list-filter"
           />
         </Box>
         <Flex gap="2">
@@ -224,7 +223,6 @@ export function LdapList({
               disabled={loading || servers.length === 0}
               title="Clear LDAP cache"
               data-testid="ldap-clear-cache-button"
-              data-analytics-id="nxrm-ldap-list-clear-cache"
               icon={RefreshCw}
             >
               Clear Cache
@@ -280,7 +278,6 @@ export function LdapList({
                   onDrop={(e) => handleDrop(e, actualIndex)}
                   onDragEnd={handleDragEnd}
                   onClick={() => handleRowClick(server)}
-                  data-analytics-id="nxrm-ldap-list-select-server"
                   className={`ldap-list__row ${draggedIndex === actualIndex ? 'ldap-list__row--dragging' : ''}`}
                 >
                   <td className="ldap-list__td ldap-list__td--order">
@@ -308,7 +305,6 @@ export function LdapList({
                         className="ldap-list__action-button ldap-list__action-button--edit"
                         title="Edit server"
                         aria-label={`Edit LDAP server ${server.name}`}
-                        data-analytics-id="nxrm-ldap-list-edit-server"
                       >
                         <Pencil size={16} aria-hidden="true" />
                       </button>
@@ -319,7 +315,6 @@ export function LdapList({
                           className="ldap-list__action-button ldap-list__action-button--delete"
                           title="Delete server"
                           aria-label={`Delete ${server.name}`}
-                          data-analytics-id="nxrm-ldap-list-delete-server"
                         >
                           <Trash2 size={16} aria-hidden="true" />
                         </button>
@@ -352,7 +347,6 @@ export function LdapList({
         cancelLabel="Cancel"
         variant="danger"
         onConfirm={handleDeleteConfirm}
-        analyticsId="nxrm-ldap-list-delete-confirm"
       />
 
       {/* Change Order Modal */}
@@ -412,7 +406,6 @@ export function LdapList({
                 variant="secondary"
                 onClick={() => setShowOrderModal(false)}
                 data-testid="ldap-order-cancel"
-                data-analytics-id="nxrm-ldap-order-cancel"
               >
                 Cancel
               </SettingsButton>
@@ -421,7 +414,6 @@ export function LdapList({
                 onClick={handleSaveOrder}
                 disabled={isReordering}
                 data-testid="ldap-order-save"
-                data-analytics-id="nxrm-ldap-order-save"
               >
                 Save Order
               </SettingsButton>

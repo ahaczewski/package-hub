@@ -97,7 +97,6 @@ export function EmailVerify({ onSendTest, loading = false, disabled = false }: E
           loading={loading}
           className="email-verify__button"
           icon={Send}
-          data-analytics-id="nxrm-email-test"
         >
           Send Test
         </SettingsButton>

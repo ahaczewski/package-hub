@@ -26,10 +26,7 @@ import welcomeMachine from '../../../pages/user/Welcome/WelcomeMachine';
 import OutreachActions from './OutreachActions';
 import MalwareStatusCard from './MalwareStatusCard';
 import HealthCheckStatusCard from './HealthCheckStatusCard';
-import CELimitsAlerts from './CELimitsAlerts';
 import MalwareBanner from '../../shared/security/MalwareBanner';
-import UsageMetricsTabContent from './UsageMetricsTabContent';
-import {isFeatureEnabled} from '../../config/featureFlags';
 
 import {
   RepositoriesByFormatPanel,
@@ -60,18 +57,21 @@ function getDatabaseType() {
   return ExtJS.state().getValue('datastore.isPostgresql') ? 'postgres' : 'h2';
 }
 
+// Unknown tabs (e.g. old bookmarks to removed tabs) fall back to the overview.
+function knownTab(tab) {
+  return tab === 'announcements' ? tab : 'overview';
+}
+
 function WelcomeDashboard({
   loading, error, load, state, iframeProps, proxyDownloadNumberParams,
   reposByFormat, handleViewRepos, iframeRef, onLoad, iframeHeight,
 }) {
-  const showUsageMetrics = isFeatureEnabled('welcome.usageMetrics');
   const router = useRouter();
   const { params } = router.globals;
   const user = ExtJS.useUser();
   const isAdmin = user?.administrator;
   const isAuthenticated = !!user;
-  const canSeeUsageMetrics = isAdmin && showUsageMetrics;
-  const initialTab = params?.tab || 'overview';
+  const initialTab = knownTab(params?.tab);
   // Depend on the raw user object (not the isAuthenticated boolean) so the check re-evaluates on
   // any user/permission change, matching every other ExtJS.usePermission call in this PR. A
   // permission reload that keeps the user logged in replaces the user object but not the boolean.
@@ -84,28 +84,13 @@ function WelcomeDashboard({
     [hasUser],
   );
   const [activeTab, setActiveTab] = useState(initialTab);
-  // isAdmin can resolve after first render, so re-derive on every render rather than
-  // only in the useState initializer/redirect effect below.
-  const effectiveTab = activeTab === 'usage-metrics' && !canSeeUsageMetrics ? 'overview' : activeTab;
   const outreachRef = useRef();
 
   useEffect(() => {
-    if (params?.tab && params.tab !== activeTab) {
-      const nextTab = params.tab === 'usage-metrics' && !canSeeUsageMetrics
-        ? 'overview'
-        : params.tab;
-      setActiveTab(nextTab);
-      if (nextTab !== params.tab) {
-        router.stateService.go('preview.browse.welcome', {tab: nextTab}, {notify: false, location: 'replace'});
-      }
-    } else if (isAuthenticated && activeTab === 'usage-metrics' && !canSeeUsageMetrics) {
-      // params.tab already equals activeTab (both 'usage-metrics') on a fresh deep-link,
-      // so the branch above never fires. Correct the URL once the user object has
-      // resolved (isAuthenticated) and we know for sure they can't see the tab.
-      setActiveTab('overview');
-      router.stateService.go('preview.browse.welcome', {tab: 'overview'}, {notify: false, location: 'replace'});
+    if (params?.tab && knownTab(params.tab) !== activeTab) {
+      setActiveTab(knownTab(params.tab));
     }
-  }, [params?.tab, activeTab, canSeeUsageMetrics, isAuthenticated, router]);
+  }, [params?.tab, activeTab]);
 
   const handleTabChange = (tab) => {
     setActiveTab(tab);
@@ -133,12 +118,9 @@ function WelcomeDashboard({
 
       <OutreachActions ref={outreachRef} showCards={false} />
 
-      <Tabs.Root value={effectiveTab} onValueChange={handleTabChange}>
+      <Tabs.Root value={activeTab} onValueChange={handleTabChange}>
         <Tabs.List className="nxrm-welcome-tabs">
           <Tabs.Trigger value="overview">Overview</Tabs.Trigger>
-          {canSeeUsageMetrics && (
-            <Tabs.Trigger value="usage-metrics">Usage Metrics</Tabs.Trigger>
-          )}
           {isAuthenticated && state.context.data?.showOutreachIframe && (
             <Tabs.Trigger value="announcements">Announcements</Tabs.Trigger>
           )}
@@ -166,9 +148,6 @@ function WelcomeDashboard({
               <Box style={{ flex: '1 1 300px', minWidth: 0 }}>
                 {isAuthenticated && (
                   <Flex direction="column" gap="4">
-                    {/* Non-admins never see the admin-only Usage Metrics tab, so their
-                        page-level CE alerts are shown here on the Overview tab (NEXUS-53219) */}
-                    {!isAdmin && <CELimitsAlerts />}
                     <MalwareBanner />
                     {canReadHealthCheck && (
                       <>
@@ -187,14 +166,6 @@ function WelcomeDashboard({
             </Flex>
           </Flex>
         </Tabs.Content>
-
-        {canSeeUsageMetrics && (
-          <Tabs.Content value="usage-metrics">
-            <ErrorBoundary>
-              <UsageMetricsTabContent />
-            </ErrorBoundary>
-          </Tabs.Content>
-        )}
 
         {isAuthenticated && state.context.data?.showOutreachIframe && (
           <Tabs.Content value="announcements">

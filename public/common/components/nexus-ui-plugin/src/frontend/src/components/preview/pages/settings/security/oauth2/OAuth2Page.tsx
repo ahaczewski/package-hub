@@ -150,7 +150,6 @@ export function OAuth2Page({ className }: OAuth2PageProps) {
                   : UIStrings.USE_TRUST_STORE.NOT_SECURE_URL
               }
               disabled={!canUpdate || !hasSecureTokenUrl}
-              analyticsId="nxrm-oauth2-toggle-truststore"
             />
             <Box mt="2" ml="6">
               <SettingsButton

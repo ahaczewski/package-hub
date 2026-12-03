@@ -870,24 +870,6 @@ describe('CrowdPage', () => {
     expect(screen.queryByText(/don't have permission to edit/i)).not.toBeInTheDocument();
   });
 
-  it('renders analytics IDs on all actionable elements', async () => {
-    mockedFetch.mockResolvedValue({ ...mockSettings, url: 'https://crowd.example.com' });
-
-    render(<CrowdPage />, { wrapper: TestWrapper });
-
-    await waitFor(() => {
-      expect(screen.getByTestId('input-applicationName')).toBeInTheDocument();
-    });
-
-    expect(document.querySelector('[data-analytics-id="nxrm-crowd-save"]')).toBeInTheDocument();
-    expect(document.querySelector('[data-analytics-id="nxrm-crowd-discard"]')).toBeInTheDocument();
-    expect(document.querySelector('[data-analytics-id="nxrm-crowd-verify-connection"]')).toBeInTheDocument();
-    expect(document.querySelector('[data-analytics-id="nxrm-crowd-clear-cache"]')).toBeInTheDocument();
-    expect(document.querySelector('[data-analytics-id="nxrm-crowd-toggle-enabled"]')).toBeInTheDocument();
-    expect(document.querySelector('[data-analytics-id="nxrm-crowd-toggle-realm-active"]')).toBeInTheDocument();
-    expect(document.querySelector('[data-analytics-id="nxrm-crowd-toggle-truststore"]')).toBeInTheDocument();
-  });
-
   it('renders help section with documentation link', async () => {
     render(<CrowdPage />, { wrapper: TestWrapper });
 

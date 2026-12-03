@@ -270,7 +270,7 @@ export function CapabilitiesPage({ className }: CapabilitiesPageProps) {
         { label: 'Capabilities' },
       ];
       const actions = canCreate ? (
-        <SettingsButton variant="primary" onClick={handleStartCreate} data-analytics-id="nxrm-capability-create" icon={Plus}>
+        <SettingsButton variant="primary" onClick={handleStartCreate} icon={Plus}>
           Create Capability
         </SettingsButton>
       ) : undefined;

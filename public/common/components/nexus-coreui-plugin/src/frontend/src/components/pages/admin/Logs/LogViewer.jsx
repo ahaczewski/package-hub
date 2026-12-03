@@ -113,7 +113,6 @@ export default function LogViewer({itemId}) {
             download
             className="nx-btn nx-btn--primary"
             href={ExtJS.urlOf(`service/rest/internal/logging/logs/${itemId}`)}
-            data-analytics-id="nxrm-logs-download"
         >
           {VIEW.DOWNLOAD}
         </a>
@@ -135,7 +134,7 @@ export default function LogViewer({itemId}) {
               />
             </NxFormGroup>
             <NxButtonBar>
-              <NxButton onClick={insertMark} id="insertMark" data-analytics-id="nxrm-logs-mark">
+              <NxButton onClick={insertMark} id="insertMark">
                 <NxFontAwesomeIcon icon={faStamp}/>
                 <span>{VIEW.MARK.INSERT}</span>
               </NxButton>

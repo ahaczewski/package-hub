@@ -41,8 +41,6 @@ export interface SystemAlertAction {
   onClick?: () => void;
   /** Hash navigation target (without leading '#'). Used only when `onClick` is not set. */
   href?: string;
-  /** Analytics id passed through to the button. */
-  analyticsId?: string;
 }
 
 export interface SystemAlertProps {
@@ -140,7 +138,6 @@ export function SystemAlert({
               variant="solid"
               size="2"
               onClick={handleAction}
-              data-analytics-id={action.analyticsId}
               className="nxrm-system-alert__cta"
             >
               {action.label}

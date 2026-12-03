@@ -312,7 +312,6 @@ export function CleanupPolicyForm({
           submitLabel={isCreate ? 'Create' : 'Save'}
           cancelLabel="Cancel"
           testId="cleanup-policy-form"
-          submitAnalyticsId={isCreate ? 'nxrm-cleanup-policy-create' : 'nxrm-cleanup-policy-save'}
           footerExtra={
             canDelete && onDelete ? (
               <SettingsButton
@@ -321,7 +320,6 @@ export function CleanupPolicyForm({
                 icon={Trash2}
                 disabled={form.isSaving}
                 testId="form-delete"
-                data-analytics-id="nxrm-cleanup-policy-delete"
               >
                 Delete
               </SettingsButton>

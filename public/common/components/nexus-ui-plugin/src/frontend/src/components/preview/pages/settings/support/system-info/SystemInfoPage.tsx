@@ -107,7 +107,6 @@ export function SystemInfoPage({ className }: SystemInfoPageProps) {
               aria-label="Refresh"
               icon={RefreshCw}
               className={isRefreshing ? 'system-info-page__spinning' : ''}
-              data-analytics-id="nxrm-system-info-refresh"
             >
               Refresh
             </SettingsButton>
@@ -117,7 +116,6 @@ export function SystemInfoPage({ className }: SystemInfoPageProps) {
               disabled={!systemInfo || isLoading}
               aria-label="Copy to clipboard"
               icon={Copy}
-              data-analytics-id="nxrm-system-info-copy"
             >
               Copy
             </SettingsButton>
@@ -127,7 +125,6 @@ export function SystemInfoPage({ className }: SystemInfoPageProps) {
               disabled={!systemInfo || isLoading}
               aria-label="Download"
               icon={Download}
-              data-analytics-id="nxrm-system-info-download"
             >
               Download
             </SettingsButton>

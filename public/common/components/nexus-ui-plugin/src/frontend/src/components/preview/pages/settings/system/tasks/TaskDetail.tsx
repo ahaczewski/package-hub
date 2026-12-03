@@ -244,7 +244,6 @@ export function TaskDetail({
           }}
           disabled={form.isSaving}
           testId="form-delete"
-          data-analytics-id="nxrm-task-delete"
         >
           Delete
         </SettingsButton>
@@ -255,7 +254,6 @@ export function TaskDetail({
           icon={Square}
           onClick={() => setConfirmAction('stop')}
           testId="task-stop"
-          data-analytics-id="nxrm-task-stop"
         >
           Stop
         </SettingsButton>
@@ -265,7 +263,6 @@ export function TaskDetail({
           icon={Play}
           onClick={() => setConfirmAction('run')}
           testId="task-run"
-          data-analytics-id="nxrm-task-run"
         >
           Run Now
         </SettingsButton>

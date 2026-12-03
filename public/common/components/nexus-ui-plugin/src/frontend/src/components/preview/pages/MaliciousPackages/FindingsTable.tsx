@@ -41,7 +41,7 @@ function buildGuideUrl(finding: MaliciousFinding): string | null {
   const formatName = finding.format === 'maven2' ? 'maven' : finding.format;
   const namePart = encodeURIComponent(identity.name);
   const versionPart = identity.version ? `/${encodeURIComponent(identity.version)}` : '';
-  return `https://guide.sonatype.com/component/${formatName}/${namePart}${versionPart}?referrer=repo-malicious-packages`;
+  return `https://guide.sonatype.com/component/${formatName}/${namePart}${versionPart}`;
 }
 
 const DATE_RANGE_OPTIONS: Array<{ value: FindingsDateRange; label: string; days: number }> = [

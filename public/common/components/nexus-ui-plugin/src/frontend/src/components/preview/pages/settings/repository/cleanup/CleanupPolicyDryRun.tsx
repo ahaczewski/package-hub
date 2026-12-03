@@ -183,14 +183,14 @@ export function CleanupPolicyDryRun({ policyData, policyName, selectedRepositori
             download
             className="cleanup-policy-dry-run__download-link"
           >
-            <SettingsButton variant="secondary" icon={Download} data-analytics-id="nxrm-cleanup-policy-preview">
+            <SettingsButton variant="secondary" icon={Download}>
               Generate CSV Report
             </SettingsButton>
           </a>
         ) : (
           <Tooltip content={tooltipMessage}>
             <Box>
-              <SettingsButton variant="secondary" disabled icon={Download} data-analytics-id="nxrm-cleanup-policy-preview">
+              <SettingsButton variant="secondary" disabled icon={Download}>
                 Generate CSV Report
               </SettingsButton>
             </Box>

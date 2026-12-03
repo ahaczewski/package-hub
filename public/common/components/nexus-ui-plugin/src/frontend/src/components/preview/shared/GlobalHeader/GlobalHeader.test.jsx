@@ -100,7 +100,7 @@ jest.mock('../LoginAndUserMenu', () => ({
   ),
 }));
 jest.mock('../SystemStatusBell/SystemStatusBell', () => (props) => (
-  <div data-testid="system-status" data-classname={props.className} data-analytics-id={props.dataAnalyticsId} />
+  <div data-testid="system-status" data-classname={props.className} />
 ));
 
 jest.mock('@uirouter/react', () => ({
@@ -176,11 +176,10 @@ describe.each([
   });
 
   describe('SystemStatusBell', () => {
-    it('uses the same className/dataAnalyticsId on both distributions', () => {
+    it('uses the same className on both distributions', () => {
       renderHeader();
       const bell = screen.getByTestId('system-status');
       expect(bell).toHaveAttribute('data-classname', 'nxrm-system-status');
-      expect(bell).toHaveAttribute('data-analytics-id', 'nxrm-global-header-system-status');
     });
   });
 

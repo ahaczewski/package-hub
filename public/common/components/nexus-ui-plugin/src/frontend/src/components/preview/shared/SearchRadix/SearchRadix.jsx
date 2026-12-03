@@ -301,7 +301,6 @@ export default function SearchRadix({ isPreviewUI = false, routes }) {
         onFocus={handleFocus}
         size="2"
         className="search-radix-input"
-        data-analytics-id={isCloud ? 'nxrm-global-header-search-input' : 'nxrm-header-search'}
       >
         <TextField.Slot>
           <SearchIcon size={16} />

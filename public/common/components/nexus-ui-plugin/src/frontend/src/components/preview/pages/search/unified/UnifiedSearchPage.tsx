@@ -451,7 +451,6 @@ export default function UnifiedSearchPage(): JSX.Element {
               docLink={{
                 label: SEARCH_HELP.linkLabel,
                 href: SEARCH_DOCS_URL,
-                analyticsId: SEARCH_HELP.linkAnalyticsId,
               }}
             />
           </Box>

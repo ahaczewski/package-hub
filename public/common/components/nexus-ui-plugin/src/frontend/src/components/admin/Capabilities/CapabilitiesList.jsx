@@ -81,7 +81,7 @@ export default function CapabilitiesList() {
       <PageHeader>
         <PageTitle icon={faServer} {...CAPABILITIES.MENU} />
         <PageActions>
-          <NxButton data-analytics-id="nxrm-create-capability" variant="primary" onClick={onCreate} disabled={!canCreate}>{CAPABILITIES.LIST.CREATE_BUTTON}</NxButton>
+          <NxButton variant="primary" onClick={onCreate} disabled={!canCreate}>{CAPABILITIES.LIST.CREATE_BUTTON}</NxButton>
         </PageActions>
       </PageHeader>
       <ContentBody className='nxrm-capabilities-list'>

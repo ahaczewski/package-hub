@@ -64,7 +64,6 @@ import AdminSystemDirectoryStrings from './pages/admin/system/AdminSystemDirecto
 import AdminSupportDirectoryStrings from './pages/admin/system/AdminSupportDirectoryStrings';
 import AdminDirectoryStrings from './pages/admin/system/AdminDirectoryStrings';
 import OAuth2Strings from "./pages/admin/security/OAuth2Strings";
-import TelemetryStrings from './pages/telemetry/TelemetryStrings';
 
 export default {
   ...UIStrings,
@@ -125,9 +124,6 @@ export default {
 
   // admin/riskvisualizer
   ...MaliciousRiskStrings,
-
-  // telemetry
-  ...TelemetryStrings,
 
   // user
   ...AccountStrings,

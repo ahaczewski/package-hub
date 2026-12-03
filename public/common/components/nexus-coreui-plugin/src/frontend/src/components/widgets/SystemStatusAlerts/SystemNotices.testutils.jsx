@@ -13,29 +13,21 @@
 
 import { when } from 'jest-when';
 import { ExtJS } from '@sonatype/nexus-ui-plugin';
-import { USAGE_CENTER_CONTENT_CE } from '../../pages/user/Welcome/UsageCenter/UsageCenter.testdata';
 import { UpgradeAlertFunctions } from './UpgradeAlert/UpgradeAlertHelper';
-import { helperFunctions } from './CELimits/UsageHelper';
 import { render, screen, within } from '@testing-library/react';
 import SystemNotices from './SystemNotices';
 import React from 'react';
 import userEvent from '@testing-library/user-event';
 
-const {
-  useGracePeriodEndsDate,
-  useThrottlingStatusValue,
-  useEdition
-} = helperFunctions;
-
-export function renderView(gracePeriodEnd, throttlingStatus, currentState, message, recoveryModeEnabled) {
-  givenInitialState(gracePeriodEnd, throttlingStatus, currentState, message, recoveryModeEnabled)
+export function renderView(currentState, message, recoveryModeEnabled) {
+  givenInitialState(currentState, message, recoveryModeEnabled)
 
   return render(<SystemNotices onClose={jest.fn()} />);
 }
 
-export function givenInitialState(gracePeriodEnd, throttlingStatus, currentState, message, recoveryModeEnabled) {
-  givenGetValue(currentState, message, recoveryModeEnabled, throttlingStatus, gracePeriodEnd)
-  givenUseState(throttlingStatus, gracePeriodEnd, currentState, message);
+export function givenInitialState(currentState, message, recoveryModeEnabled) {
+  givenGetValue(currentState, message, recoveryModeEnabled)
+  givenUseState(currentState, message);
 
   when(ExtJS.usePermission)
     .calledWith(UpgradeAlertFunctions.checkPermissions)
@@ -45,16 +37,10 @@ export function givenInitialState(gracePeriodEnd, throttlingStatus, currentState
   global.NX.State.getUser.mockReturnValue({ username: 'test-user' });
 }
 
-function givenUseState(throttlingStatus, gracePeriodEnd, currentState, message) {
-  when(ExtJS.useState)
-      .calledWith(useThrottlingStatusValue)
-      .mockReturnValue(throttlingStatus);
+function givenUseState(currentState, message) {
   when(ExtJS.useState)
       .calledWith(UpgradeAlertFunctions.hasUser)
       .mockReturnValue(true);
-  when(ExtJS.useState)
-      .calledWith(useGracePeriodEndsDate)
-      .mockReturnValue(new Date(gracePeriodEnd));
 
   when(ExtJS.useState)
       .calledWith(UpgradeAlertFunctions.currentState)
@@ -64,17 +50,13 @@ function givenUseState(throttlingStatus, gracePeriodEnd, currentState, message) 
       .calledWith(UpgradeAlertFunctions.message)
       .mockReturnValue(message);
 
-  // Mock useEdition for useCommunityEdition hook
+  // Any other state read (e.g. recovery mode) evaluates against the mocked getValue.
   when(ExtJS.useState)
       .calledWith(expect.any(Function))
       .mockImplementation((fn) => fn());
-
 }
 
-function givenGetValue(currentState, message, recoveryModeEnabled, throttlingStatus, gracePeriodEnd) {
-  when(ExtJS.state().getValue)
-      .calledWith('contentUsageEvaluationResult', [])
-      .mockReturnValue(USAGE_CENTER_CONTENT_CE);
+function givenGetValue(currentState, message, recoveryModeEnabled) {
   when(ExtJS.state().getValue)
       .calledWith('dbUpgrade', expect.anything())
       .mockReturnValue({ currentState, message });
@@ -90,16 +72,10 @@ function givenGetValue(currentState, message, recoveryModeEnabled, throttlingSta
   when(ExtJS.state().getValue)
       .calledWith('recovery.mode.enabled')
       .mockReturnValue(recoveryModeEnabled);
-  when(ExtJS.state().getValue)
-      .calledWith('nexus.community.throttlingStatus')
-      .mockReturnValue(throttlingStatus);
-  when(ExtJS.state().getValue)
-      .calledWith('nexus.community.gracePeriodEnds')
-      .mockReturnValue(gracePeriodEnd);
 }
 
 
-export function assertCommunityEditionLimitMessageShowing(message, title) {
+export function assertSystemNoticeShowing(message, title) {
   const alert = screen.getByRole('complementary', { name: 'alert system notice'});
   expect(alert).toBeVisible();
 

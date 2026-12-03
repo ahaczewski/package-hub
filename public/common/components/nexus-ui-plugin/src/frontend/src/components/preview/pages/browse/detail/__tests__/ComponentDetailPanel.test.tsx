@@ -289,14 +289,14 @@ describe('ComponentDetailPanel', () => {
       renderWithTheme(<ComponentDetailPanel component={mockNpmComponent} />);
       // Button asChild renders an <a> but we need to find it via the wrapper
       const link = screen.getAllByRole('link').find(l => l.getAttribute('href')?.includes('guide.sonatype.com'));
-      expect(link).toHaveAttribute('href', 'https://guide.sonatype.com/component/npm/lodash/4.17.21?referrer=repo-componentdetail');
+      expect(link).toHaveAttribute('href', 'https://guide.sonatype.com/component/npm/lodash/4.17.21');
       expect(link).toHaveAttribute('target', '_blank');
     });
 
     it('deep research link opens Guide URL for maven', () => {
       renderWithTheme(<ComponentDetailPanel component={mockMavenComponent} />);
       const link = screen.getAllByRole('link').find(l => l.getAttribute('href')?.includes('guide.sonatype.com'));
-      expect(link).toHaveAttribute('href', 'https://guide.sonatype.com/component/maven/org.apache.commons%3Acommons-lang3/3.14.0?referrer=repo-componentdetail');
+      expect(link).toHaveAttribute('href', 'https://guide.sonatype.com/component/maven/org.apache.commons%3Acommons-lang3/3.14.0');
     });
 
     it('does not show deep research link when version is null', () => {

@@ -68,7 +68,6 @@ export function RecoveryModeAlert(): React.ReactElement | null {
           : {
               label: LABELS.VIEW_DETAILS,
               onClick: () => router.stateService.go(RECOVERY_MODE_STATE),
-              analyticsId: 'nxrm-recovery-mode-alert-view-details',
             }
       }
       dismissable={false}

@@ -226,7 +226,6 @@ export function SupportZipHA({
           onClick={handleOpenAll}
           disabled={disabled || !isBlobStoreConfigured || !hasActiveNode}
           data-testid="support-zip-create-all-button"
-          data-analytics-id="nxrm-support-zip-create-all"
         >
           <Server size={16} aria-hidden="true" />
           Create support ZIP (all nodes)

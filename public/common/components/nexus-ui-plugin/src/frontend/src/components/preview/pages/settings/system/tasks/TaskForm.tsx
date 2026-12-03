@@ -291,7 +291,6 @@ export function TaskForm({
       onComplete={() => form.send('SUBMIT')}
       onCancel={onCancel}
       completeLabel={isCreate ? 'Create Task' : 'Save Task'}
-      submitAnalyticsId="nxrm-task-save"
       canAdvance={canAdvance}
       dirty={internalStep >= configStep}
       noDirtyTracking={internalStep < configStep}
@@ -308,7 +307,6 @@ export function TaskForm({
                 disabled={form.isSaving || loading}
                 icon={Play}
                 testId="task-run-now"
-                data-analytics-id="nxrm-task-run"
               >
                 Run Now
               </SettingsButton>
@@ -318,7 +316,6 @@ export function TaskForm({
               onClick={() => form.send('DELETE')}
               disabled={form.isSaving || loading}
               icon={Trash2}
-              data-analytics-id="nxrm-task-delete"
             >
               Delete
             </SettingsButton>

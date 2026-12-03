@@ -20,7 +20,6 @@ import './App';
 import { enforceHashRouting } from './hashEnforcement';
 import CommunityEulaOnboarding from './components/pages/onboarding/CommunityEulaOnboarding';
 import CommunityDiscoverOnboarding from './components/pages/onboarding/CommunityDiscoverOnboarding';
-import TelemetryWarningBanner from './components/shared/telemetry/TelemetryWarningBanner';
 import './styles/extjs.scss';
 import { configureAxios, configureDebugLogging, exposeCreateRoot } from '@sonatype/nexus-ui-plugin';
 
@@ -34,5 +33,4 @@ window.ReactComponents = {
   ...window.ReactComponents,
   CommunityEulaOnboarding,
   CommunityDiscoverOnboarding,
-  TelemetryWarningBanner,
 };

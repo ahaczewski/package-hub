@@ -90,7 +90,6 @@ export function SecurityNavSection({ isCollapsed, badgeCount }: SecurityNavSecti
             isCollapsed={isCollapsed}
             badge={id === 'quarantine' ? badgeCount : undefined}
             badgeLabel={id === 'quarantine' ? quarantineBadgeLabel : undefined}
-            analyticsId={`nxrm-security-${id}-nav`}
           />
         ))}
       </Flex>
