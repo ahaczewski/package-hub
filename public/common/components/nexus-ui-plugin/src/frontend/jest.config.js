@@ -211,7 +211,7 @@ module.exports = {
 
   // A map from regular expressions to paths to transformers
   transform: {
-    '\\.[jt]sx?$': ['babel-jest', { configFile: require.resolve('../../babel.config.js') }]
+    '\\.(m?js|jsx|tsx?)$': ['babel-jest', { configFile: require.resolve('../../babel.config.js') }]
   },
 
   // Ignore compiled dist directory when resolving modules

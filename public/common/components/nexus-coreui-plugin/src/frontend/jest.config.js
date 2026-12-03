@@ -234,7 +234,7 @@ module.exports = {
         }
       }
     }],
-    '\\.jsx?$': ['@swc/jest', {
+    '\\.(m?js|jsx)$': ['@swc/jest', {
       swcrc: false,
       jsc: {
         parser: {
