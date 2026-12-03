@@ -1,3 +1,5 @@
 *       text=auto
 *.bat   eol=crlf
 *.dat   binary
+*.cmd   eol=crlf
+mvnw    eol=lf
