@@ -65,6 +65,7 @@
     <module>nexus-logging</module>
     <module>nexus-mime</module>
     <module>nexus-onboarding-plugin</module>
+    <module>nexus-usertoken-plugin</module>
     <module>nexus-outbound-request-context</module>
     <module>nexus-plugin-api</module>
     <module>nexus-quartz</module>
@@ -424,6 +425,12 @@
       <dependency>
         <groupId>org.sonatype.nexus.common.components</groupId>
         <artifactId>nexus-ldap-plugin</artifactId>
+        <version>3.98.1-01</version>
+      </dependency>
+
+      <dependency>
+        <groupId>org.sonatype.nexus.common.components</groupId>
+        <artifactId>nexus-usertoken-plugin</artifactId>
         <version>3.98.1-01</version>
       </dependency>
 

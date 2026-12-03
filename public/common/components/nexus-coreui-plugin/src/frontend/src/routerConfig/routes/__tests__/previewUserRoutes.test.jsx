@@ -23,7 +23,6 @@
 import { UIView } from '@uirouter/react';
 import {
   isVisible,
-  PRO_FAMILY_EDITIONS,
   EDITION_COMMUNITY,
   EDITION_PRO,
   EDITION_PRO_PLUS,
@@ -124,10 +123,10 @@ describe('previewUserRoutes', () => {
     expect(isVisible(requirementsFor('preview.user.usertoken'))).toBe(false);
   });
 
-  it('shouldHideUserTokenOnCommunityEdition', () => {
+  it('shouldShowUserTokenOnCommunityEdition', () => {
     grantFullyAuthorizedUserTokenAccess({ editionId: EDITION_COMMUNITY });
 
-    expect(isVisible(requirementsFor('preview.user.usertoken'))).toBe(false);
+    expect(isVisible(requirementsFor('preview.user.usertoken'))).toBe(true);
   });
 
   it.each([
@@ -141,7 +140,7 @@ describe('previewUserRoutes', () => {
     expect(isVisible(requirementsFor('preview.user.usertoken'))).toBe(true);
   });
 
-  it('shouldGateUserTokenByProFamilyEditionsRatherThanAnInlineList', () => {
-    expect(requirementsFor('preview.user.usertoken').editions).toBe(PRO_FAMILY_EDITIONS);
+  it('shouldNotGateUserTokenByEdition', () => {
+    expect(requirementsFor('preview.user.usertoken').editions).toBeUndefined();
   });
 });

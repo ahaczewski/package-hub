@@ -82,10 +82,10 @@ describe('settingsConfig permission gating (NEXUS-54048)', () => {
     ]);
   });
 
-  it('gates the user-tokens card on usertoken-settings:read for the Pro family only', () => {
+  it('gates the user-tokens card on usertoken-settings:read for every edition', () => {
     const card = cardById('user-tokens');
     expect(card?.visibilityRequirements?.requiresPermission).toBe('nexus:usertoken-settings:read');
-    expect(card?.visibilityRequirements?.editions).toEqual(PRO_FAMILY_EDITIONS);
+    expect(card?.visibilityRequirements?.editions).toBeUndefined();
   });
 
   // NEXUS-54019: align Settings Hub cards with Classic/Default UI (adminRoutes.js) edition/bundle/
@@ -123,12 +123,9 @@ describe('settingsConfig permission gating (NEXUS-54048)', () => {
       });
     });
 
-    it('gates user-tokens on a valid usertoken license', () => {
+    it('does not gate user-tokens on a license', () => {
       const card = cardById('user-tokens');
-      expect(card?.visibilityRequirements?.licenseValid).toContainEqual({
-        key: 'usertoken',
-        defaultValue: false,
-      });
+      expect(card?.visibilityRequirements?.licenseValid).toBeUndefined();
     });
 
     it('gates service-account-tokens on service-accounts:read permission and Pro family editions', () => {

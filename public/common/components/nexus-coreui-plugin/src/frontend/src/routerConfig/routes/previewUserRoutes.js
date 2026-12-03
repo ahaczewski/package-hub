@@ -17,7 +17,6 @@
 
 import {UIView} from '@uirouter/react';
 import {
-  PRO_FAMILY_EDITIONS,
   UserAccountPage,
   UserTokenPage,
   NuGetApiTokenPage,
@@ -59,7 +58,6 @@ export const previewUserRoutes = [
           },
         ],
         permissions: ['nexus:usertoken-current:read'],
-        editions: PRO_FAMILY_EDITIONS,
       },
       title: 'User Token',
     },

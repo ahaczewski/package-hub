@@ -697,8 +697,6 @@ export const previewAdminRoutes = [
       // shows on PRO installs whose license does not include user tokens and then dead-ends.
       visibilityRequirements: {
         requiresPermission: Permissions.USER_TOKENS_SETTINGS.READ,
-        editions: PRO_FAMILY_EDITIONS,
-        licenseValid: [{ key: 'usertoken', defaultValue: false }],
       },
     },
   },

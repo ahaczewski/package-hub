@@ -296,8 +296,6 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
         // shows on PRO installs whose license does not include user tokens and then dead-ends.
         visibilityRequirements: {
           requiresPermission: 'nexus:usertoken-settings:read',
-          editions: PRO_FAMILY_EDITIONS,
-          licenseValid: [{ key: 'usertoken', defaultValue: false }],
         },
       },
       {

@@ -147,16 +147,14 @@ describe('previewAdminRoutes', () => {
     ]);
   });
 
-  // NEXUS-54048: usertoken is gated to PRO edition to match the Default UI (adminRoutes.js
-  // USERTOKEN.ROOT).
-  it('uses USER_TOKENS_SETTINGS.READ gated to PRO for usertoken route', () => {
+  it('uses USER_TOKENS_SETTINGS.READ with no edition gate for usertoken route', () => {
     const route = previewAdminRoutes.find((r) => r.name === 'preview.admin.security.usertoken');
 
     expect(route).toBeDefined();
     expect(route.data.visibilityRequirements.requiresPermission).toBe(
       Permissions.USER_TOKENS_SETTINGS.READ,
     );
-    expect(route.data.visibilityRequirements.editions).toEqual([...PRO_FAMILY_EDITIONS]);
+    expect(route.data.visibilityRequirements.editions).toBeUndefined();
   });
 
   it('uses SERVICE_ACCOUNTS.READ and PRO edition for serviceaccounttokens route', () => {
@@ -223,12 +221,9 @@ describe('previewAdminRoutes', () => {
       });
     });
 
-    it('gates usertoken on a valid usertoken license', () => {
+    it('does not gate usertoken on a license', () => {
       const route = previewAdminRoutes.find((r) => r.name === 'preview.admin.security.usertoken');
-      expect(route.data.visibilityRequirements.licenseValid).toContainEqual({
-        key: 'usertoken',
-        defaultValue: false,
-      });
+      expect(route.data.visibilityRequirements.licenseValid).toBeUndefined();
     });
 
     it('gates ldap on ldap:read with NO edition restriction (matches Default UI)', () => {

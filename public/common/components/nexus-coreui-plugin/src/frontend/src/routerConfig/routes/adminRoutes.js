@@ -508,13 +508,6 @@ export const adminRoutes = [
     data: {
       visibilityRequirements: {
         permissions: [Permissions.USER_TOKENS_SETTINGS.READ],
-        editions: PRO_FAMILY_EDITIONS,
-        licenseValid: [
-          {
-            key: 'usertoken',
-            defaultValue: false,
-          },
-        ],
       },
       title: ADMIN.SECURITY.USERTOKEN.TITLE,
     },

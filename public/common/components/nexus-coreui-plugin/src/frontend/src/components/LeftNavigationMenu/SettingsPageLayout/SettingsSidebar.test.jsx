@@ -349,24 +349,13 @@ describe('SettingsSidebar', () => {
           await assertLinkNotVisible('User Tokens', 'Security');
         });
 
-        it('should not render if user has community edition', async () => {
+        // Package Hub: user tokens are not tied to an edition or license
+        it('should render on community edition without a license', async () => {
           givenUserLoggedIn();
           givenPermissions({ 'nexus:usertoken-settings:read': true });
           givenCommunityEdition();
-          givenStateValues({
-            ...getDefaultStateValues(),
-            usertoken: { licenseValid: true },
-          });
           renderComponent();
-          await assertLinkNotVisible('User Tokens', 'Security');
-        });
-
-        it('should not render if user has no valid license', async () => {
-          givenUserLoggedIn();
-          givenPermissions({ 'nexus:usertoken-settings:read': true });
-          givenProEdition();
-          renderComponent();
-          await assertLinkNotVisible('User Tokens', 'Security');
+          await assertLinkVisible('User Tokens', '/#admin/security/usertoken', 'Security');
         });
       });
 
