@@ -67,7 +67,7 @@
     </div>
     <div class="product-id">
       <div class="product-id__line-1">
-        <span class="product-name">Sonatype Nexus Repository</span>
+        <span class="product-name">Package Hub</span>
       </div>
       <div class="product-id__line-2">
         <span class="product-spec">$nexusBrandedEditionAndVersion</span>

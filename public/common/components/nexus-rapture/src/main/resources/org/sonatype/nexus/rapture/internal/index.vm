@@ -70,7 +70,7 @@
   <div id="loading-background">
     <div id="loading-content">
       <img id="loading-logo" src="$raptureUrl/resources/images/sonatype-repository-logo-loading.svg?$urlSuffix"
-        alt="Sonatype Nexus Repository Manager Logo"/>
+        alt="Package Hub Logo"/>
       <div class="loading-indicator">
         <i class="fas fa-circle-notch fa-spin"></i>
         <span id="loading-msg">Loading ...</span>
