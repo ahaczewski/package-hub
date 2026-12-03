@@ -14,6 +14,7 @@ Differences from upstream:
 - no Community, Pro or Enterprise edition features, licensing, or front ends for Sonatype's
   commercial services (IQ Server, Repository Firewall, Repository Health Check);
 - can store its data in PostgreSQL instead of the embedded H2 database;
+- LDAP authentication and authorization, which upstream ships only as closed source, is built in;
 - PyPI and npm repositories, which the open source edition dropped, are back.
 
 ## Supported formats
@@ -31,7 +32,7 @@ Differences from upstream:
 - Node.js 18.12 or later with corepack, for the root Yarn workspace install. Node.js 25 and later
   no longer bundle corepack: install it with `npm install -g corepack`. The Maven build downloads
   its own Node.js for the frontend modules.
-- Docker, for the tests that start a PostgreSQL container.
+- Docker, for the tests that start PostgreSQL and OpenLDAP containers.
 
 Maven itself is provided by the `./mvnw` wrapper.
 
@@ -94,6 +95,28 @@ Notes:
   server's `max_connections`, which is 100 on a stock PostgreSQL.
 - Switching an existing instance from H2 to PostgreSQL does not migrate its data.
 - Clustering several nodes on one database is not supported.
+
+### LDAP
+
+Add LDAP servers under Settings > Security > LDAP (or through
+`/service/rest/v1/security/ldap`), then enable "LDAP Realm" in Settings > Security > Realms.
+Servers are tried in the order listed; a server that keeps failing is skipped for its retry delay.
+Users authenticate by binding as themselves, or by comparison with the password attribute when
+one is configured (`{SHA}`, `{SSHA}`, `{SHA256}`, `{SSHA256}`, `{SHA512}`, `{SSHA512}`, `{MD5}`,
+`{SMD5}` and plain values).
+
+LDAP groups become roles when "Map LDAP groups as roles" is enabled, through static groups (a group
+entry lists its members) or dynamic groups (a user entry lists its groups in `memberOf`). Give a
+group privileges by creating a role with the LDAP group as its external mapping, or assign Package
+Hub roles to LDAP users on the Users page with source LDAP. LDAP credentials work for the UI, the
+REST API and package clients (basic auth, `npm login`).
+
+For `ldaps` with a certificate the JVM does not trust, add the certificate to the Package Hub trust
+store and enable the trust store option on the LDAP server. The server certificate has to match the
+configured host name. User lookups and group lists are cached for 10 minutes
+(`nexus.ldap.cache.ttlSeconds`); "Clear cache" drops them. The verify actions need the LDAP create
+or update privilege, and update when they use a saved server's stored system password, since that
+account can usually read the whole directory.
 
 ## Tracking upstream
 
