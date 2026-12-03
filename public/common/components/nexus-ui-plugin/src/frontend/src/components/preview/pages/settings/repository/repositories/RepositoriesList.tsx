@@ -98,7 +98,11 @@ function hasFirewall(): boolean {
 }
 
 function canUpdateHealthCheck(): boolean {
-  try { return ExtJS.checkPermission('nexus:healthcheck:update'); }
+  // Health Check needs Sonatype's CLM bundle, which Package Hub does not ship (see useRepositoryList).
+  try {
+    return (ExtJS.state().getValue('activeBundles') ?? []).some((b: string) => b.startsWith('nexus-clm'))
+      && ExtJS.checkPermission('nexus:healthcheck:update');
+  }
   catch { return false; }
 }
 

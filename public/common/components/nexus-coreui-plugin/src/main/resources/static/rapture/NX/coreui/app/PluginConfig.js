@@ -66,27 +66,6 @@ Ext.define('NX.coreui.app.PluginConfig', {
     },
     'NX.coreui.controller.FeatureGroups',
     {
-      id: 'NX.coreui.controller.HealthCheckInfo',
-      active: function () {
-        return NX.app.Application.bundleActive('nexus-clm-oss-plugin')
-            || NX.app.Application.bundleActive('nexus-clm-plugin');
-      }
-    },
-    {
-      id: 'NX.coreui.controller.HealthCheckRepositoryColumn',
-      active: function () {
-        return NX.app.Application.bundleActive('nexus-clm-oss-plugin')
-            || NX.app.Application.bundleActive('nexus-clm-plugin');
-      }
-    },
-    {
-      id: 'NX.coreui.controller.HealthCheckRepositoryConfiguration',
-      active: function () {
-        return NX.app.Application.bundleActive('nexus-clm-oss-plugin')
-            || NX.app.Application.bundleActive('nexus-clm-plugin');
-      }
-    },
-    {
       id: 'NX.coreui.controller.Clm',
       active: function () {
         return NX.app.Application.bundleActive('nexus-clm-oss-plugin')

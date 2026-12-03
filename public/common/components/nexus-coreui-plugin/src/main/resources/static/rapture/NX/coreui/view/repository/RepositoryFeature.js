@@ -44,8 +44,7 @@ Ext.define('NX.coreui.view.repository.RepositoryFeature', {
       nxActions: [
         { xtype: 'button', text: NX.I18n.get('Repository_RepositoryFeature_Delete_Button'), iconCls: 'x-fa fa-trash', action: 'delete', disabled: true },
         { xtype: 'button', text: NX.I18n.get('Repository_RepositoryFeature_RebuildIndex_Button'), iconCls: 'x-fa fa-wrench', action: 'rebuildIndex', disabled: true },
-        { xtype: 'button', text: NX.I18n.get('Repository_RepositoryFeature_InvalidateCache_Button'), iconCls: 'x-fa fa-eraser', action: 'invalidateCache', disabled: true },
-        { xtype: 'button', text: NX.I18n.get('Repository_RepositoryFeature_HealthCheckEnable_Button'), iconCls: 'x-fa fa-chart-line', action: 'toggleHealthCheck', disabled: true }
+        { xtype: 'button', text: NX.I18n.get('Repository_RepositoryFeature_InvalidateCache_Button'), iconCls: 'x-fa fa-eraser', action: 'invalidateCache', disabled: true }
       ]
     });
 

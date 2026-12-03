@@ -545,6 +545,7 @@ describe('RepositoriesList', () => {
 
   describe('Health Check and Firewall columns', () => {
     it('shows Health Check column when user has permission', async () => {
+      mockExtState.activeBundles = ['nexus-clm-plugin-1.0.jar'];
       renderWithTheme(
         <RepositoriesList onSelect={mockOnSelect} onCreate={mockOnCreate} />
       );
@@ -555,6 +556,18 @@ describe('RepositoriesList', () => {
 
       const healthCheckHeader = screen.queryByRole('columnheader', { name: /health check/i });
       expect(healthCheckHeader).toBeInTheDocument();
+    });
+
+    it('hides Health Check column when the CLM bundle is not installed', async () => {
+      renderWithTheme(
+        <RepositoriesList onSelect={mockOnSelect} onCreate={mockOnCreate} />
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('maven-central')).toBeInTheDocument();
+      });
+
+      expect(screen.queryByRole('columnheader', { name: /health check/i })).not.toBeInTheDocument();
     });
 
     it('shows Firewall Report column when IQ Server is enabled', async () => {
@@ -631,6 +644,7 @@ describe('RepositoriesList', () => {
       const { ExtJS } = jest.requireMock('../../../../../../../interface/ExtJS');
       ExtJS.checkPermission.mockReturnValue(true);
       mockExtState.clm = { enabled: true, hasFirewall: false };
+      mockExtState.activeBundles = ['nexus-clm-plugin-1.0.jar'];
 
       renderWithTheme(
         <RepositoriesList onSelect={mockOnSelect} onCreate={mockOnCreate} />

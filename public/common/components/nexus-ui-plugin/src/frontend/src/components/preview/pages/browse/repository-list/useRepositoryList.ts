@@ -45,7 +45,10 @@ export function isIqServerEnabled(): boolean {
  */
 export function canUpdateHealthCheck(): boolean {
   try {
-    return ExtJS.checkPermission(Permissions.HEALTHCHECK.UPDATE);
+    // Health Check needs Sonatype's CLM bundle, as the Classic UI's controllers do; Package Hub
+    // does not ship it, so without this every admin saw an Analyze column backed by 404s.
+    return (ExtJS.state().getValue('activeBundles') ?? []).some((b: string) => b.startsWith('nexus-clm')) &&
+      ExtJS.checkPermission(Permissions.HEALTHCHECK.UPDATE);
   } catch {
     return false;
   }
