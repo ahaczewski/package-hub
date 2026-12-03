@@ -143,7 +143,13 @@ Ext.define('NX.controller.User', {
   doWithAuthenticationToken: function (message, options) {
     var me = this,
         token = null,
-        handlers = [];
+        handlers = [],
+        user = NX.State.getUser();
+
+    // Package Hub: users signed in through the identity provider have no password to re-enter
+    if (user && Ext.Array.contains(user['authenticatedRealms'] || [], 'OAuth2Realm')) {
+      handlers.push(me.requestSsoAuthenticationToken());
+    }
 
     me.fireEvent('authTokenRequest', handlers, message);
 
@@ -175,6 +181,30 @@ Ext.define('NX.controller.User', {
         }
       }
     });
+  },
+
+  /**
+   * @private
+   * Resolves with an authentication ticket for an identity provider session; resolves with null on failure so the
+   * credentials window is shown instead.
+   */
+  requestSsoAuthenticationToken: function () {
+    var deferred = new Ext.Deferred();
+
+    Ext.Ajax.request({
+      url: NX.util.Url.urlOf('service/rest/internal/oauth2/authentication-token'),
+      method: 'POST',
+      suppressStatus: true,
+      success: function (response) {
+        var body = Ext.decode(response.responseText, true);
+        deferred.resolve(body && body.token ? body.token : null);
+      },
+      failure: function () {
+        deferred.resolve(null);
+      }
+    });
+
+    return deferred.promise;
   },
 
   /**

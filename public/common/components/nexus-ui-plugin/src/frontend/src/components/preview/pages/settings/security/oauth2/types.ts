@@ -17,6 +17,7 @@
 export interface OAuth2Config {
   clientId: string;
   clientSecret: string;
+  issuer: string;
   idpAuthorizationUrl: string;
   idpLogoutUrl: string;
   idpTokenUrl: string;
@@ -46,6 +47,7 @@ export interface OAuth2Config {
 export const DEFAULT_OAUTH2_CONFIG: OAuth2Config = {
   clientId: '',
   clientSecret: '',
+  issuer: '',
   idpAuthorizationUrl: '',
   idpLogoutUrl: '',
   idpTokenUrl: '',

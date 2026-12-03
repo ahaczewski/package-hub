@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+
+    Sonatype Nexus (TM) Open Source Version
+    Copyright (c) 2008-present Sonatype, Inc.
+    All rights reserved. Includes the third-party code listed at http://links.sonatype.com/products/nexus/oss/attributions.
+
+    This program and the accompanying materials are made available under the terms of the Eclipse Public License Version 1.0,
+    which accompanies this distribution and is available at http://www.eclipse.org/legal/epl-v10.html.
+
+    Sonatype Nexus (TM) Professional Version is available from Sonatype, Inc. "Sonatype" and "Sonatype Nexus" are trademarks
+    of Sonatype, Inc. Apache Maven is a trademark of the Apache Software Foundation. M2eclipse is a trademark of the
+    Eclipse Foundation. All other trademarks are the property of their respective owners.
+
+-->
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.sonatype.nexus.oauth2.internal.persist.OAuth2UserDAO">
+
+  <insert id="createSchema">
+    CREATE TABLE IF NOT EXISTS oauth2_user (
+      user_id     VARCHAR(400)             NOT NULL,
+      first_name  VARCHAR(400)             NULL,
+      last_name   VARCHAR(400)             NULL,
+      email       VARCHAR(400)             NULL,
+      group_names VARCHAR                  NOT NULL,
+      last_login  TIMESTAMP WITH TIME ZONE NOT NULL,
+
+      CONSTRAINT pk_oauth2_user PRIMARY KEY (user_id)
+    );
+  </insert>
+
+  <resultMap id="OAuth2UserResult" type="org.sonatype.nexus.oauth2.internal.persist.OAuth2UserData">
+    <id property="userId" column="user_id"/>
+    <result property="firstName" column="first_name"/>
+    <result property="lastName" column="last_name"/>
+    <result property="email" column="email"/>
+    <result property="groups" column="group_names"/>
+    <result property="lastLogin" column="last_login"/>
+  </resultMap>
+
+  <select id="browse" resultMap="OAuth2UserResult">
+    SELECT * FROM oauth2_user ORDER BY user_id LIMIT #{limit};
+  </select>
+
+  <select id="search" resultMap="OAuth2UserResult">
+    SELECT * FROM oauth2_user
+     WHERE LOWER(user_id) LIKE CONCAT('%', LOWER(#{userId}), '%')
+     ORDER BY user_id LIMIT #{limit};
+  </select>
+
+  <select id="read" resultMap="OAuth2UserResult">
+    SELECT * FROM oauth2_user WHERE user_id = #{value};
+  </select>
+
+  <insert id="create" parameterType="org.sonatype.nexus.oauth2.internal.persist.OAuth2UserData">
+    INSERT INTO oauth2_user (user_id, first_name, last_name, email, group_names, last_login)
+    VALUES (#{userId}, #{firstName}, #{lastName}, #{email}, #{groups}, #{lastLogin});
+  </insert>
+
+  <update id="update" parameterType="org.sonatype.nexus.oauth2.internal.persist.OAuth2UserData">
+    UPDATE oauth2_user SET first_name = #{firstName}, last_name = #{lastName}, email = #{email},
+        group_names = #{groups}, last_login = #{lastLogin}
+     WHERE user_id = #{userId};
+  </update>
+
+  <select id="browseGroups" resultType="String">
+    SELECT group_names FROM oauth2_user;
+  </select>
+
+</mapper>

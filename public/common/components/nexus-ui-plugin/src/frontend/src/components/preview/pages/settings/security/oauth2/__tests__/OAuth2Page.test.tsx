@@ -73,6 +73,7 @@ function TestWrapper({ children }: { children: React.ReactNode }) {
 const mockSettings = {
   clientId: 'client-id',
   clientSecret: 'client-secret',
+  issuer: 'https://example.com',
   idpAuthorizationUrl: 'https://example.com/auth',
   idpLogoutUrl: 'https://example.com/logout',
   idpTokenUrl: 'https://example.com/token',

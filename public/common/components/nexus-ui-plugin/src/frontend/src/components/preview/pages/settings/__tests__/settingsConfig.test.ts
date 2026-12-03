@@ -104,10 +104,10 @@ describe('settingsConfig permission gating (NEXUS-54048)', () => {
       expect(card?.visibilityRequirements?.editions).toEqual(PRO_FAMILY_EDITIONS);
     });
 
-    it('gates oauth2 on the oauth2 bundle + Pro family editions + oauth2Available state', () => {
+    it('gates oauth2 on the oauth2 bundle + oauth2Available state', () => {
       const card = cardById('oauth2');
       expect(card?.visibilityRequirements?.bundle).toBe('nexus-oauth2-plugin');
-      expect(card?.visibilityRequirements?.editions).toEqual(PRO_FAMILY_EDITIONS);
+      expect(card?.visibilityRequirements?.editions).toBeUndefined();
       expect(card?.visibilityRequirements?.statesEnabled).toContainEqual({
         key: 'oauth2Available',
         defaultValue: false,

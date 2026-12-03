@@ -741,7 +741,6 @@ export const previewAdminRoutes = [
         // where the feature does not exist and then dead-ends.
         bundle: 'nexus-oauth2-plugin',
         requiresPermission: Permissions.ADMIN,
-        editions: PRO_FAMILY_EDITIONS,
         statesEnabled: [{ key: 'oauth2Available', defaultValue: false }],
       },
     },

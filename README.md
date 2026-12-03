@@ -15,6 +15,7 @@ Differences from upstream:
   commercial services (IQ Server, Repository Firewall, Repository Health Check);
 - can store its data in PostgreSQL instead of the embedded H2 database;
 - LDAP authentication and authorization, which upstream ships only as closed source, is built in;
+- OpenID Connect sign-in and user tokens, which upstream reserves for its Pro edition, are built in;
 - PyPI and npm repositories, which the open source edition dropped, are back;
 - Docker repositories, which Sonatype never published the source of, are implemented anew.
 
@@ -149,6 +150,42 @@ configured host name. User lookups and group lists are cached for 10 minutes
 (`nexus.ldap.cache.ttlSeconds`); "Clear cache" drops them. The verify actions need the LDAP create
 or update privilege, and update when they use a saved server's stored system password, since that
 account can usually read the whole directory.
+
+### OpenID Connect
+
+Package Hub signs users in through an OpenID Connect provider (Keycloak, Entra ID, Okta, Google,
+...) with the authorization code flow and PKCE. Register a confidential client at the provider with
+the redirect URI `<base URL>/oidc/callback`, then fill in Settings > Security > OAuth 2.0: client
+id and secret, the provider's issuer and its authorization, token and JWKS URLs (from its
+`.well-known/openid-configuration`), optionally its end-session URL, and which ID token claims
+hold the username, names, email and groups. Enable "OAuth 2.0 Realm" in Security > Realms; the
+sign-in page then offers single sign-on next to the local login.
+
+Users are created on their first sign-in with source OAuth2. The values of the groups claim become
+roles: create a role with the group name as its external mapping (source OAuth2) to give a group
+privileges. "Exact match claims" admit only users whose ID token carries the given values. Signing
+out also signs out of the provider when its end-session URL is set. The client secret is stored
+encrypted and never returned by the API.
+
+ID tokens are checked for their signature (keys from the JWKS URL, refetched when the provider
+rotates them, or pasted JWKS), algorithm, issuer, audience, nonce and expiry. Calls to the provider
+use the outbound HTTP settings (System > HTTP: proxy, timeouts) like proxy repositories do.
+
+### User tokens
+
+Package clients cannot sign in through a browser, so users who sign in through OpenID Connect (or
+anyone else who prefers not to store their password) use a user token instead: a generated name
+code and pass code that work as username and password with basic auth (`curl -u`, `.npmrc`
+`_auth`, pip and twine, Maven `settings.xml`, `docker login`, `npm login`). Enable them in Settings >
+Security > User Tokens, optionally with an expiry and "Protect content", which refuses passwords
+on `/repository/` so that only tokens reach repository content. Users need the
+`nx-usertoken-current` privilege to create, show and reset their token under their user account
+menu > User Token; administrators reset other users' tokens from the Users page.
+
+Resetting a token also revokes the user's npm and Docker tokens. Tokens are stored
+encrypted (not hashed), since the UI can show an existing token again. Package Hub does not learn
+when a user leaves the OpenID Connect provider, so their token keeps working until it expires or is
+reset: set an expiry, or reset the token when offboarding.
 
 ## Tracking upstream
 

@@ -249,7 +249,6 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
         visibilityRequirements: {
           requiresPermission: 'nexus:*',
           bundle: 'nexus-oauth2-plugin',
-          editions: PRO_FAMILY_EDITIONS,
           statesEnabled: [{ key: 'oauth2Available', defaultValue: false }],
         },
       },

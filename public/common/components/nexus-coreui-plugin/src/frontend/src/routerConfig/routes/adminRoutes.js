@@ -570,7 +570,6 @@ export const adminRoutes = [
       visibilityRequirements: {
         bundle: 'nexus-oauth2-plugin',
         permissions: ['nexus:*'],
-        editions: PRO_FAMILY_EDITIONS,
         statesEnabled: [
           {
             key: 'oauth2Available',

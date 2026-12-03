@@ -25,6 +25,7 @@ const { FIELD_REQUIRED, URL_ERROR, INVALID_JSON_OBJECT } = UIStrings.ERROR;
 const VALID_CONFIG: OAuth2Config = {
   clientId: 'client-id',
   clientSecret: 'client-secret',
+  issuer: 'https://example.com',
   idpAuthorizationUrl: 'https://example.com/auth',
   idpLogoutUrl: 'https://example.com/logout',
   idpTokenUrl: 'https://example.com/token',
@@ -67,6 +68,7 @@ describe('validateOAuth2', () => {
   });
 
   it.each([
+    'issuer',
     'idpAuthorizationUrl',
     'idpLogoutUrl',
     'idpTokenUrl',
@@ -251,7 +253,7 @@ describe('JSON object field validation', () => {
 // outside its try/catch, so a malformed percent escape threw URIError out of
 // validation — in the machine it escaped the change handler and dropped the edit.
 describe('malformed percent escapes in URL fields', () => {
-  const URL_FIELDS = ['idpAuthorizationUrl', 'idpLogoutUrl', 'idpTokenUrl', 'idpJwksUrl'] as const;
+  const URL_FIELDS = ['issuer', 'idpAuthorizationUrl', 'idpLogoutUrl', 'idpTokenUrl', 'idpJwksUrl'] as const;
   const MALFORMED = ['https://example.com/%', 'https://example.com/%zz', 'https://example.com/%E0%A4%A'];
 
   it.each(URL_FIELDS)('does not throw and reports a URL error for %s', (field) => {

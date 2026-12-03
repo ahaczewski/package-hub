@@ -107,6 +107,13 @@ export function OAuth2Page({ className }: OAuth2PageProps) {
             autoComplete="new-password"
           />
           <SettingsTextInput
+            {...field('issuer')}
+            label="Issuer"
+            helpText="The issuer of your identity provider; ID tokens must carry it"
+            required
+            disabled={!canUpdate}
+          />
+          <SettingsTextInput
             {...field('idpAuthorizationUrl')}
             label="IDP Authorization URL"
             helpText="The authorization endpoint of your identity provider"

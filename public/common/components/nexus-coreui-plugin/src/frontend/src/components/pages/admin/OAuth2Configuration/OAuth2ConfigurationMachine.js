@@ -64,6 +64,8 @@ export default FormUtils.buildFormMachine({
         clientSecret: ValidationUtils.isBlank(data?.clientSecret) ? ERROR.FIELD_REQUIRED : null,
         idpAuthorizationUrl: ValidationUtils.isBlank(data?.idpAuthorizationUrl) ? ERROR.FIELD_REQUIRED :
             ValidationUtils.validateIsUrl(data?.idpAuthorizationUrl),
+        issuer: ValidationUtils.isBlank(data?.issuer) ? ERROR.FIELD_REQUIRED :
+            ValidationUtils.validateIsUrl(data?.issuer),
         idpLogoutUrl: ValidationUtils.isBlank(data?.idpLogoutUrl) ? ERROR.FIELD_REQUIRED :
             ValidationUtils.validateIsUrl(data?.idpLogoutUrl),
         idpTokenUrl: ValidationUtils.isBlank(data?.idpTokenUrl) ? ERROR.FIELD_REQUIRED :
@@ -125,6 +127,7 @@ export default FormUtils.buildFormMachine({
             idpAuthorizationUrl: idpAuthorizationUrl?.trim(),
             idpLogoutUrl: idpLogoutUrl?.trim(),
             idpTokenUrl: idpTokenUrl?.trim(),
+            issuer: data.issuer?.trim(),
             exactMatchClaims: parseString(exactMatchClaims),
             authorizationCustomParams: parseString(authorizationCustomParams),
             tokenRequestCustomParams: parseString(tokenRequestCustomParams)
@@ -152,6 +155,7 @@ function mapOAuth2Response({data}) {
     idpAuthorizationUrl: '',
     idpLogoutUrl: '',
     idpTokenUrl: '',
+    issuer: '',
     authorizationCustomParams: {},
     tokenRequestCustomParams: {},
     useTrustStore: false

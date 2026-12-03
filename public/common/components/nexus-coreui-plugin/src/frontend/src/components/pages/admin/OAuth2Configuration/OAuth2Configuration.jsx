@@ -96,6 +96,14 @@ export default function OAuth2Configuration() {
                   onBlur={FormUtils.trimOnBlur('idpAuthorizationUrl', send)}
               />
             </NxFormGroup>
+            <NxFormGroup label={FIELDS.ISSUER} sublabel={LABELS.SUBLABELS.ISSUER} isRequired>
+              <NxTextInput
+                  className="nx-text-input--long"
+                  {...FormUtils.fieldProps('issuer', current)}
+                  onChange={FormUtils.handleUpdate('issuer', send)}
+                  onBlur={FormUtils.trimOnBlur('issuer', send)}
+              />
+            </NxFormGroup>
             <NxFormGroup label={FIELDS.IDP_LOGOUT_URL} sublabel={LABELS.SUBLABELS.IDP_LOGOUT_URL} isRequired>
               <NxTextInput
                   className="nx-text-input--long"

@@ -42,6 +42,7 @@ const DEFAULT_OAUTH2_CONFIGURATION = {
   idpAuthorizationUrl: "",
   idpLogoutUrl: "",
   idpTokenUrl: "",
+  issuer: "",
   idpJwksUrl: "",
   usernameClaim: "",
   firstNameClaim: "",
@@ -82,6 +83,7 @@ describe('OAuth2Configuration', () => {
       idpAuthorizationUrlField: () => getByLabelText(FIELD_LABELS.IDP_AUTHORIZATION_URL),
       idpLogoutUrlField: () => getByLabelText(FIELD_LABELS.IDP_LOGOUT_URL),
       idpTokenUrlField: () => getByLabelText(FIELD_LABELS.IDP_TOKEN_URL),
+      issuerField: () => getByLabelText(FIELD_LABELS.ISSUER),
       idpJwksUrlField: () => getByLabelText(FIELD_LABELS.IDP_JWKS_URL),
       usernameClaimField: () => getByLabelText(FIELD_LABELS.USERNAME_CLAIM),
       firstNameClaimField: () => getByLabelText(FIELD_LABELS.FIRST_NAME_CLAIM),
@@ -157,6 +159,7 @@ describe('OAuth2Configuration', () => {
       idpAuthorizationUrlField,
       idpLogoutUrlField,
       idpTokenUrlField,
+      issuerField,
       idpJwksUrlField,
       usernameClaimField,
       firstNameClaimField,
@@ -178,6 +181,7 @@ describe('OAuth2Configuration', () => {
     await TestUtils.changeField(idpAuthorizationUrlField, 'http://example.com');
     await TestUtils.changeField(idpLogoutUrlField, 'http://example.com');
     await TestUtils.changeField(idpTokenUrlField, 'http://example.com');
+    await TestUtils.changeField(issuerField, 'https://idp.example.com');
     await TestUtils.changeField(idpJwksUrlField, 'http://example.com');
     await TestUtils.changeField(usernameClaimField, 'username');
     await TestUtils.changeField(firstNameClaimField, 'firstName');
@@ -262,6 +266,7 @@ describe('OAuth2Configuration', () => {
       idpAuthorizationUrlField,
       idpLogoutUrlField,
       idpTokenUrlField,
+      issuerField,
       idpJwksUrlField,
       usernameClaimField,
       firstNameClaimField,
@@ -277,6 +282,7 @@ describe('OAuth2Configuration', () => {
     await TestUtils.changeField(idpAuthorizationUrlField, 'https://idp.example.com/auth');
     await TestUtils.changeField(idpLogoutUrlField, 'https://idp.example.com/logout');
     await TestUtils.changeField(idpTokenUrlField, 'https://idp.example.com/token');
+    await TestUtils.changeField(issuerField, 'https://idp.example.com');
     await TestUtils.changeField(idpJwksUrlField, 'https://idp.example.com/jwks');
     await TestUtils.changeField(usernameClaimField, 'sub');
     await TestUtils.changeField(firstNameClaimField, 'given_name');
@@ -290,6 +296,7 @@ describe('OAuth2Configuration', () => {
       idpAuthorizationUrl: 'https://idp.example.com/auth',
       idpLogoutUrl: 'https://idp.example.com/logout',
       idpTokenUrl: 'https://idp.example.com/token',
+      issuer: 'https://idp.example.com',
       idpJwksUrl: 'https://idp.example.com/jwks',
       usernameClaim: 'sub',
       firstNameClaim: 'given_name',
@@ -334,6 +341,7 @@ describe('OAuth2Configuration', () => {
       idpAuthorizationUrlField,
       idpLogoutUrlField,
       idpTokenUrlField,
+      issuerField,
       idpJwksUrlField,
       usernameClaimField,
       firstNameClaimField,
@@ -350,6 +358,7 @@ describe('OAuth2Configuration', () => {
     await TestUtils.changeField(idpAuthorizationUrlField, 'https://idp.example.com/auth');
     await TestUtils.changeField(idpLogoutUrlField, 'https://idp.example.com/logout');
     await TestUtils.changeField(idpTokenUrlField, 'https://idp.example.com/token');
+    await TestUtils.changeField(issuerField, 'https://idp.example.com');
     await TestUtils.changeField(idpJwksUrlField, 'https://idp.example.com/jwks');
     await TestUtils.changeField(usernameClaimField, 'sub');
     await TestUtils.changeField(firstNameClaimField, 'given_name');
@@ -390,6 +399,7 @@ describe('OAuth2Configuration', () => {
       idpAuthorizationUrlField,
       idpLogoutUrlField,
       idpTokenUrlField,
+      issuerField,
       idpJwksUrlField,
       usernameClaimField,
       firstNameClaimField,
@@ -404,6 +414,7 @@ describe('OAuth2Configuration', () => {
       idpAuthorizationUrl: 'https://idp.example.com/auth',
       idpLogoutUrl: 'https://idp.example.com/logout',
       idpTokenUrl: 'https://idp.example.com/token',
+      issuer: 'https://idp.example.com',
       idpJwksUrl: 'https://idp.example.com/jwks',
       usernameClaim: 'sub',
       firstNameClaim: 'given_name',
@@ -423,6 +434,7 @@ describe('OAuth2Configuration', () => {
     await TestUtils.changeField(idpAuthorizationUrlField, conf.idpAuthorizationUrl);
     await TestUtils.changeField(idpLogoutUrlField, conf.idpLogoutUrl);
     await TestUtils.changeField(idpTokenUrlField, conf.idpTokenUrl);
+    await TestUtils.changeField(issuerField, 'https://idp.example.com');
     await TestUtils.changeField(idpJwksUrlField, conf.idpJwksUrl);
     await TestUtils.changeField(usernameClaimField, '  ' + conf.usernameClaim + '  ');
     await TestUtils.changeField(firstNameClaimField, '  ' + conf.firstNameClaim + '  ');

@@ -31,7 +31,7 @@ const REQUIRED_FIELDS = [
 ] as const;
 
 /** Fields that are required AND must parse as a URL. */
-const REQUIRED_URL_FIELDS = ['idpAuthorizationUrl', 'idpLogoutUrl', 'idpTokenUrl', 'idpJwksUrl'] as const;
+const REQUIRED_URL_FIELDS = ['issuer', 'idpAuthorizationUrl', 'idpLogoutUrl', 'idpTokenUrl', 'idpJwksUrl'] as const;
 
 /**
  * Optional fields sent to the API as JSON objects. Blank is allowed (becomes

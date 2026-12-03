@@ -202,10 +202,10 @@ describe('previewAdminRoutes', () => {
       expect(route.data.visibilityRequirements.editions).toEqual([...PRO_FAMILY_EDITIONS]);
     });
 
-    it('gates oauth2 on the oauth2 bundle + PRO edition + oauth2Available state', () => {
+    it('gates oauth2 on the oauth2 bundle + oauth2Available state', () => {
       const route = previewAdminRoutes.find((r) => r.name === 'preview.admin.security.oauth2');
       expect(route.data.visibilityRequirements.bundle).toBe('nexus-oauth2-plugin');
-      expect(route.data.visibilityRequirements.editions).toEqual([...PRO_FAMILY_EDITIONS]);
+      expect(route.data.visibilityRequirements.editions).toBeUndefined();
       expect(route.data.visibilityRequirements.statesEnabled).toContainEqual({
         key: 'oauth2Available',
         defaultValue: false,
