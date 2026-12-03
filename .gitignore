@@ -30,5 +30,8 @@ variables.properties
 node_modules/
 .yarn/
 
+# Groovy script compilation output
+groovy-classes/
+
 # Claude Code agent worktrees
 .claude/worktrees/
