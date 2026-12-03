@@ -591,6 +591,12 @@
 
       <dependency>
         <groupId>org.sonatype.nexus.common.components</groupId>
+        <artifactId>nexus-repository-docker</artifactId>
+        <version>3.98.1-01</version>
+      </dependency>
+
+      <dependency>
+        <groupId>org.sonatype.nexus.common.components</groupId>
         <artifactId>nexus-repository-npm</artifactId>
         <version>3.98.1-01</version>
       </dependency>
