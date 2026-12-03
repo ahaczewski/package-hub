@@ -36,13 +36,20 @@ telemetry-free. Push to `origin` (self-hosted Gitea), never to `upstream`.
 - New files need the EPL license header used by their siblings (license plugin is strict).
 - No telemetry, analytics, usage reporting or Sonatype-commercial-only features. Don't add any,
   and strip them from code brought in from upstream or history.
+- Strip by deleting whole upstream files or feature directories, and list each in
+  `.package-hub/stripped-paths`; keep edits to the files that stay to a few lines (an import, a
+  route or menu entry) so release merges stay cheap.
 
 ## Upstream sync
 
 Upstream release branches `release-<version>` form a linear history; `upstream/main` is stale.
 
 1. `git fetch upstream --tags`
-2. `git merge upstream/release-<version>`; resolve conflicts keeping Package Hub changes.
-3. Re-check new upstream code for telemetry (`git grep -i -E 'telemetry|analytics|scarf'`).
+2. `git merge --no-commit upstream/release-<version>`, then `.package-hub/strip-upstream` to
+   re-delete the stripped paths upstream touched; resolve the remaining conflicts keeping
+   Package Hub changes.
+3. Check what the merge brings in for telemetry and for edition, licensing and commercial
+   product hooks, strip them, then commit the merge:
+   `git diff HEAD --stat -G 'telemetry|analytics|scarf|isCommunityEdition|isProFamily|PRO_FAMILY_EDITIONS|PRO_AND_COMMUNITY_EDITIONS|[Ee]ula|[Ll]icens|IqServer|[Ff]irewall|[Mm]alware|links\.sonatype\.com'`
 4. Build and test (`./mvnw clean install`), smoke-run the assembly.
 5. Push `main`, tag `v<version>` and push the tag. Do not push upstream's `release-*` tags.

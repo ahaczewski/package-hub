@@ -11,6 +11,8 @@ Differences from upstream:
 
 - builds from a clean checkout (upstream release sources do not);
 - no telemetry or usage analytics of any kind;
+- no Community, Pro or Enterprise edition features, licensing, or front ends for Sonatype's
+  commercial services (IQ Server, Repository Firewall, Repository Health Check);
 - can store its data in PostgreSQL instead of the embedded H2 database;
 - PyPI repositories, which the open source edition dropped, are back.
 
@@ -97,9 +99,14 @@ Upstream publishes each release as a `release-<version>` branch and tag; the rel
 one linear history. `main` merges each release and carries Package Hub changes on top, and every
 synced release is tagged `v<version>` (for example `v3.98.1-01`).
 
+Package Hub deletes upstream telemetry and commercial-edition code outright and lists what it
+deleted in `.package-hub/stripped-paths`. After merging a release, `.package-hub/strip-upstream`
+deletes those paths again wherever the release changed or added files under them.
+
 ```shell
 git fetch upstream --tags
-git merge upstream/release-<version>
+git merge --no-commit upstream/release-<version>
+.package-hub/strip-upstream
 ```
 
 ## License
