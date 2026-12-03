@@ -130,7 +130,6 @@
       org.sonatype.nexus.content.testsuite.groups.PostgresTestGroup
     </test.excludedGroups>
 
-    <clm.skip>false</clm.skip>
 
     <!-- fabric8 container naming pattern: {imageName}-{buildTimestamp}-{index} -->
     <docker.containerNamePattern>%n-%t-%i</docker.containerNamePattern>
@@ -1036,21 +1035,6 @@
         </executions>
       </plugin>
 
-      <!-- Enable CLM maven plugin -->
-      <plugin>
-        <groupId>com.sonatype.clm</groupId>
-        <artifactId>clm-maven-plugin</artifactId>
-        <configuration>
-          <skip>${clm.skip}</skip>
-        </configuration>
-        <executions>
-          <execution>
-            <goals>
-              <goal>index</goal>
-            </goals>
-          </execution>
-        </executions>
-      </plugin>
     </plugins>
   </build>
 

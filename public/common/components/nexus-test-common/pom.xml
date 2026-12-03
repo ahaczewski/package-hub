@@ -26,11 +26,6 @@
   <artifactId>nexus-test-common</artifactId>
   <name>${project.groupId}:${project.artifactId}</name>
 
-  <properties>
-    <!-- this is a bundle used only by tests -->
-    <clm.skip>true</clm.skip>
-  </properties>
-
   <dependencies>
     <!-- NEXUS-46395: javax.servlet-api 4.0.1 → jakarta.servlet-api 6.0 (Jakarta EE 10 / RESTEasy 7) -->
     <dependency>
