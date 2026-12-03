@@ -5116,12 +5116,11 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@scarf/scarf@npm:=1.4.0":
-  version: 1.4.0
-  resolution: "@scarf/scarf@npm:1.4.0"
-  checksum: 10c0/332118bb488e7a70eaad068fb1a33f016d30442fb0498b37a80cb425c1e741853a5de1a04dce03526ed6265481ecf744aa6e13f072178d19e6b94b19f623ae1c
+"@scarf/scarf@portal:./public/common/components/nexus-ui-plugin/stubs/empty-stub::locator=root-workspace-0b6124%40workspace%3A.":
+  version: 0.0.0-use.local
+  resolution: "@scarf/scarf@portal:./public/common/components/nexus-ui-plugin/stubs/empty-stub::locator=root-workspace-0b6124%40workspace%3A."
   languageName: node
-  linkType: hard
+  linkType: soft
 
 "@sinclair/typebox@npm:^0.27.8":
   version: 0.27.12

@@ -29,6 +29,7 @@
     "picomatch": "=4.0.4",
     "ramda": "=0.28.0",
     "ramda-adjunct": "=4.1.1",
+    "@scarf/scarf": "portal:./public/common/components/nexus-ui-plugin/stubs/empty-stub",
     "react-syntax-highlighter/prismjs": "portal:./public/common/components/nexus-ui-plugin/stubs/empty-stub",
     "swagger-client/deepmerge": "portal:./public/common/components/nexus-ui-plugin/stubs/deepmerge-hardened",
     "jest-config/deepmerge": "portal:./public/common/components/nexus-ui-plugin/stubs/deepmerge-hardened",

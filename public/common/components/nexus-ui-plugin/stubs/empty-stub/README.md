@@ -30,6 +30,7 @@ component.
 | Package | Resolution key | Reachable? | Why it is stubbed |
 |---------|----------------|-----------|-------------------|
 | `prismjs` | `react-syntax-highlighter/prismjs` (scoped) | No | Reaches the graph via `swagger-ui-react` → `react-syntax-highlighter`, which imports only the highlight.js build (`dist/esm/light` + `languages/hljs/*` + `styles/hljs/*`). `react-syntax-highlighter` is the only dependent declaring a runtime `prismjs`; `refractor@5` dropped its own runtime dependency and keeps only `@types/prismjs`, which is a devDependency-grade types package that contributes no runtime code and is not stubbed. Carries `sonatype-2020-1579` (CVSS 7.5) with no upgrade path — 1.30.0 is the newest legitimate release. (NEXUS-54366) |
+| `@scarf/scarf` | `@scarf/scarf` (bare) | No | Install-time usage telemetry for the npm packages that declare it (`swagger-client`, `swagger-ui-react`). It has no runtime code; its install script reports downloads to a third party. Bare so no future dependent can bring it back. |
 | `tree-sitter` | `tree-sitter` (bare) | No | Native Node.js bindings, require `node-gyp`. Pulled in by `swagger-ui-react` via `@swagger-api/apidom-parser-adapter-json`. Not needed for browser rendering. |
 | `tree-sitter-json` | `tree-sitter-json` (bare) | No | Native JSON grammar, requires `node-gyp`. Same origin as above. |
 | `web-tree-sitter` | `web-tree-sitter` (bare) | No | WebAssembly implementation. Not native, but unused. |
