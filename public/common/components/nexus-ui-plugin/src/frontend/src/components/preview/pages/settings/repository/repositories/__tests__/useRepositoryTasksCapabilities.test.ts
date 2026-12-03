@@ -34,7 +34,7 @@ const CAPABILITIES_URL = '/service/rest/v1/capabilities';
 const mockTaskForRepo = {
   id: 't1',
   name: 'Cleanup my-repo',
-  typeId: 'repository.cleanup',
+  type: 'repository.cleanup',
   schedule: 'daily',
   lastRun: '2025-01-01T00:00:00Z',
   lastRunResult: 'ok',
@@ -46,7 +46,7 @@ const mockTaskForRepo = {
 const mockTaskForOtherRepo = {
   id: 't2',
   name: 'Cleanup other',
-  typeId: 'repository.cleanup',
+  type: 'repository.cleanup',
   properties: { repositoryName: 'other-repo' },
 };
 

@@ -21,7 +21,7 @@ const CAPABILITIES_URL = '/service/rest/v1/capabilities';
 interface RawTask {
   id: string;
   name: string;
-  typeId: string;
+  type: string;
   schedule?: string;
   lastRun?: string;
   lastRunResult?: string;
@@ -91,15 +91,12 @@ export function useRepositoryTasksCapabilities(
         if (cancelled) return;
 
         const allTasks = tasksResponse?.items ?? [];
-        // NOTE: intentional rename. The REST API exposes the task classification
-        // as `typeId`; the UI-facing `TaskInfo` type calls it `type` to match how
-        // it's rendered in the table.
         const filteredTasks: TaskInfo[] = allTasks
           .filter((t) => t.properties?.repositoryName === repositoryName)
           .map((t) => ({
             id: t.id,
             name: t.name,
-            type: t.typeId,
+            type: t.type,
             schedule: t.schedule,
             lastRun: t.lastRun,
             lastRunResult: t.lastRunResult,
