@@ -1,0 +1,47 @@
+# package-hub
+
+Fork of Sonatype Nexus Repository OSS (`upstream` = github.com/sonatype/nexus-public). Goal: track
+upstream releases, restore formats the OSS edition dropped, keep it telemetry-free. Push to
+`origin` (self-hosted Gitea), never to `upstream`.
+
+## Build
+
+- JDK 25+ required by the enforcer (bytecode targets 21). Maven via `./mvnw`.
+- `corepack yarn install` at the root before Maven (Yarn 4 workspaces, `.yarnrc.yml` forces the
+  node-modules linker and disables install scripts; keep it that way).
+- Full build: `./mvnw clean install`. `.mvn/maven.config` adds `-Dpublic`; never remove it: the
+  `sonatype` profile activates when the `public` property is absent and runs spotless `apply`.
+- One module: `./mvnw install -pl <path> -am` (drop `-am` once dependencies are installed).
+- Run: `public/selfhosted/assemblies/nexus-repository-core/target/assembly/bin/nexus run`; data in
+  `.../target/sonatype-work/nexus3` (`admin.password`, `etc/nexus.properties` for
+  `application-port`). Copy the assembly elsewhere before running a build that does `clean`.
+
+## Layout
+
+- `public/common/components/` - core modules; formats live in `formats/nexus-repository-<format>`.
+- `public/selfhosted/assemblies/nexus-repository-core` - the runnable distribution; a format is
+  shipped by adding it as a dependency here.
+- `public/common/components/nexus-coreui-plugin`, `nexus-ui-plugin`, `nexus-rapture` - UI
+  (React + legacy ExtJS). Many format UI pieces (e.g. PyPI recipes) already exist there.
+
+## Conventions
+
+- Spring, not Guice: components are found by classpath scan of `org.sonatype.nexus` (`@Component`
+  or `@Named`), constructor `@Autowired`, `@Qualifier(<FORMAT>.NAME)` for format beans. Format
+  content stores are registered by a `@Configuration` in `org.sonatype.nexus.bootstrap.<format>`
+  returning a `FormatStoreSupport` subclass as a static `BeanDefinitionRegistryPostProcessor`
+  (see raw, apt).
+- Java only for new code (no Groovy). Tests: JUnit + Mockito, as in sibling modules.
+- New files need the EPL license header used by their siblings (license plugin is strict).
+- No telemetry, analytics, usage reporting or Sonatype-commercial-only features. Don't add any,
+  and strip them from code brought in from upstream or history.
+
+## Upstream sync
+
+Upstream release branches `release-<version>` form a linear history; `upstream/main` is stale.
+
+1. `git fetch upstream --tags`
+2. `git merge upstream/release-<version>`; resolve conflicts keeping package-hub changes.
+3. Re-check new upstream code for telemetry (`git grep -i -E 'telemetry|analytics|scarf'`).
+4. Build and test (`./mvnw clean install`), smoke-run the assembly.
+5. Push `main`, tag `v<version>` and push the tag. Do not push upstream's `release-*` tags.
