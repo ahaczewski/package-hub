@@ -12,20 +12,22 @@
  */
 package org.sonatype.nexus.coreui.internal.wonderland;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import javax.ws.rs.GET;
-import javax.ws.rs.Path;
-import javax.ws.rs.Produces;
-import javax.ws.rs.core.MediaType;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
 
-import org.sonatype.goodies.common.ComponentSupport;
+import org.sonatype.nexus.bootstrap.entrypoint.distribution.NexusDistribution;
+import org.sonatype.nexus.bootstrap.entrypoint.distribution.NexusDistributionType;
 import org.sonatype.nexus.common.app.ApplicationVersion;
 import org.sonatype.nexus.rest.Resource;
 
 import org.apache.shiro.authz.annotation.RequiresUser;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -34,19 +36,24 @@ import org.springframework.stereotype.Component;
  * @since 3.0
  */
 @Component
-@Singleton
 @Path(StatusResource.RESOURCE_URI)
 public class StatusResource
-    extends ComponentSupport
     implements Resource
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   public static final String RESOURCE_URI = "/wonderland/status";
 
   private final ApplicationVersion applicationVersion;
 
-  @Inject
+  // The distribution is fixed for the JVM's lifetime (it is a classpath property), so resolve it once at
+  // construction rather than on every request to this UI-polled status endpoint (matches DockerConnectorFacetImpl).
+  private final boolean isCloud;
+
+  @Autowired
   public StatusResource(final ApplicationVersion applicationVersion) {
-    this.applicationVersion = checkNotNull(applicationVersion);
+    this.applicationVersion = requireNonNull(applicationVersion);
+    this.isCloud = NexusDistributionType.CLOUD == NexusDistribution.detect(getClass().getClassLoader());
   }
 
   @GET
@@ -55,7 +62,14 @@ public class StatusResource
   public StatusXO get() {
     StatusXO result = new StatusXO();
     result.setVersion(applicationVersion.getVersion());
+    // Report the real edition short name (PRO, PROPLUS, ENTERPRISE) rather than collapsing the Pro
+    // family to "PRO", so the frontend can distinguish the tiers. The frontend still matches "PRO" by
+    // strict equality and does not yet recognize "PROPLUS"/"ENTERPRISE"; that recognition is owned by a
+    // separate frontend effort and must land before Pro+/Enterprise are shipped.
     result.setEdition(applicationVersion.getEdition());
+    // Cloud is a distribution, not an edition/tier, so detect it from packaging rather than the edition id
+    // (which now resolves to the tenant's licensed tier: Pro, Pro+ or Enterprise) — NEXUS-54766 / NEXUS-54772.
+    result.setIsCloud(isCloud);
     return result;
   }
 }

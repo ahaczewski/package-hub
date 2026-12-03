@@ -14,25 +14,24 @@ package org.sonatype.nexus.repository.security.rest;
 
 import java.util.List;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import javax.ws.rs.Path;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.ws.rs.Path;
 
 import org.sonatype.nexus.rest.APIConstants;
+import org.sonatype.nexus.security.SecurityHelper;
 import org.sonatype.nexus.security.SecuritySystem;
 import org.sonatype.nexus.security.internal.rest.SecurityApiConstants;
 import org.sonatype.nexus.security.privilege.PrivilegeDescriptor;
 
-import io.swagger.annotations.Api;
+import io.swagger.v3.oas.annotations.Hidden;
 import org.springframework.stereotype.Component;
 
 /**
  * @since 3.26
  * @deprecated beta prefix is being phased out, prefer starting new APIs with {@link APIConstants#V1_API_PREFIX} instead
  */
-@Api(hidden = true)
+@Hidden
 @Component
-@Singleton
 @Path(RepositoryPrivilegeApiResourceBeta.RESOURCE_URI)
 @Deprecated
 public class RepositoryPrivilegeApiResourceBeta
@@ -40,11 +39,12 @@ public class RepositoryPrivilegeApiResourceBeta
 {
   static final String RESOURCE_URI = SecurityApiConstants.BETA_RESOURCE_URI + "privileges";
 
-  @Inject
+  @Autowired
   public RepositoryPrivilegeApiResourceBeta(
       final SecuritySystem securitySystem,
+      final SecurityHelper securityHelper,
       final List<PrivilegeDescriptor> privilegeDescriptorsList)
   {
-    super(securitySystem, privilegeDescriptorsList);
+    super(securitySystem, securityHelper, privilegeDescriptorsList);
   }
 }

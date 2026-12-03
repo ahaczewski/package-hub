@@ -18,19 +18,21 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.sonatype.nexus.bootstrap.entrypoint.configuration.ApplicationDirectories;
 import org.sonatype.nexus.common.log.LogManager;
 import org.sonatype.nexus.supportzip.GeneratedContentSourceSupport;
 import org.sonatype.nexus.supportzip.SupportBundle;
 import org.sonatype.nexus.supportzip.SupportBundleCustomizer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.text.Strings2.MASK;
 import static org.sonatype.nexus.supportzip.SupportBundle.ContentSource.Priority.LOW;
 import static org.sonatype.nexus.supportzip.SupportBundle.ContentSource.Type.LOG;
@@ -41,19 +43,22 @@ import org.springframework.stereotype.Component;
  * Masks sensitive data passed as JVM arguments.
  */
 @Component
-@Singleton
 public class JvmLogCustomizer
-    extends ComponentSupport
     implements SupportBundleCustomizer
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final List<String> SENSITIVE_FIELD_NAMES =
       Arrays.asList("password", "secret", "token", "sign", "auth", "cred", "key", "pass");
 
   private final LogManager logManager;
 
-  @Inject
-  public JvmLogCustomizer(final LogManager logManager) {
-    this.logManager = checkNotNull(logManager);
+  private final ApplicationDirectories applicationDirectories;
+
+  @Autowired
+  public JvmLogCustomizer(final LogManager logManager, final ApplicationDirectories applicationDirectories) {
+    this.logManager = requireNonNull(logManager);
+    this.applicationDirectories = requireNonNull(applicationDirectories);
   }
 
   @Override
@@ -62,9 +67,9 @@ public class JvmLogCustomizer
     {
       @Override
       protected void generate(final File file) {
-        File logFile = logManager.getLogFile("jvm.log");
+        File logFile = resolveJvmLogFile();
 
-        if (logFile != null) {
+        if (logFile.exists()) {
           try (BufferedReader reader = new BufferedReader(new FileReader(logFile));
               BufferedWriter writer = new BufferedWriter(new FileWriter(file))) {
 
@@ -93,4 +98,47 @@ public class JvmLogCustomizer
       }
     });
   }
+
+  private File resolveJvmLogFile() {
+    File logFile = logManager.getLogFile("jvm.log");
+    if (logFile != null) {
+      log.debug("Resolved jvm.log via LogManager: {}", logFile);
+      return logFile;
+    }
+    Optional<File> runtimeLog = resolveFromRuntimeArgs();
+    if (runtimeLog.isPresent()) {
+      log.debug("Couldn't find jvm.log via LogManager, resolved via runtime args: {}", runtimeLog.get());
+      return runtimeLog.get();
+    }
+    log.debug("Couldn't find jvm.log via LogManager or runtime args, falling back to default location");
+    return new File(applicationDirectories.getWorkDirectory(), "log/jvm.log");
+  }
+
+  private Optional<File> resolveFromRuntimeArgs() {
+    List<String> args = ManagementFactory.getRuntimeMXBean().getInputArguments();
+    log.debug("Runtime JVM args: {}", args);
+    for (String arg : args) {
+      String trimmed = arg.trim();
+      if (trimmed.startsWith("-XX:LogFile=")) {
+        String value = trimmed.substring("-XX:LogFile=".length()).trim();
+        if (!value.isEmpty()) {
+          return Optional.of(resolveLogPath(value));
+        }
+      }
+    }
+    return Optional.empty();
+  }
+
+  private File resolveLogPath(final String value) {
+    // Expand common karaf placeholders and resolve relative paths against the install directory.
+    String resolved = value
+        .replace("${karaf.data}", applicationDirectories.getWorkDirectory().getAbsolutePath())
+        .replace("${karaf.base}", applicationDirectories.getInstallDirectory().getAbsolutePath());
+    File file = new File(resolved);
+    if (file.isAbsolute()) {
+      return file;
+    }
+    return new File(applicationDirectories.getInstallDirectory(), resolved);
+  }
+
 }

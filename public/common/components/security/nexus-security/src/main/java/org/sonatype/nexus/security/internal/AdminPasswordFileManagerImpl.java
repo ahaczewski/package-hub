@@ -17,34 +17,33 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
-import org.sonatype.nexus.common.app.ApplicationDirectories;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.sonatype.nexus.bootstrap.entrypoint.configuration.ApplicationDirectories;
 import org.sonatype.nexus.security.config.AdminPasswordFileManager;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
  * @since 3.17
  */
 @Component
-@Singleton
 public class AdminPasswordFileManagerImpl
-    extends ComponentSupport
     implements AdminPasswordFileManager
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final String FILENAME = "admin.password";
 
   public final ApplicationDirectories applicationDirectories;
 
   private final File adminPasswordFile;
 
-  @Inject
+  @Autowired
   public AdminPasswordFileManagerImpl(final ApplicationDirectories applicationDirectories) {
-    this.applicationDirectories = checkNotNull(applicationDirectories);
+    this.applicationDirectories = requireNonNull(applicationDirectories);
     adminPasswordFile = new File(applicationDirectories.getWorkDirectory(), FILENAME);
   }
 

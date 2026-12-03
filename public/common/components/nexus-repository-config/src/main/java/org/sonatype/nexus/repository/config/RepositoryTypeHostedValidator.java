@@ -12,8 +12,8 @@
  */
 package org.sonatype.nexus.repository.config;
 
-import jakarta.inject.Inject;
-import javax.validation.ConstraintValidatorContext;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.ConstraintValidatorContext;
 
 import org.sonatype.nexus.common.text.Strings2;
 import org.sonatype.nexus.repository.Repository;
@@ -23,6 +23,8 @@ import org.sonatype.nexus.validation.ConstraintValidatorSupport;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
+
+import static java.util.Objects.requireNonNull;
 
 /**
  * Ensure that the value matches a repository name
@@ -34,8 +36,12 @@ import org.springframework.stereotype.Component;
 public class RepositoryTypeHostedValidator
     extends ConstraintValidatorSupport<RepositoryTypeHosted, String>
 {
-  @Inject
-  private RepositoryManager repositoryManager;
+  private final RepositoryManager repositoryManager;
+
+  @Autowired
+  public RepositoryTypeHostedValidator(final RepositoryManager repositoryManager) {
+    this.repositoryManager = requireNonNull(repositoryManager);
+  }
 
   @Override
   public boolean isValid(final String value, final ConstraintValidatorContext context) {

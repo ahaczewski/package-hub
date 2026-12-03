@@ -22,7 +22,7 @@ import {
   NxTextLink
 } from '@sonatype/react-shared-components';
 
-import {helperFunctions} from '../../../../widgets/SystemStatusAlerts/CELimits/UsageHelper';
+import {helperFunctions, useTestOverrideDetection, STORAGE_KEY_CE_THROTTLING_STATUS, STORAGE_KEY_CE_GRACE_PERIOD_ENDS} from '../../../../widgets/SystemStatusAlerts/CELimits/UsageHelper';
 import UIStrings from '../../../../../constants/UIStrings';
 import CEHardLimitAlertsMachine from './CEHardLimitAlertsMachine';
 import './CEHardLimitAlerts.scss';
@@ -31,7 +31,8 @@ const {
   useGracePeriodEndDate,
   useViewLearnMoreUrl,
   useViewPurchaseALicenseUrl,
-  useThrottlingStatus
+  useThrottlingStatus,
+  useCommunityEdition
 } = helperFunctions;
 
 const {
@@ -45,10 +46,16 @@ export default function CEHardLimitAlerts() {
     devTools: true
   });
 
+  // Force re-render when test overrides change (Test Hub scenarios)
+  useTestOverrideDetection([
+    STORAGE_KEY_CE_THROTTLING_STATUS,
+    STORAGE_KEY_CE_GRACE_PERIOD_ENDS,
+  ]);
+
   const user = ExtJS.useUser();
   const isAdmin = user?.administrator;
   const isHa = ExtJS.state().getValue('nexus.datastore.clustered.enabled');
-  const isCommunityEdition = ExtJS.state().getEdition() === 'COMMUNITY';
+  const isCommunityEdition = useCommunityEdition();
 
   const gracePeriodEndDate = useGracePeriodEndDate();
   const throttlingStatus = useThrottlingStatus();
@@ -58,35 +65,35 @@ export default function CEHardLimitAlerts() {
 
   function PurchaseOrUploadHeaderLinks() {
     return(
-      <>
+      <span>
         <NxTextLink external className="usage-view-pricing-link" href={useViewPurchaseALicenseUrl()}>Purchase a license to remove limits</NxTextLink>, or if you have already purchased a license{' '}
         <NxTextLink className="ce-upload-license" href="#admin/system/licensing">upload it here</NxTextLink>.
         <NxButtonBar>
           <a
-            className="nx-btn nx-btn--primary usage-view-pricing-button"
+            className="nx-btn nx-btn--tertiary usage-view-pricing-button"
             target="_blank"
             href={useViewLearnMoreUrl()}>
             {HEADER.BUTTONS.LEARN_MORE}
           </a>
         </NxButtonBar>
-      </>
+      </span>
     );
   }
 
   function ThrottlingHeaderAlertLinks() {
     return(
-      <>
-        Purchase a license to remove limits, or if you have already purchased a license{' '}
+      <span>
+        <NxTextLink external className="usage-view-pricing-link" href={useViewPurchaseALicenseUrl()}>Purchase a license to remove limits</NxTextLink>, or if you have already purchased a license{' '}
         <NxTextLink className="ce-upload-license" href="#admin/system/licensing">upload it here</NxTextLink>.
         <NxButtonBar>
-          <a className="nx-btn ce-restore-usage" target="_blank" href={useViewLearnMoreUrl()}>{HEADER.BUTTONS.LEARN_MORE}</a>
+          <a className="nx-btn nx-btn--tertiary ce-restore-usage" target="_blank" href={useViewLearnMoreUrl()}>{HEADER.BUTTONS.LEARN_MORE}</a>
           <a
             className="nx-btn nx-btn--primary usage-view-pricing-button"
             target="_blank"
             href={useViewPurchaseALicenseUrl()}>
             {HEADER.BUTTONS.PURCHASE_NOW}</a>
         </NxButtonBar>
-      </>
+      </span>
     );
   }
 
@@ -94,7 +101,11 @@ export default function CEHardLimitAlerts() {
     send({type: 'DISMISS', banner: banner});
   }
 
-  return (!isHa && <div className='ce-alerts'>
+  // Anonymous (not-logged-in) users have no user object; without this guard a
+  // null user reads as a non-admin and renders the non-admin CE alerts on the
+  // public welcome/dashboard route. CE limit alerts are only meaningful for a
+  // logged-in user.
+  return (!isHa && user && <div className='ce-alerts'>
     {isCommunityEdition && isAdmin &&
       <>
         {throttlingStatus === 'NEAR_LIMITS_NEVER_IN_GRACE' && !dismissedBanners.includes('near_limits') && <>
@@ -108,13 +119,13 @@ export default function CEHardLimitAlerts() {
           </>
         }
         {throttlingStatus === 'OVER_LIMITS_IN_GRACE' && !dismissedBanners.includes('over_limits_in_grace') && <>
-            <NxErrorAlert className="ce-alert-over-limit-in-grace-period" onClose={() => dismiss('over_limits_in_grace')}>
+            <NxWarningAlert className="ce-alert-over-limit-in-grace-period" onClose={() => dismiss('over_limits_in_grace')}>
               <NxH3>{HEADER.GRACE_PERIOD.TITLE(gracePeriodEndDate)}</NxH3>
               <div>
                 {HEADER.GRACE_PERIOD.OVER_WARNING(gracePeriodEndDate)}{' '}
                 <PurchaseOrUploadHeaderLinks />
               </div>
-            </NxErrorAlert>
+            </NxWarningAlert>
           </>
         }
         {throttlingStatus === 'BELOW_LIMITS_IN_GRACE' && !dismissedBanners.includes('below_limits_in_grace') && <>
@@ -144,6 +155,26 @@ export default function CEHardLimitAlerts() {
                 <PurchaseOrUploadHeaderLinks />
               </div>
             </NxWarningAlert>
+          </>
+        }
+      </>
+    }
+    {isCommunityEdition && user && !isAdmin &&
+      <>
+        {throttlingStatus === 'NEAR_LIMITS_NON_ADMIN' && <>
+            <NxWarningAlert className="ce-alert-near-limit-non-admin">
+              <div>
+                {HEADER.NEARING_NON_ADMIN}
+              </div>
+            </NxWarningAlert>
+          </>
+        }
+        {throttlingStatus === 'NON_ADMIN_OVER_LIMITS_GRACE_PERIOD_ENDED' && <>
+            <NxErrorAlert className="ce-alert-over-limit-non-admin">
+              <div>
+                {HEADER.THROTTLING_NON_ADMIN}
+              </div>
+            </NxErrorAlert>
           </>
         }
       </>

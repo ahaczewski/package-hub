@@ -13,7 +13,6 @@
 package org.sonatype.nexus.repository.content;
 
 import javax.annotation.Nullable;
-import javax.inject.Singleton;
 
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.content.facet.ContentFacet;
@@ -22,7 +21,6 @@ import org.sonatype.nexus.repository.manager.RepositoryAttributeService;
 import org.springframework.stereotype.Component;
 
 @Component
-@Singleton
 public class RepositoryAttributeServiceImpl
     implements RepositoryAttributeService
 {

@@ -12,6 +12,7 @@
  */
 package org.sonatype.nexus.repository.config;
 
+import java.util.HashMap;
 import java.util.Map;
 
 import javax.annotation.Nullable;
@@ -19,9 +20,7 @@ import javax.annotation.Nullable;
 import org.sonatype.nexus.common.collect.NestedAttributesMap;
 import org.sonatype.nexus.common.entity.EntityId;
 
-import com.google.common.collect.Maps;
-
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * A simple repository configuration object primarily intended for testing. At runtime a database configuration object
@@ -123,15 +122,15 @@ public class SimpleConfiguration
 
   @Override
   public NestedAttributesMap attributes(final String key) {
-    checkNotNull(key);
+    requireNonNull(key);
 
     if (attributes == null) {
-      attributes = Maps.newHashMap();
+      attributes = new HashMap<>();
     }
 
     Map<String, Object> map = attributes.get(key);
     if (map == null) {
-      map = Maps.newHashMap();
+      map = new HashMap<>();
       attributes.put(key, map);
     }
 

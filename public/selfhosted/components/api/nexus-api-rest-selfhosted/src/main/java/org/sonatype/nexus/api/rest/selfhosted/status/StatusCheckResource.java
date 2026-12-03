@@ -14,29 +14,27 @@ package org.sonatype.nexus.api.rest.selfhosted.status;
 
 import java.util.SortedMap;
 
-import javax.ws.rs.Consumes;
-import javax.ws.rs.GET;
-import javax.ws.rs.Path;
-import javax.ws.rs.Produces;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
 
 import org.sonatype.nexus.rest.Resource;
 
 import com.codahale.metrics.annotation.Timed;
 import com.codahale.metrics.health.HealthCheck.Result;
 import com.codahale.metrics.health.HealthCheckRegistry;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.apache.shiro.authz.annotation.RequiresAuthentication;
 import org.apache.shiro.authz.annotation.RequiresPermissions;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
-import static javax.ws.rs.core.MediaType.APPLICATION_JSON;
+import static java.util.Objects.requireNonNull;
+import static jakarta.ws.rs.core.MediaType.APPLICATION_JSON;
 import static org.sonatype.nexus.api.rest.selfhosted.status.StatusCheckResource.RESOURCE_PATH;
 import static org.sonatype.nexus.rest.APIConstants.V1_API_PREFIX;
 
 @Component
-@Singleton
 @Produces(APPLICATION_JSON)
 @Consumes(APPLICATION_JSON)
 @Path(RESOURCE_PATH)
@@ -47,9 +45,9 @@ public class StatusCheckResource
 
   private final HealthCheckRegistry registry;
 
-  @Inject
+  @Autowired
   public StatusCheckResource(final HealthCheckRegistry registry) {
-    this.registry = checkNotNull(registry);
+    this.registry = requireNonNull(registry);
   }
 
   @GET

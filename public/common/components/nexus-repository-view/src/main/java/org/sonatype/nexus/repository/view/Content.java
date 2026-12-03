@@ -17,6 +17,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URL;
 import java.util.Optional;
+
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
@@ -25,7 +26,7 @@ import org.sonatype.nexus.common.collect.AttributesMap;
 import com.google.common.annotations.VisibleForTesting;
 import org.joda.time.DateTime;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Content, that is wrapped {@link Payload} with {@link AttributesMap}.
@@ -52,10 +53,11 @@ public class Content
   public static final String CONTENT_ETAG = "etag";
 
   /**
-   * Key of content "PCCS Hash" attribute, with type {@link String}. Stores the hash of the PCCS filtered versions for a
-   * component, if PCCS filtering was applied.
+   * Key of content "Vary" attribute, with type {@link String}. The value is emitted on the HTTP
+   * {@code Vary} response header by {@code ContentHeadersHandler} to signal which request headers
+   * produced format-dependent responses (typically {@code Accept} for content negotiation).
    */
-  public static final String CONTENT_PCCS_HASH = "pccs_hash";
+  public static final String CONTENT_VARY = "Vary";
 
   /**
    * Common prefix for external metadata attributes to be stored in {@link Content#attributes}
@@ -73,7 +75,7 @@ public class Content
   private boolean disableRedirect = false;
 
   public Content(final Payload payload) {
-    this.payload = checkNotNull(payload);
+    this.payload = requireNonNull(payload);
     this.attributes = new AttributesMap();
   }
 
@@ -81,7 +83,7 @@ public class Content
    * Creates an instance based on the original replacing the payload. Note that attributes are referenced, not copied.
    */
   public Content(final Content originalContent, final Payload payload) {
-    this.payload = checkNotNull(payload);
+    this.payload = requireNonNull(payload);
     this.attributes = originalContent.getAttributes();
   }
 
@@ -89,8 +91,8 @@ public class Content
    * @since 3.4
    */
   protected Content(final Payload payload, final AttributesMap attributes) {
-    this.payload = checkNotNull(payload);
-    this.attributes = checkNotNull(attributes);
+    this.payload = requireNonNull(payload);
+    this.attributes = requireNonNull(attributes);
   }
 
   @Override
@@ -139,8 +141,14 @@ public class Content
   /**
    * disables redirect handling for this content.
    */
-  public void setDisableRedirect() {
+  public Content setDisableRedirect() {
     disableRedirect = true;
+    return this;
+  }
+
+  @Override
+  public boolean hasRedirect() {
+    return !disableRedirect && payload.hasRedirect();
   }
 
   @Override

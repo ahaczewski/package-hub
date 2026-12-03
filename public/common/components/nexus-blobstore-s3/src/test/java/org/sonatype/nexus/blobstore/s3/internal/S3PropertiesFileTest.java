@@ -22,7 +22,6 @@ import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
-import org.sonatype.goodies.testsupport.TestSupport;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -33,9 +32,11 @@ import static org.hamcrest.Matchers.not;
 import static org.mockito.Mockito.*;
 import static org.sonatype.nexus.blobstore.api.BlobAttributesConstants.HEADER_PREFIX;
 import static org.sonatype.nexus.blobstore.api.BlobStore.TEMPORARY_BLOB_HEADER;
+import org.junit.runner.RunWith;
+import org.mockito.junit.MockitoJUnitRunner;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class S3PropertiesFileTest
-    extends TestSupport
 {
   private static final String TEST_PROPERTIES = "propertyName = value\n";
 
@@ -76,7 +77,8 @@ public class S3PropertiesFileTest
 
     String text = new String(requestBodyArgumentCaptor.getValue().contentStreamProvider().newStream().readAllBytes());
 
-    assertThat(text, containsString("testProperty=newValue\n"));
+    // Normalize line endings for cross-platform compatibility (Windows uses \r\n)
+    assertThat(text, containsString("testProperty=newValue" + System.lineSeparator()));
     assertThat(requestBodyArgumentCaptor.getValue().optionalContentLength().orElse(null), is((long) text.length()));
     assertThat(putObjectRequestCaptor.getValue().metadata(), not(hasKey(TEMPORARY_BLOB_HEADER)));
   }
@@ -105,7 +107,8 @@ public class S3PropertiesFileTest
     RequestBody requestBody = requestBodyArgumentCaptor.getValue();
     String text = new String(requestBody.contentStreamProvider().newStream().readAllBytes());
 
-    assertThat(text, containsString("BlobStore.temporary-blob=true\n"));
+    // Normalize line endings for cross-platform compatibility (Windows uses \r\n)
+    assertThat(text, containsString("BlobStore.temporary-blob=true" + System.lineSeparator()));
     assertThat(requestBody.contentLength(), is((long) text.length()));
     assertThat(putObjectRequest.metadata(), hasEntry(TEMPORARY_BLOB_HEADER, "true"));
   }

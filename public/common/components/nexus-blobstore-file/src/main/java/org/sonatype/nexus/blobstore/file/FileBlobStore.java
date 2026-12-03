@@ -14,6 +14,7 @@ package org.sonatype.nexus.blobstore.file;
 
 import java.io.BufferedInputStream;
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -43,13 +44,11 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.Lock;
-import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import javax.annotation.Nullable;
 
 import org.sonatype.nexus.blobstore.BlobIdLocationResolver;
-import org.sonatype.nexus.blobstore.BlobStoreReconciliationLogger;
 import org.sonatype.nexus.blobstore.BlobStoreSupport;
 import org.sonatype.nexus.blobstore.BlobSupport;
 import org.sonatype.nexus.blobstore.DateBasedHelper.DateInterval;
@@ -58,6 +57,7 @@ import org.sonatype.nexus.blobstore.api.Blob;
 import org.sonatype.nexus.blobstore.api.BlobAttributes;
 import org.sonatype.nexus.blobstore.api.BlobId;
 import org.sonatype.nexus.blobstore.api.BlobMetrics;
+import org.sonatype.nexus.blobstore.api.BlobScanConcurrency;
 import org.sonatype.nexus.blobstore.api.BlobStore;
 import org.sonatype.nexus.blobstore.api.BlobStoreConfiguration;
 import org.sonatype.nexus.blobstore.api.BlobStoreException;
@@ -70,8 +70,8 @@ import org.sonatype.nexus.blobstore.file.internal.BlobCollisionException;
 import org.sonatype.nexus.blobstore.file.internal.FileOperations;
 import org.sonatype.nexus.blobstore.metrics.MonitoringBlobStoreMetrics;
 import org.sonatype.nexus.blobstore.quota.BlobStoreQuotaUsageChecker;
-import org.sonatype.nexus.common.app.ApplicationDirectories;
-import org.sonatype.nexus.common.io.DirectoryHelper;
+import org.sonatype.nexus.bootstrap.entrypoint.configuration.ApplicationDirectories;
+import org.sonatype.nexus.bootstrap.entrypoint.configuration.DirectoryHelper;
 import org.sonatype.nexus.common.log.DryRunPrefix;
 import org.sonatype.nexus.common.node.NodeAccess;
 import org.sonatype.nexus.common.property.PropertiesFile;
@@ -88,7 +88,7 @@ import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.LoadingCache;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.hash.HashCode;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.filefilter.AgeFileFilter;
 import org.apache.commons.lang3.time.DateUtils;
@@ -101,11 +101,11 @@ import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.cache.CacheLoader.from;
 import static java.nio.file.FileVisitOption.FOLLOW_LINKS;
 import static java.util.Arrays.stream;
+import static java.util.Objects.requireNonNull;
 import static java.util.Optional.ofNullable;
 import static org.apache.commons.io.FileUtils.forceDelete;
 import static org.apache.commons.io.FileUtils.iterateFiles;
@@ -113,6 +113,7 @@ import static org.apache.commons.lang3.StringUtils.EMPTY;
 import static org.apache.commons.lang3.StringUtils.removeEnd;
 import static org.sonatype.nexus.blobstore.DefaultBlobIdLocationResolver.TEMPORARY_BLOB_ID_PREFIX;
 import static org.sonatype.nexus.blobstore.DirectPathLocationStrategy.DIRECT_PATH_ROOT;
+import static org.sonatype.nexus.blobstore.api.OperationType.DOWNLOAD;
 import static org.sonatype.nexus.blobstore.api.OperationType.UPLOAD;
 import static org.sonatype.nexus.common.stateguard.StateGuardLifecycleSupport.State.FAILED;
 import static org.sonatype.nexus.common.stateguard.StateGuardLifecycleSupport.State.NEW;
@@ -168,7 +169,7 @@ public class FileBlobStore
   private static final String NATIVE_CONTENT_TMP_PATH = CONTENT_TMP_PATH.replace('/', File.separatorChar);
 
   public static final String ATTRIBUTES_FOR_BLOB_ID_EXCEPTION =
-      "Unable to load BlobAttributes for blob id: {}, path: {}, exception: {} - {}";
+      "Unable to load BlobAttributes for blob id: {}, path: {}, exception: {}";
 
   private Path contentDir;
 
@@ -177,6 +178,8 @@ public class FileBlobStore
   private final FileOperations fileOperations;
 
   private final ApplicationDirectories applicationDirectories;
+
+  private final DirectoryHelper directoryHelper;
 
   private Path basedir;
 
@@ -190,8 +193,6 @@ public class FileBlobStore
 
   private boolean supportsAtomicMove;
 
-  private final BlobStoreReconciliationLogger reconciliationLogger;
-
   private final long pruneEmptyDirectoryAge;
 
   private final BlobStoreQuotaUsageChecker blobStoreQuotaUsageChecker;
@@ -200,30 +201,30 @@ public class FileBlobStore
 
   private int blobAttributesRetryDelayMs;
 
-  @Inject
+  @Autowired
   public FileBlobStore(
       final BlobIdLocationResolver blobIdLocationResolver,
       final FileOperations fileOperations,
       final ApplicationDirectories applicationDirectories,
+      final DirectoryHelper directoryHelper,
       @Qualifier(FileBlobStore.TYPE) final BlobStoreMetricsService<FileBlobStore> metricsService,
       final NodeAccess nodeAccess,
       final DryRunPrefix dryRunPrefix,
-      final BlobStoreReconciliationLogger reconciliationLogger,
       @Value("${nexus.blobstore.prune.empty.directory.age.ms:86400000}") final long pruneEmptyDirectoryAge,
       final BlobStoreQuotaUsageChecker blobStoreQuotaUsageChecker,
       final FileBlobDeletionIndex blobDeletionIndex)
   {
     super(blobIdLocationResolver, dryRunPrefix);
-    this.fileOperations = checkNotNull(fileOperations);
-    this.applicationDirectories = checkNotNull(applicationDirectories);
-    this.metricsService = checkNotNull(metricsService);
-    this.nodeAccess = checkNotNull(nodeAccess);
+    this.fileOperations = requireNonNull(fileOperations);
+    this.applicationDirectories = requireNonNull(applicationDirectories);
+    this.directoryHelper = requireNonNull(directoryHelper);
+    this.metricsService = requireNonNull(metricsService);
+    this.nodeAccess = requireNonNull(nodeAccess);
     this.supportsHardLinkCopy = true;
     this.supportsAtomicMove = true;
-    this.reconciliationLogger = checkNotNull(reconciliationLogger);
     this.pruneEmptyDirectoryAge = pruneEmptyDirectoryAge;
-    this.blobStoreQuotaUsageChecker = checkNotNull(blobStoreQuotaUsageChecker);
-    this.blobDeletionIndex = checkNotNull(blobDeletionIndex);
+    this.blobStoreQuotaUsageChecker = requireNonNull(blobStoreQuotaUsageChecker);
+    this.blobDeletionIndex = requireNonNull(blobDeletionIndex);
   }
 
   @VisibleForTesting
@@ -231,21 +232,21 @@ public class FileBlobStore
       final Path contentDir, // NOSONAR
       final BlobIdLocationResolver blobIdLocationResolver,
       final FileOperations fileOperations,
+      final ApplicationDirectories directories,
+      final DirectoryHelper directoryHelper,
       final BlobStoreMetricsService<FileBlobStore> metricsService,
       final BlobStoreConfiguration configuration,
-      final ApplicationDirectories directories,
       final NodeAccess nodeAccess,
       final DryRunPrefix dryRunPrefix,
-      final BlobStoreReconciliationLogger reconciliationLogger,
       final long pruneEmptyDirectoryAge,
       final BlobStoreQuotaUsageChecker blobStoreQuotaUsageChecker,
       final FileBlobDeletionIndex blobDeletionIndex)
 
   {
-    this(blobIdLocationResolver, fileOperations, directories, metricsService, nodeAccess, dryRunPrefix,
-        reconciliationLogger, pruneEmptyDirectoryAge, blobStoreQuotaUsageChecker, blobDeletionIndex);
-    this.contentDir = checkNotNull(contentDir);
-    this.blobStoreConfiguration = checkNotNull(configuration);
+    this(blobIdLocationResolver, fileOperations, directories, directoryHelper, metricsService, nodeAccess, dryRunPrefix,
+        pruneEmptyDirectoryAge, blobStoreQuotaUsageChecker, blobDeletionIndex);
+    this.contentDir = requireNonNull(contentDir);
+    this.blobStoreConfiguration = requireNonNull(configuration);
   }
 
   @Override
@@ -309,6 +310,25 @@ public class FileBlobStore
     }
   }
 
+  @Nullable
+  @Override
+  @Guarded(by = STARTED)
+  @Timed
+  @MonitoringBlobStoreMetrics(operationType = DOWNLOAD)
+  public Blob get(final BlobId blobId, final boolean includeDeleted) {
+    requireNonNull(blobId);
+
+    Path blobPath = contentPath(blobId);
+    if (!Files.exists(blobPath)) {
+      log.debug("Blob {} not found in file blob store {}, returning null for fallback",
+          blobId, getBlobStoreConfiguration().getName());
+      return null;
+    }
+
+    // File exists, proceed with normal flow
+    return super.get(blobId, includeDeleted);
+  }
+
   /**
    * Returns path for blob-id content file relative to root directory.
    */
@@ -360,8 +380,8 @@ public class FileBlobStore
   @Guarded(by = STARTED)
   @MonitoringBlobStoreMetrics(operationType = UPLOAD)
   public Blob create(final Path sourceFile, final Map<String, String> headers, final long size, final HashCode sha1) {
-    checkNotNull(sourceFile);
-    checkNotNull(sha1);
+    requireNonNull(sourceFile);
+    requireNonNull(sha1);
     checkArgument(Files.exists(sourceFile));
 
     return create(headers, destination -> {
@@ -400,9 +420,7 @@ public class FileBlobStore
   private Blob create(final Map<String, String> headers, final BlobIngester ingester, final BlobId blobId) {
     for (int retries = 0; retries <= MAX_COLLISION_RETRIES; retries++) {
       try {
-        Blob blob = tryCreate(headers, ingester, blobId);
-        reconciliationLogger.logBlobCreated(reconciliationLogDir, blob.getId());
-        return blob;
+        return tryCreate(headers, ingester, blobId);
       }
       catch (BlobCollisionException e) { // NOSONAR
         log.warn("BlobId collision: {} already exists{}", e.getBlobId(),
@@ -487,19 +505,36 @@ public class FileBlobStore
     }
   }
 
+  /**
+   * Creates a BlobId for copying. If the source blob is a temporary blob, strips the temporary prefix
+   * to ensure the copy is a regular blob with a path based on date rather than in the temp directory.
+   * The UUID is preserved to maintain consistency with any references that may exist.
+   */
+  private BlobId createCopyBlobId(final BlobId sourceBlobId) {
+    String id = sourceBlobId.asUniqueString();
+    // Strip temporary prefix if present - the copy should be a regular blob
+    String uuid = id.startsWith(TEMPORARY_BLOB_ID_PREFIX)
+        ? id.substring(TEMPORARY_BLOB_ID_PREFIX.length())
+        : id;
+    // Preserve the date from the source blob for consistency
+    OffsetDateTime blobCreatedRef = sourceBlobId.getBlobCreatedRef();
+    return new BlobId(uuid, blobCreatedRef);
+  }
+
   @Override
   @Guarded(by = STARTED)
   @Timed
   public Blob copy(final BlobId blobId, final Map<String, String> headers) {
-    Blob sourceBlob = checkNotNull(get(blobId));
+    Blob sourceBlob = requireNonNull(get(blobId));
     Path sourcePath = contentPath(sourceBlob.getId());
+    BlobId copyBlobId = createCopyBlobId(sourceBlob.getId());
     if (supportsHardLinkCopy) {
       try {
         return create(headers, destination -> {
           fileOperations.hardLink(sourcePath, destination);
           BlobMetrics metrics = sourceBlob.getMetrics();
           return new StreamMetrics(metrics.getContentSize(), metrics.getSha1Hash());
-        }, null);
+        }, copyBlobId);
       }
       catch (BlobStoreException e) {
         supportsHardLinkCopy = false;
@@ -513,7 +548,7 @@ public class FileBlobStore
       fileOperations.copy(sourcePath, destination);
       BlobMetrics metrics = sourceBlob.getMetrics();
       return new StreamMetrics(metrics.getContentSize(), metrics.getSha1Hash());
-    }, null);
+    }, copyBlobId);
   }
 
   @Override
@@ -549,7 +584,7 @@ public class FileBlobStore
       }
       else if (blobAttributes.isDeleted()) {
         log.debug("Attempt to delete already-deleted blob {}", blobId);
-        return false;
+        return true;
       }
 
       BlobId propRef = new BlobId(blobId.asUniqueString(), UTC.now());
@@ -765,11 +800,9 @@ public class FileBlobStore
     try {
       Path blobDir = getAbsoluteBlobDir();
       Path content = blobDir.resolve(CONTENT_PREFIX);
-      DirectoryHelper.mkdir(content);
+      directoryHelper.mkdir(content);
       this.contentDir = content;
-      Path reconciliationLogDir = blobDir.resolve("reconciliation");
-      DirectoryHelper.mkdir(reconciliationLogDir);
-      this.reconciliationLogDir = reconciliationLogDir;
+      this.reconciliationLogDir = blobDir.resolve("reconciliation");
 
       setConfiguredBlobStorePath(getRelativeBlobDir());
     }
@@ -799,7 +832,7 @@ public class FileBlobStore
    */
   @Override
   public boolean exists(final BlobId blobId) {
-    checkNotNull(blobId);
+    requireNonNull(blobId);
     if (!fileOperations.exists(attributePath(blobId))) {
       log.debug("Blob {} was not found during existence check", blobId);
       return false;
@@ -809,7 +842,7 @@ public class FileBlobStore
 
   @Override
   public boolean bytesExists(final BlobId blobId) {
-    checkNotNull(blobId);
+    requireNonNull(blobId);
     try {
       if (!fileOperations.exists(contentPath(blobId))) {
         log.debug("Blob {} content (.bytes) was not found during existence check", blobId);
@@ -958,8 +991,17 @@ public class FileBlobStore
         log.debug("Next available record for compaction: {}", blobId);
         if (Objects.isNull(blob) || blob.isStale()) {
           log.debug("Compacting...");
-          maybeCompactBlob(inUseChecker, blobId);
-          blobDeletionIndex.deleteRecord(blobId);
+          try {
+            maybeCompactBlob(inUseChecker, blobId);
+            blobDeletionIndex.deleteRecord(blobId);
+          }
+          catch (TaskInterruptedException e) {
+            throw e;
+          }
+          catch (Exception e) {
+            log.warn("Failed to compact blob {} in blob store '{}': {}", blobId, blobStoreName, e.getMessage());
+            log.debug("Blob compaction failure details for {}", blobId, e);
+          }
         }
         else {
           log.debug("Still in use to deferring");
@@ -1129,7 +1171,7 @@ public class FileBlobStore
         absolutePath,
         DateTimeFormat.forPattern("kk' hours 'mm' minutes 'ss.SSS' seconds'").print(timestamp));
     try {
-      int count = DirectoryHelper.deleteIfEmptyRecursively(directPathDir, timestamp);
+      int count = directoryHelper.deleteIfEmptyRecursively(directPathDir, timestamp);
       progressLogger.info("Removed {} empty directories from {}", count, absolutePath);
     }
     catch (IOException e) {
@@ -1315,12 +1357,20 @@ public class FileBlobStore
       final OffsetDateTime fromDateTime,
       final OffsetDateTime toDateTime)
   {
+    return getBlobIdUpdatedSinceStream(prefix, fromDateTime, toDateTime, null);
+  }
+
+  @Override
+  @Guarded(by = STARTED)
+  public Stream<BlobId> getBlobIdUpdatedSinceStream(
+      final String prefix,
+      final OffsetDateTime fromDateTime,
+      final OffsetDateTime toDateTime,
+      @Nullable final BlobScanConcurrency concurrency)
+  {
     boolean isVolumePrefix = VOLUME_PREFIX.equals(prefix);
 
     DateInterval interval = new DateInterval(fromDateTime, toDateTime);
-    Predicate<Blob> blobMatches = !isVolumePrefix
-        ? this::isNonTempBlob
-        : ((Predicate<Blob>) this::isNonTempBlob).and(blob -> isBlobCreatedInRange(blob, interval));
 
     Stream<Path> paths;
     if (isVolumePrefix) {
@@ -1346,26 +1396,15 @@ public class FileBlobStore
       paths = listContentFiles(prefix);
     }
 
-    // Restrict to bytes & properties files
-    return paths.filter(path -> isBlobStoreContent(path.toString()))
+    Stream<BlobId> candidates = uniqueBlobEntries(paths, Path::toString)
         // Create a location and parse it into a BlobId
         .map(FileAttributesLocation::new)
         .map(this::getBlobIdFromAttributeFilePath)
         .filter(Objects::nonNull)
         // Check that if the blobId has a date, its in the expected range
-        .filter(blobId -> blobIdInRange(blobId, interval))
-        // Read the blob attributes and ensure its not a temp blob
-        // vol- paths are also checked for creation date
-        .filter(blobId -> {
-          try {
-            return Optional.ofNullable(get(blobId, true))
-                .map(blobMatches::test)
-                .orElse(true);
-          }
-          catch (Exception e) {
-            return true;
-          }
-        });
+        .filter(blobId -> blobIdInRange(blobId, interval));
+
+    return excludeTemporaryAndOutOfRangeBlobs(candidates, prefix, interval, concurrency);
   }
 
   @Override
@@ -1487,6 +1526,15 @@ public class FileBlobStore
         return;
       }
       catch (Exception e) {
+        // NEXUS-51247: Handle benign race condition on write side
+        // If file doesn't exist during write, another thread is likely updating the same blob
+        if (e instanceof NoSuchFileException || e.getCause() instanceof NoSuchFileException) {
+          log.debug(
+              "Blob attributes temporarily unavailable for blob id: {} during concurrent write access (attempt {})",
+              blobId, attempt);
+          return;
+        }
+
         if (attempt < blobAttributesMaxRetries) {
           log.warn("Failed to set BlobAttributes for {} on attempt {}, retrying after {}ms",
               blobId, attempt, blobAttributesRetryDelayMs);
@@ -1556,24 +1604,34 @@ public class FileBlobStore
     }
   }
 
+  @VisibleForTesting
+  FileBlobAttributes newFileBlobAttributes(final Path path) {
+    return new FileBlobAttributes(path);
+  }
+
   @Nullable
   @Override
   public BlobAttributes getBlobAttributesWithException(final BlobId blobId) throws BlobStoreException {
     Path blobPath = attributePath(blobId);
     try {
-      FileBlobAttributes blobAttributes = new FileBlobAttributes(blobPath);
+      FileBlobAttributes blobAttributes = newFileBlobAttributes(blobPath);
       if (!blobAttributes.load()) {
         log.debug("Attempt to access blob attributes file {} for blob {} (file temporarily unavailable or deleted)",
-            attributePath(blobId), blobId);
+            blobPath, blobId);
         return null;
       }
       else {
         return blobAttributes;
       }
     }
+    catch (FileNotFoundException | NoSuchFileException e) {
+      // Transient: file momentarily absent during concurrent write (same pattern as setBlobAttributes fix in
+      // NEXUS-48143)
+      log.debug("Blob attributes temporarily unavailable for blob id: {} during concurrent access", blobId);
+      return null;
+    }
     catch (Exception e) {
-      log.error(ATTRIBUTES_FOR_BLOB_ID_EXCEPTION,
-          blobId, blobPath, e.getMessage(), log.isDebugEnabled() ? e : null);
+      log.error(ATTRIBUTES_FOR_BLOB_ID_EXCEPTION, blobId, blobPath, e.getMessage(), e);
       throw new BlobStoreException(e, blobId);
     }
   }

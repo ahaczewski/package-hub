@@ -24,12 +24,12 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
-import javax.servlet.DispatcherType;
-import javax.servlet.Filter;
-import javax.servlet.ServletContextListener;
-import javax.servlet.annotation.WebFilter;
-import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.Filter;
+import jakarta.servlet.ServletContextListener;
+import jakarta.servlet.annotation.WebFilter;
+import jakarta.servlet.annotation.WebServlet;
+import jakarta.servlet.http.HttpServlet;
 
 import org.sonatype.nexus.bootstrap.entrypoint.configuration.NexusProperties;
 import org.sonatype.nexus.bootstrap.entrypoint.configuration.PropertyMap;
@@ -41,12 +41,10 @@ import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.common.app.ApplicationVersion;
 import org.sonatype.nexus.common.text.Strings2;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import org.eclipse.jetty.ee8.servlet.FilterHolder;
-import org.eclipse.jetty.ee8.servlet.ServletContextHandler;
-import org.eclipse.jetty.ee8.servlet.ServletHolder;
-import org.eclipse.jetty.server.CustomErrorHandler;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.eclipse.jetty.ee10.servlet.FilterHolder;
+import org.eclipse.jetty.ee10.servlet.ServletContextHandler;
+import org.eclipse.jetty.ee10.servlet.ServletHolder;
 import org.eclipse.jetty.server.Handler;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.handler.ContextHandler;
@@ -62,7 +60,6 @@ import org.springframework.stereotype.Component;
 /**
  * Jetty server.
  */
-@Singleton
 @Component
 public class JettyServer
 {
@@ -79,7 +76,7 @@ public class JettyServer
 
   private ConnectorManager connectorManager;
 
-  @Inject
+  @Autowired
   public JettyServer(
       final NexusProperties nexusPropeties,
       final ShutdownDelegate shutdownDelegate)

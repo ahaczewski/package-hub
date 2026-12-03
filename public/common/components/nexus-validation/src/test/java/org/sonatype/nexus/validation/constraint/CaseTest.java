@@ -12,13 +12,12 @@
  */
 package org.sonatype.nexus.validation.constraint;
 
-import javax.validation.Validation;
-import javax.validation.Validator;
-import javax.validation.ConstraintViolation;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+import jakarta.validation.ConstraintViolation;
 
 import org.junit.Before;
 import org.junit.Test;
-import org.sonatype.goodies.testsupport.TestSupport;
 
 import java.util.Set;
 
@@ -28,7 +27,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 
 public class CaseTest
-    extends TestSupport
+
 {
 
   private Validator validator;

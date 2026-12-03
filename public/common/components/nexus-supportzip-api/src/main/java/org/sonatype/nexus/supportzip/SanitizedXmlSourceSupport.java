@@ -36,8 +36,8 @@ import org.sonatype.nexus.common.io.SafeXml;
 import org.xml.sax.InputSource;
 import org.xml.sax.XMLReader;
 
-import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Preconditions.checkState;
+import static java.util.Objects.requireNonNull;
 
 /**
  * {@link FileContentSourceSupport} that allows XSLT rewrites of existing XML content. Note that the transform
@@ -64,7 +64,7 @@ public class SanitizedXmlSourceSupport
       final String stylesheet)
   {
     super(type, path, file, priority);
-    this.stylesheet = checkNotNull(stylesheet);
+    this.stylesheet = requireNonNull(stylesheet);
   }
 
   @Override
@@ -87,7 +87,6 @@ public class SanitizedXmlSourceSupport
         parser.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
 
         XMLReader reader = parser.getXMLReader();
-        reader.setFeature("http://apache.org/xml/features/disallow-doctype-decl", false);
         reader.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
 
         transformer.transform(new SAXSource(reader, new InputSource(input)), new StreamResult(output));

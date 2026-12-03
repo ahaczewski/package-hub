@@ -15,10 +15,7 @@ package org.sonatype.nexus.repository.view.handlers;
 import java.net.URL;
 
 import javax.annotation.Nonnull;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.template.TemplateHelper;
 import org.sonatype.nexus.common.template.TemplateParameters;
 import org.sonatype.nexus.common.text.Strings2;
@@ -31,10 +28,13 @@ import org.sonatype.nexus.repository.view.Response;
 import org.sonatype.nexus.repository.view.Route;
 import org.sonatype.nexus.repository.view.payloads.StringPayload;
 
-import com.google.common.collect.ImmutableList;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
 import org.springframework.stereotype.Component;
+
+import static java.util.Objects.requireNonNull;
 
 /**
  * Renders browse not supported page for requests to "/" or "/index.html" for
@@ -43,11 +43,11 @@ import org.springframework.stereotype.Component;
  * @since 3.0
  */
 @Component
-@Singleton
 public class BrowseUnsupportedHandler
-    extends ComponentSupport
     implements Handler, org.sonatype.nexus.repository.BrowseUnsupportedHandler
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final String TEMPLATE_RESOURCE = "browseUnsupportedHtml.vm";
 
   private final TemplateHelper templateHelper;
@@ -56,13 +56,13 @@ public class BrowseUnsupportedHandler
 
   private final Route route;
 
-  @Inject
+  @Autowired
   public BrowseUnsupportedHandler(final TemplateHelper templateHelper, final SecurityHandler securityHandler) {
-    this.templateHelper = checkNotNull(templateHelper);
-    checkNotNull(securityHandler);
+    this.templateHelper = requireNonNull(templateHelper);
+    requireNonNull(securityHandler);
     this.template = getClass().getResource(TEMPLATE_RESOURCE);
-    checkNotNull(template);
-    this.route = new Route(MATCHER, ImmutableList.of(securityHandler, this));
+    requireNonNull(template);
+    this.route = new Route(MATCHER, List.of(securityHandler, this));
   }
 
   @Nonnull
@@ -93,17 +93,19 @@ public class BrowseUnsupportedHandler
    * "/index.htm"
    */
   private static class MatcherImpl
-      extends ComponentSupport
       implements Matcher
   {
+    protected final Logger log = LoggerFactory.getLogger(getClass());
+
     @Override
     public boolean matches(final Context context) {
-      checkNotNull(context);
+      requireNonNull(context);
       String action = context.getRequest().getAction();
       String path = context.getRequest().getPath();
       log.debug("Matching: {} {}", action, path);
       if (HttpMethods.GET.equals(action) || HttpMethods.HEAD.equals(action)) {
         path = Strings2.lower(path);
+
         return path.endsWith("/") || path.endsWith("/index.html") || path.endsWith("/index.htm");
       }
       return false;

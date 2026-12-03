@@ -15,6 +15,7 @@
  * Eclipse Foundation. All other trademarks are the property of their respective owners.
  */
 import { UIView } from '@uirouter/react';
+import { PRO_FAMILY_EDITIONS } from '@sonatype/nexus-ui-plugin';
 import { ROUTE_NAMES } from '../routeNames/routeNames';
 import { lazyLoad } from './lazyLoad';
 
@@ -59,6 +60,12 @@ export const userRoutes = [
       visibilityRequirements: {
         requiresUser: true,
         permissions: ['nexus:apikey:*'],
+        statesEnabled: [
+          {
+            key: 'nugetApiKeyRealmEnabled',
+            defaultValue: false,
+          },
+        ],
       },
       title: USER.TITLE,
     },
@@ -73,12 +80,12 @@ export const userRoutes = [
         bundle: 'nexus-usertoken-plugin',
         statesEnabled: [
           {
-            key: 'usertoken',
-            defaultValue: { enabled: false },
+            key: 'userTokenRealmEnabled',
+            defaultValue: false,
           },
         ],
         permissions: ['nexus:usertoken-current:read'],
-        editions: ['PRO'],
+        editions: PRO_FAMILY_EDITIONS,
       },
       title: USER.TITLE,
     },

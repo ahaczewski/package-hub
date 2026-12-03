@@ -15,34 +15,33 @@ package org.sonatype.nexus.security;
 import java.nio.CharBuffer;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.crypto.PhraseService;
 import org.sonatype.nexus.crypto.maven.MavenCipher;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
  * Password encryption helper.
  */
-@Singleton
 @Component
 public class PasswordHelper
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final String ENC = "CMMDwoV";
 
   private final MavenCipher mavenCipher;
 
   private final PhraseService phraseService;
 
-  @Inject
+  @Autowired
   public PasswordHelper(final MavenCipher mavenCipher, final PhraseService phraseService) {
-    this.mavenCipher = checkNotNull(mavenCipher);
-    this.phraseService = checkNotNull(phraseService);
+    this.mavenCipher = requireNonNull(mavenCipher);
+    this.phraseService = requireNonNull(phraseService);
   }
 
   @Nullable

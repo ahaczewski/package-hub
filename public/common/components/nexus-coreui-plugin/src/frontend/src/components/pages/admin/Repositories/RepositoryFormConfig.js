@@ -33,13 +33,20 @@ import LayoutPolicyConfiguration from './facets/LayoutPolicyConfiguration';
 import RepositoryConnectorsConfiguration from './facets/RepositoryConnectorsConfiguration';
 import RegistryApiSupportConfiguration from './facets/RegistryApiSupportConfiguration';
 import NugetProxyConfiguration from './facets/NugetProxyConfiguration';
+import NugetSymbolServerConfiguration from './facets/NugetSymbolServerConfiguration';
+import NugetHostedConfiguration from './facets/NugetHostedConfiguration';
 import NugetGroupConfiguration from './facets/NugetGroupConfiguration';
 import WritableRepositoryConfiguration from './facets/WritableRepositoryConfiguration';
 import PreEmptiveAuthConfiguration from './facets/PreEmptiveAuthConfiguration';
 import AptDistributionConfiguration from './facets/AptDistributionConfiguration';
+import AptEnforceDistributionConfiguration from './facets/AptEnforceDistributionConfiguration';
 import AptSigningConfiguration from './facets/AptSigningConfiguration';
 import AptFlatConfiguration from './facets/AptFlatConfiguration';
 import TerraformSigningConfiguration from './facets/TerraformSigningConfiguration';
+import AlpineSigningConfiguration from './facets/AlpineSigningConfiguration';
+import RawQueryParamsConfiguration from './facets/RawQueryParamsConfiguration';
+import HuggingFaceXetConfiguration from './facets/HuggingFaceXetConfiguration';
+import FirewallConfiguration from './facets/FirewallConfiguration';
 
 import {genericDefaultValues} from './RepositoryFormDefaultValues';
 import {
@@ -48,7 +55,8 @@ import {
   validateDockerIndexUrl,
   validateNugetQueryCacheItemMaxAge,
   validateWritableMember,
-  validateDockerSubdomain
+  validateDockerSubdomain,
+  validateLayerDownloadTimeout
 } from './RepositoryFormValidators';
 
 import {mergeDeepRight} from 'ramda';
@@ -102,18 +110,28 @@ const repositoryFormats = {
     })
   },
   apt_proxy: {
-    facets: [AptDistributionConfiguration, AptFlatConfiguration, ...genericFacets.proxy],
+    facets: [AptEnforceDistributionConfiguration, AptDistributionConfiguration, AptFlatConfiguration, AptSigningConfiguration, ...genericFacets.proxy],
     defaultValues: {
       ...genericDefaultValues.proxy,
       apt: {
         distribution: null,
-        flat: false
+        flat: false,
+        enforceDistribution: false
+      },
+      aptSigning: {
+        keypair: null,
+        passphrase: null
       }
     },
     validators: (data) => ({
       ...genericValidators.proxy(data),
       apt: {
-        distribution: ValidationUtils.validateNotBlank(data.apt?.distribution)
+        distribution: data.apt?.enforceDistribution
+          ? ValidationUtils.validateNotBlank(data.apt?.distribution)
+          : null
+      },
+      aptSigning: {
+        keypair: ValidationUtils.isBlank(data.aptSigning?.keypair) ? null : ValidationUtils.validateNotBlank(data.aptSigning?.keypair)
       }
     })
   },
@@ -130,12 +148,32 @@ const repositoryFormats = {
       ...genericValidators.hosted(data)
     })
   },
+  alpine_proxy: {
+    facets: [AlpineSigningConfiguration, ...genericFacets.proxy],
+    defaultValues: {
+      ...genericDefaultValues.proxy,
+      alpineSigning: {
+        keypair: null,
+        passphrase: null
+      }
+    },
+    validators: (data) => ({
+      ...genericValidators.proxy(data),
+      alpineSigning: {
+        keypair: ValidationUtils.validateNotBlank(data.alpineSigning?.keypair)
+      }
+    })
+  },
   raw_proxy: {
-    facets: [ContentDespositionConfiguration, ...genericFacets.proxy],
+    facets: [ContentDespositionConfiguration, RawQueryParamsConfiguration, ...genericFacets.proxy],
     defaultValues: {
       ...genericDefaultValues.proxy,
       ...replicationDefaultValue,
-      raw: {contentDisposition: 'ATTACHMENT'}
+      raw: {
+        contentDisposition: 'ATTACHMENT',
+        forwardQueryParameters: false,
+        excludedQueryParameters: []
+      }
     },
     validators: (data) => ({
       ...genericValidators.proxy(data)
@@ -187,7 +225,7 @@ const repositoryFormats = {
       },
       maven: {
         layoutPolicy: 'STRICT',
-        contentDisposition: 'INLINE',
+        contentDisposition: 'ATTACHMENT',
         versionPolicy: 'RELEASE'
       }
     },
@@ -207,7 +245,7 @@ const repositoryFormats = {
       ...replicationDefaultValue,
       maven: {
         layoutPolicy: 'STRICT',
-        contentDisposition: 'INLINE',
+        contentDisposition: 'ATTACHMENT',
         versionPolicy: 'RELEASE'
       }
     },
@@ -239,10 +277,20 @@ const repositoryFormats = {
       ...genericValidators.proxy(data)
     })
   },
+  conda_group: {
+    facets: [...genericFacets.group],
+    defaultValues: {
+      ...genericDefaultValues.group
+    },
+    validators: (data) => ({
+      ...genericValidators.group(data)
+    })
+  },
   docker_proxy: {
     facets: [
       RepositoryConnectorsConfiguration,
       RegistryApiSupportConfiguration,
+      FirewallConfiguration,
       ...genericFacets.proxy
     ],
     defaultValues: {
@@ -258,7 +306,11 @@ const repositoryFormats = {
         indexType: DOCKER_INDEX_TYPES.registry,
         indexUrl: null,
         cacheForeignLayers: false,
-        foreignLayerUrlWhitelist: []
+        foreignLayerUrlWhitelist: [],
+        layerDownloadTimeoutMinutes: null
+      },
+      firewall: {
+        mode: 'DISABLED'
       }
     },
     validators: (data) => ({
@@ -269,7 +321,8 @@ const repositoryFormats = {
         subdomain: validateDockerSubdomain(data)
       },
       dockerProxy: {
-        indexUrl: validateDockerIndexUrl(data)
+        indexUrl: validateDockerIndexUrl(data),
+        layerDownloadTimeoutMinutes: validateLayerDownloadTimeout(data)
       }
     })
   },
@@ -329,13 +382,49 @@ const repositoryFormats = {
       }
     })
   },
+  nuget_hosted: {
+    facets: [NugetHostedConfiguration, ...genericFacets.hosted],
+    defaultValues: {
+      ...genericDefaultValues.hosted
+    },
+    validators: (data) => ({
+      ...genericValidators.hosted(data)
+    })
+  },
+  openvsx_proxy: {
+    facets: [
+      GenericStorageConfiguration,
+      GenericProxyConfiguration,
+      GenericOptionsConfiguration,
+      GenericCleanupConfiguration,
+      GenericHttpAuthConfiguration,
+      PreEmptiveAuthConfiguration,
+      GenericHttpReqConfiguration
+    ],
+    defaultValues: {
+      ...genericDefaultValues.proxy
+    },
+    validators: (data) => ({
+      ...genericValidators.proxy(data)
+    })
+  },
   nuget_proxy: {
-    facets: [NugetProxyConfiguration, ...genericFacets.proxy],
+    facets: [
+      NugetProxyConfiguration,
+      GenericStorageConfiguration,
+      GenericProxyConfiguration,
+      NugetSymbolServerConfiguration,
+      GenericOptionsConfiguration,
+      GenericCleanupConfiguration,
+      GenericHttpAuthConfiguration,
+      GenericHttpReqConfiguration
+    ],
     defaultValues: {
       ...genericDefaultValues.proxy,
       nugetProxy: {
         queryCacheItemMaxAge: 3600,
-        nugetVersion: 'V3'
+        nugetVersion: 'V3',
+        symbolServerUrl: ''
       }
     },
     validators: (data) => ({
@@ -354,29 +443,84 @@ const repositoryFormats = {
       ...genericValidators.group(data)
     })
   },
-    terraform_hosted: {
-        facets: [TerraformSigningConfiguration, ...genericFacets.hosted],
-        defaultValues: {
-            ...genericDefaultValues.hosted,
-            terraformSigning: null
-        },
-        validators: (data) => {
-            const baseValidators = genericValidators.hosted(data);
-
-            // Only validate signing fields if terraformSigning exists (signing is enabled)
-            if (data.terraformSigning) {
-                return {
-                    ...baseValidators,
-                    terraformSigning: {
-                        keypair: ValidationUtils.validateNotBlank(data.terraformSigning?.keypair)
-                    }
-                };
-            }
-
-            return baseValidators;
-        }
+  terraform_hosted: {
+    facets: [TerraformSigningConfiguration, ...genericFacets.hosted],
+    defaultValues: {
+      ...genericDefaultValues.hosted,
+      terraformSigning: null
     },
-    terraform_group: {
+    validators: (data) => {
+      const baseValidators = genericValidators.hosted(data);
+
+      // Only validate signing fields if terraformSigning exists (signing is enabled)
+      if (data.terraformSigning) {
+        return {
+          ...baseValidators,
+          terraformSigning: {
+            keypair: ValidationUtils.validateNotBlank(data.terraformSigning?.keypair)
+          }
+        };
+      }
+
+      return baseValidators;
+    }
+  },
+  terraform_group: {
+    facets: [...genericFacets.group],
+    defaultValues: {
+      ...genericDefaultValues.group
+    },
+    validators: (data) => ({
+      ...genericValidators.group(data)
+    })
+  },
+  conda_proxy: {
+    facets: [
+      GenericStorageConfiguration,
+      GenericProxyConfiguration,
+      GenericOptionsConfiguration,
+      GenericCleanupConfiguration,
+      GenericHttpAuthConfiguration,
+      PreEmptiveAuthConfiguration,
+      GenericHttpReqConfiguration
+    ],
+    defaultValues: {
+      ...genericDefaultValues.proxy
+    },
+    validators: (data) => ({
+      ...genericValidators.proxy(data)
+    })
+  },
+  conda_hosted: {
+    facets: [...genericFacets.hosted],
+    defaultValues: {
+      ...mergeDeepRight(genericDefaultValues.hosted, {
+        storage: {writePolicy: 'ALLOW'}
+      })
+    },
+    validators: (data) => ({
+      ...genericValidators.hosted(data)
+    })
+  },
+    pub_hosted: {
+        facets: [...genericFacets.hosted],
+        defaultValues: {
+            ...genericDefaultValues.hosted
+        },
+        validators: (data) => ({
+            ...genericValidators.hosted(data)
+        })
+    },
+    pub_proxy: {
+        facets: [...genericFacets.proxy],
+        defaultValues: {
+            ...genericDefaultValues.proxy
+        },
+        validators: (data) => ({
+            ...genericValidators.proxy(data)
+        })
+    },
+    pub_group: {
         facets: [...genericFacets.group],
         defaultValues: {
             ...genericDefaultValues.group
@@ -384,7 +528,51 @@ const repositoryFormats = {
         validators: (data) => ({
             ...genericValidators.group(data)
         })
-    }
+    },
+  composer_hosted: {
+    facets: [...genericFacets.hosted],
+    defaultValues: {
+      ...mergeDeepRight(genericDefaultValues.hosted, {
+        storage: {writePolicy: 'ALLOW'}
+      })
+    },
+    validators: (data) => ({
+      ...genericValidators.hosted(data)
+    })
+  },
+  composer_group: {
+    facets: [...genericFacets.group],
+    defaultValues: {
+      ...genericDefaultValues.group
+    },
+    validators: (data) => ({
+      ...genericValidators.group(data)
+    })
+  },
+  huggingface_proxy: {
+    facets: [
+      GenericStorageConfiguration,
+      HuggingFaceXetConfiguration,
+      FirewallConfiguration,
+      GenericProxyConfiguration,
+      GenericOptionsConfiguration,
+      GenericCleanupConfiguration,
+      GenericHttpAuthConfiguration,
+      GenericHttpReqConfiguration
+    ],
+    defaultValues: {
+      ...genericDefaultValues.proxy,
+      xet: {
+        enabled: false
+      },
+      firewall: {
+        mode: 'DISABLED'
+      }
+    },
+    validators: (data) => ({
+      ...genericValidators.proxy(data)
+    })
+  }
 };
 
 export const getFacets = (format, type) =>

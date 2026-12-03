@@ -14,24 +14,24 @@ package org.sonatype.nexus.coreui;
 
 import java.util.List;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import javax.ws.rs.Consumes;
-import javax.ws.rs.GET;
-import javax.ws.rs.Path;
-import javax.ws.rs.Produces;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.rest.Resource;
 import org.sonatype.nexus.security.realm.RealmManager;
 import org.sonatype.nexus.security.realm.SecurityRealm;
 import org.sonatype.nexus.security.user.UserManager;
 
 import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.toList;
-import static javax.ws.rs.core.MediaType.APPLICATION_JSON;
+import static jakarta.ws.rs.core.MediaType.APPLICATION_JSON;
 import static org.sonatype.nexus.security.anonymous.AnonymousHelper.getAuthenticationRealms;
 import org.springframework.stereotype.Component;
 
@@ -46,27 +46,27 @@ import org.springframework.stereotype.Component;
  * @since 3.19
  */
 @Component
-@Singleton
 @Consumes(APPLICATION_JSON)
 @Produces(APPLICATION_JSON)
 @Path(RealmSettingsResource.RESOURCE_PATH)
 public class RealmSettingsResource
-    extends ComponentSupport
     implements Resource
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   static final String RESOURCE_PATH = "internal/ui/realms";
 
   private final RealmManager realmManager;
 
   private final List<String> authenticationRealms;
 
-  @Inject
+  @Autowired
   public RealmSettingsResource(
       final RealmManager realmManager,
       List<UserManager> userManagers)
   {
-    this.realmManager = checkNotNull(realmManager);
-    checkNotNull(userManagers);
+    this.realmManager = requireNonNull(realmManager);
+    requireNonNull(userManagers);
     authenticationRealms = getAuthenticationRealms(userManagers);
   }
 

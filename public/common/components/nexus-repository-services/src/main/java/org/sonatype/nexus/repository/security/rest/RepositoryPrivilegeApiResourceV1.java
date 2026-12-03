@@ -14,10 +14,10 @@ package org.sonatype.nexus.repository.security.rest;
 
 import java.util.List;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import javax.ws.rs.Path;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.ws.rs.Path;
 
+import org.sonatype.nexus.security.SecurityHelper;
 import org.sonatype.nexus.security.SecuritySystem;
 import org.sonatype.nexus.security.internal.rest.SecurityApiConstants;
 import org.sonatype.nexus.security.privilege.PrivilegeDescriptor;
@@ -27,18 +27,18 @@ import org.springframework.stereotype.Component;
  * @since 3.26
  */
 @Component
-@Singleton
 @Path(RepositoryPrivilegeApiResourceV1.RESOURCE_URI)
 public class RepositoryPrivilegeApiResourceV1
     extends RepositoryPrivilegeApiResource
 {
   static final String RESOURCE_URI = SecurityApiConstants.V1_RESOURCE_URI + "privileges";
 
-  @Inject
+  @Autowired
   public RepositoryPrivilegeApiResourceV1(
       final SecuritySystem securitySystem,
+      final SecurityHelper securityHelper,
       final List<PrivilegeDescriptor> privilegeDescriptorsList)
   {
-    super(securitySystem, privilegeDescriptorsList);
+    super(securitySystem, securityHelper, privilegeDescriptorsList);
   }
 }

@@ -14,6 +14,7 @@ package org.sonatype.nexus.security.role;
 
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import org.sonatype.nexus.security.AbstractSecurityTest;
@@ -30,7 +31,6 @@ import org.sonatype.nexus.security.user.User;
 import org.sonatype.nexus.security.user.UserSearchCriteria;
 import org.sonatype.nexus.security.user.UserStatus;
 
-import com.google.common.collect.ImmutableList;
 import org.apache.shiro.authc.UsernamePasswordToken;
 import org.apache.shiro.subject.Subject;
 import org.junit.jupiter.api.Test;
@@ -70,7 +70,7 @@ class EmptyRoleTest
     user.setRoles(Collections.singleton(new RoleIdentifier(emptyRole.getSource(), emptyRole.getRoleId())));
 
     // create the user, this user only has an empty role
-    assertThat(securitySystem.addUser(user, "test123"), notNullValue());
+    assertThat(securitySystem.addUser(user, "test1234"), notNullValue());
 
     Set<RoleIdentifier> emptyRoleSet = Collections.emptySet();
     user.setRoles(emptyRoleSet);
@@ -105,7 +105,7 @@ class EmptyRoleTest
     SecuritySystem securitySystem = this.lookup(SecuritySystem.class);
 
     RealmManager realmManager = lookup(RealmManager.class);
-    realmManager.setConfiguredRealmIds(ImmutableList.of(AuthenticatingRealmImpl.NAME, AuthorizingRealmImpl.NAME));
+    realmManager.setConfiguredRealmIds(List.of(AuthenticatingRealmImpl.NAME, AuthorizingRealmImpl.NAME));
 
     AuthorizationManager authManager = securitySystem.getAuthorizationManager("default");
 
@@ -152,7 +152,7 @@ class EmptyRoleTest
     user.setRoles(Collections.singleton(new RoleIdentifier(emptyRole.getSource(), emptyRole.getRoleId())));
 
     // create the user, this user only has an empty role
-    securitySystem.addUser(user, "test123");
+    securitySystem.addUser(user, "test1234");
 
     Set<User> userSearchResult = securitySystem.searchUsers(
         new UserSearchCriteria(null, Collections.singleton(emptyRole.getRoleId()), null));

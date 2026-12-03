@@ -12,22 +12,22 @@
  */
 package org.sonatype.nexus.coreui.internal.log;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import javax.ws.rs.Consumes;
-import javax.ws.rs.POST;
-import javax.ws.rs.Path;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.log.LogMarker;
 import org.sonatype.nexus.rest.APIConstants;
 import org.sonatype.nexus.rest.Resource;
 
 import com.google.common.base.Strings;
 import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
-import static javax.ws.rs.core.MediaType.TEXT_PLAIN;
+import static java.util.Objects.requireNonNull;
+import static jakarta.ws.rs.core.MediaType.TEXT_PLAIN;
 import org.springframework.stereotype.Component;
 
 /**
@@ -36,21 +36,21 @@ import org.springframework.stereotype.Component;
  * @since 2.7
  */
 @Component
-@Singleton
 @Path(LogResource.RESOURCE_URI)
 public class LogResource
-    extends ComponentSupport
     implements Resource
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   public static final String RESOURCE_URI = APIConstants.INTERNAL_API_PREFIX + "/logging/log";
 
   public static final String DEFAULT_MARK = "MARK";
 
   private final LogMarker logMarker;
 
-  @Inject
+  @Autowired
   public LogResource(final LogMarker logMarker) {
-    this.logMarker = checkNotNull(logMarker);
+    this.logMarker = requireNonNull(logMarker);
   }
 
   /**

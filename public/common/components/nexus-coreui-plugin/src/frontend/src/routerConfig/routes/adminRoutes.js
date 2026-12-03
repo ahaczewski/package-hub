@@ -15,12 +15,25 @@
  * Eclipse Foundation. All other trademarks are the property of their respective owners.
  */
 import { UIView } from '@uirouter/react';
-import { Permissions, CleanupPoliciesList, CleanupPoliciesForm, CapabilitiesList, CapabilitiesCreate, CapabilitiesEdit } from '@sonatype/nexus-ui-plugin';
+import {
+  Permissions,
+  CleanupPoliciesList,
+  CleanupPoliciesForm,
+  CapabilitiesList,
+  CapabilitiesCreate,
+  CapabilitiesEdit,
+  PRO_AND_COMMUNITY_EDITIONS,
+  PRO_FAMILY_EDITIONS,
+} from '@sonatype/nexus-ui-plugin';
 import { ROUTE_NAMES } from '../routeNames/routeNames';
 import { lazyLoad } from './lazyLoad';
 
 // Lazy load all route components for better code splitting
 const IqServer = lazyLoad(() => import('../../components/pages/admin/IqServer/IqServer'));
+const IqServerConnected = lazyLoad(() => import('../../components/pages/admin/IqServer/IqServerConnected'));
+const SonatypeLifecycle = lazyLoad(() => import('../../components/pages/admin/IqServer/SonatypeLifecycle'));
+const HostedRepositoriesEvaluation = lazyLoad(() => import('../../components/pages/admin/HostedRepositoriesEvaluation/HostedRepositoriesEvaluation'));
+const HostedRepositoryEvaluationGroup = lazyLoad(() => import('../../components/pages/admin/IqServer/HostedRepositoriesEvaluation'));
 const RepositoriesExt = lazyLoad(() => import('../../components/pages/admin/Repositories/RepositoriesExt'));
 const DataStoreConfiguration = lazyLoad(() => import('../../components/pages/admin/DataStoreConfiguration/DataStoreConfiguration'));
 const ProprietaryRepositories = lazyLoad(() => import('../../components/pages/admin/ProprietaryRepositories/ProprietaryRepositories'));
@@ -32,6 +45,7 @@ const UsersExt = lazyLoad(() => import('../../components/pages/admin/Users/Users
 const AnonymousSettings = lazyLoad(() => import('../../components/pages/admin/AnonymousSettings/AnonymousSettings'));
 const Realms = lazyLoad(() => import('../../components/pages/admin/Realms/Realms'));
 const UserTokens = lazyLoad(() => import('../../components/pages/admin/UserTokens/UserTokens'));
+const ServiceAccountTokens = lazyLoad(() => import('../../components/pages/admin/ServiceAccountTokens/ServiceAccountTokens'));
 const CrowdSettings = lazyLoad(() => import('../../components/pages/admin/CrowdSettings/CrowdSettings'));
 const SamlConfiguration = lazyLoad(() => import('../../components/pages/admin/SamlConfiguration/SamlConfiguration'));
 const OAuth2Configuration = lazyLoad(() => import('../../components/pages/admin/OAuth2Configuration/OAuth2Configuration'));
@@ -40,12 +54,14 @@ const SystemInformation = lazyLoad(() => import('../../components/pages/admin/Sy
 const MetricHealth = lazyLoad(() => import('../../components/pages/admin/MetricHealth/MetricHealth'));
 const SupportZip = lazyLoad(() => import('../../components/pages/admin/SupportZip/SupportZip'));
 const Logs = lazyLoad(() => import('../../components/pages/admin/Logs/Logs'));
+const RecoveryMode = lazyLoad(() => import('../../components/pages/admin/RecoveryMode/RecoveryMode'));
 const Api = lazyLoad(() => import('../../components/pages/admin/Api/Api'));
 const HTTP = lazyLoad(() => import('../../components/pages/admin/Http/Http'));
 const Licensing = lazyLoad(() => import('../../components/pages/admin/Licensing/Licensing'));
-const Upgrade = lazyLoad(() => import('../../components/pages/admin/Upgrade/Upgrade'));
+
+const PreviewUiSettings = lazyLoad(() => import('@sonatype/nexus-ui-plugin').then(m => ({ default: m.PreviewUiSettings })));
 const NodesExt = lazyLoad(() => import('../../components/pages/admin/Nodes/NodesExt'));
-const Tasks = lazyLoad(() => import('../../components/pages/admin/Tasks/Tasks'));
+const TasksExtJSWrapper = lazyLoad(() => import('../../components/pages/admin/Tasks/TasksExtJSWrapper'));
 const Capabilities = lazyLoad(() => import('../../components/pages/admin/Capabilities/Capabilities'));
 const BlobStoresList = lazyLoad(() => import('../../components/pages/admin/BlobStores/BlobStoresList'));
 const BlobStoresForm = lazyLoad(() => import('../../components/pages/admin/BlobStores/BlobStoresForm'));
@@ -54,6 +70,7 @@ const AdminRepositoriesDirectoryPage = lazyLoad(() => import('../../components/p
 const AdminSecurityDirectoryPage = lazyLoad(() => import('../../components/pages/AdminSecurity/AdminSecurityDirectoryPage'));
 const AdminSystemDirectoryPage = lazyLoad(() => import('../../components/pages/AdminSystem/AdminSystemDirectoryPage'));
 const AdminSupportDirectoryPage = lazyLoad(() => import('../../components/pages/AdminSupport/AdminSupportDirectoryPage'));
+const SettingsHubClassicPage = lazyLoad(() => import('../../components/pages/admin/SettingsHub/SettingsHubClassicPage'));
 const SettingsPageLayout = lazyLoad(() => import('../../components/LeftNavigationMenu/SettingsPageLayout/SettingsPageLayout'));
 const PrivilegesList = lazyLoad(() => import('../../components/pages/admin/Privileges/PrivilegesList'));
 const PrivilegesDetails = lazyLoad(() => import('../../components/pages/admin/Privileges/PrivilegesDetails'));
@@ -96,9 +113,20 @@ export const adminRoutes = [
           Permissions.ATLAS.READ,
           Permissions.METRICS.READ,
           Permissions.LICENSING.READ,
-          Permissions.MIGRATION.READ,
         ],
       },
+    },
+  },
+
+  {
+    name: ADMIN.DIRECTORY + '.hub',
+    url: '',
+    component: SettingsHubClassicPage,
+    data: {
+      visibilityRequirements: {
+        requiresUser: true,
+      },
+      title: 'Settings',
     },
   },
 
@@ -177,7 +205,7 @@ export const adminRoutes = [
       visibilityRequirements: {
         bundle: 'nexus-pro-datastore-plugin',
         permissions: ['nexus:*'],
-        editions: ['PRO', 'COMMUNITY'],
+        editions: PRO_AND_COMMUNITY_EDITIONS,
       },
       title: ADMIN.REPOSITORY.DATASTORE.TITLE,
     },
@@ -192,6 +220,24 @@ export const adminRoutes = [
         permissions: [Permissions.SETTINGS.READ],
       },
       title: ADMIN.REPOSITORY.PROPRIETARY.TITLE,
+    },
+  },
+
+  // Global Distribution has no ExtJS view; classic URLs redirect to the preview page. Keep the gate in
+  // sync with previewAdminRoutes.js.
+  {
+    name: ADMIN.REPOSITORY.GLOBAL_DISTRIBUTION.ROOT,
+    url: '/global-distribution',
+    redirectTo: 'preview.admin.repository.globaldistribution',
+    data: {
+      title: ADMIN.REPOSITORY.GLOBAL_DISTRIBUTION.TITLE,
+      visibilityRequirements: {
+        requiresAnyPermission: [
+          Permissions.SETTINGS.READ,
+          Permissions.REPOSITORY_ADMIN.READ,
+          Permissions.BLOB_STORES.READ,
+        ],
+      },
     },
   },
 
@@ -486,7 +532,7 @@ export const adminRoutes = [
     data: {
       visibilityRequirements: {
         permissions: [Permissions.USER_TOKENS_SETTINGS.READ],
-        editions: ['PRO'],
+        editions: PRO_FAMILY_EDITIONS,
         licenseValid: [
           {
             key: 'usertoken',
@@ -495,6 +541,22 @@ export const adminRoutes = [
         ],
       },
       title: ADMIN.SECURITY.USERTOKEN.TITLE,
+    },
+  },
+
+  {
+    name: ADMIN.SECURITY.SERVICE_ACCOUNT_TOKENS.ROOT,
+    url: '/satokens',
+    component: ServiceAccountTokens,
+    data: {
+      visibilityRequirements: {
+        requiresUser: true,
+        permissions: [Permissions.SERVICE_ACCOUNTS.READ],
+        // Matches the backend gate on ServiceAccountServiceImpl:
+        // @ConditionalOnEdition(pro, proPlus, enterprise, cloud).
+        editions: PRO_FAMILY_EDITIONS,
+      },
+      title: ADMIN.SECURITY.SERVICE_ACCOUNT_TOKENS.TITLE,
     },
   },
 
@@ -525,7 +587,7 @@ export const adminRoutes = [
       visibilityRequirements: {
         bundle: 'nexus-saml-plugin',
         permissions: ['nexus:*'],
-        editions: ['PRO'],
+        editions: PRO_FAMILY_EDITIONS,
       },
       title: ADMIN.SECURITY.SAML.TITLE,
     },
@@ -539,7 +601,7 @@ export const adminRoutes = [
       visibilityRequirements: {
         bundle: 'nexus-oauth2-plugin',
         permissions: ['nexus:*'],
-        editions: ['PRO'],
+        editions: PRO_FAMILY_EDITIONS,
         statesEnabled: [
           {
             key: 'oauth2Available',
@@ -572,7 +634,7 @@ export const adminRoutes = [
     data: {
       visibilityRequirements: {
         permissions: [Permissions.ATLAS.CREATE],
-        editions: ['PRO'],
+        editions: PRO_FAMILY_EDITIONS,
       },
       title: ADMIN.SUPPORT.SUPPORTREQUEST.TITLE,
     },
@@ -642,6 +704,18 @@ export const adminRoutes = [
   },
 
   {
+    name: ADMIN.SUPPORT.RECOVERY.ROOT,
+    url: '/recovery',
+    component: RecoveryMode,
+    data: {
+      visibilityRequirements: {
+        permissions: [Permissions.ADMIN],
+      },
+      title: ADMIN.SUPPORT.RECOVERY.TITLE,
+    },
+  },
+
+  {
     name: ADMIN.SUPPORT.LOGGING.ROOT,
     abstract: true,
     component: UIView,
@@ -694,7 +768,7 @@ export const adminRoutes = [
   {
     name: ADMIN.SYSTEM.TASKS.ROOT,
     url: '/tasks:taskId',
-    component: Tasks,
+    component: TasksExtJSWrapper,
     params: {
       taskId: {
         value: null,
@@ -820,28 +894,96 @@ export const adminRoutes = [
   },
 
   {
-    name: ADMIN.SYSTEM.UPGRADE.ROOT,
-    url: '/upgrade',
-    component: Upgrade,
+    name: ADMIN.SYSTEM.PREVIEWUI.ROOT,
+    url: '/previewui',
+    component: PreviewUiSettings,
     data: {
       visibilityRequirements: {
-        permissions: [Permissions.MIGRATION.READ],
-        capability: 'migration',
+        permissions: [Permissions.SETTINGS.READ],
       },
-      title: ADMIN.SYSTEM.UPGRADE.TITLE,
+      title: ADMIN.SYSTEM.PREVIEWUI.TITLE,
     },
   },
 
   // === iq ===
   {
     name: ADMIN.IQ.ROOT,
-    url: '/iq',
+    url: '/iq?fromConnected',
     component: IqServer,
+    params: {
+      fromConnected: {
+        value: null,
+        squash: true,
+      },
+    },
     data: {
       visibilityRequirements: {
         permissions: [Permissions.SETTINGS.READ],
       },
       title: ADMIN.IQ.TITLE,
+    },
+  },
+
+  {
+    name: ADMIN.IQ.CONNECTED,
+    url: '/iq/connected',
+    component: IqServerConnected,
+    data: {
+      visibilityRequirements: {
+        permissions: [Permissions.SETTINGS.READ],
+        statesEnabled: [
+          {
+            key: 'hostedRepositoryEvaluationEnabled',
+            defaultValue: false,
+          },
+        ],
+      },
+      title: ADMIN.IQ.TITLE,
+    },
+  },
+
+  {
+    name: ADMIN.IQ.SONATYPE_LIFECYCLE.ROOT,
+    url: '/iq/sonatype-lifecycle',
+    component: SonatypeLifecycle,
+    data: {
+      visibilityRequirements: {
+        permissions: [Permissions.SETTINGS.READ],
+        statesEnabled: [
+          {
+            key: 'hostedRepositoryEvaluationEnabled',
+            defaultValue: true,
+          },
+        ],
+      },
+      title: ADMIN.IQ.SONATYPE_LIFECYCLE.TITLE,
+    },
+  },
+
+  {
+    name: ADMIN.IQ.HOSTED_REPOS_EVAL.ROOT,
+    url: '/iq/sonatype-lifecycle/hosted-repos-eval?activeTab',
+    component: HostedRepositoryEvaluationGroup,
+    params: {
+      activeTab: {
+        value: null,
+        squash: true,
+        dynamic: true,
+      },
+    },
+    data: {
+      visibilityRequirements: {
+        // requiresUser only — permission enforcement is server-side (nexus:settings:read),
+        // and the page renders a permission-denied banner on 403 (CLM-49697).
+        requiresUser: true,
+        statesEnabled: [
+          {
+            key: 'hostedRepositoryEvaluationEnabled',
+            defaultValue: false,
+          },
+        ],
+      },
+      title: ADMIN.IQ.HOSTED_REPOS_EVAL.TITLE,
     },
   },
 ];

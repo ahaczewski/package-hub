@@ -14,25 +14,27 @@ package org.sonatype.nexus.siesta.internal.resteasy;
 
 import java.io.IOException;
 
-import javax.ws.rs.container.ContainerRequestContext;
-import javax.ws.rs.container.ContainerResponseContext;
-import javax.ws.rs.container.ContainerResponseFilter;
-import javax.ws.rs.core.CacheControl;
+import jakarta.ws.rs.container.ContainerRequestContext;
+import jakarta.ws.rs.container.ContainerResponseContext;
+import jakarta.ws.rs.container.ContainerResponseFilter;
+import jakarta.ws.rs.core.CacheControl;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.rest.NotCacheable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static javax.ws.rs.core.HttpHeaders.CACHE_CONTROL;
-import static javax.ws.rs.core.HttpHeaders.EXPIRES;
+import static jakarta.ws.rs.core.HttpHeaders.CACHE_CONTROL;
+import static jakarta.ws.rs.core.HttpHeaders.EXPIRES;
 
 /**
  * @since 3.36
  */
 @NotCacheable
 public class NotCacheableResponseFilter
-    extends ComponentSupport
     implements ContainerResponseFilter
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final String PRAGMA = "Pragma";
 
   private static final String NO_CACHE = "no-cache";

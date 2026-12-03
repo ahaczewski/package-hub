@@ -17,10 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.blobstore.api.BlobStore;
 import org.sonatype.nexus.blobstore.api.BlobStoreConfiguration;
 import org.sonatype.nexus.blobstore.quota.BlobStoreQuota;
@@ -28,8 +25,10 @@ import org.sonatype.nexus.blobstore.quota.BlobStoreQuotaResult;
 import org.sonatype.nexus.blobstore.quota.BlobStoreQuotaService;
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.rest.ValidationErrorsException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.util.Optional.ofNullable;
 import static org.sonatype.nexus.blobstore.quota.BlobStoreQuotaSupport.ROOT_KEY;
 import static org.sonatype.nexus.blobstore.quota.BlobStoreQuotaSupport.TYPE_KEY;
@@ -41,16 +40,16 @@ import org.springframework.stereotype.Component;
  * @since 3.14
  */
 @Component
-@Singleton
 public class BlobStoreQuotaServiceImpl
-    extends ComponentSupport
     implements BlobStoreQuotaService
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final Map<String, BlobStoreQuota> quotas;
 
-  @Inject
+  @Autowired
   public BlobStoreQuotaServiceImpl(final List<BlobStoreQuota> quotasList) {
-    this.quotas = QualifierUtil.buildQualifierBeanMap(checkNotNull(quotasList));
+    this.quotas = QualifierUtil.buildQualifierBeanMap(requireNonNull(quotasList));
   }
 
   @Override
@@ -80,7 +79,7 @@ public class BlobStoreQuotaServiceImpl
   @Nullable
   @Override
   public BlobStoreQuotaResult checkQuota(final BlobStore blobStore) {
-    checkNotNull(blobStore);
+    requireNonNull(blobStore);
     BlobStoreConfiguration config = blobStore.getBlobStoreConfiguration();
 
     return getQuota(config).map(quota -> {

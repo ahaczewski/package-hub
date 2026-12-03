@@ -16,7 +16,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.common.collect.NestedAttributesMap;
 import org.sonatype.nexus.content.maven.store.Maven2ComponentData;
 import org.sonatype.nexus.content.maven.store.Maven2ComponentStore;
@@ -30,7 +29,9 @@ import org.junit.Before;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
+import org.junit.runner.RunWith;
 import org.mockito.Mock;
+import org.mockito.junit.MockitoJUnitRunner;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.collection.IsMapContaining.hasEntry;
@@ -54,8 +55,9 @@ import static org.sonatype.nexus.repository.maven.internal.Attributes.P_POM_NAME
 import static org.sonatype.nexus.repository.maven.internal.Attributes.P_VERSION;
 import static org.sonatype.nexus.repository.maven.internal.Maven2Format.NAME;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class MavenAttributesHelperTest
-    extends TestSupport
+
 {
   private static final String PACKAGING = "PACKAGING";
 
@@ -164,6 +166,48 @@ public class MavenAttributesHelperTest
     verify(fluentComponent).attributes(eq(OVERLAY), eq(NAME), attributesValueCaptor.capture());
     Map<String, String> map = attributesValueCaptor.getValue();
     assertThat(map, hasEntry(P_PACKAGING, "jar"));
+  }
+
+  @Test
+  public void shouldTruncatePomNameAndDescriptionWhenExceedingMaxLength() {
+    String oversizedName = "a".repeat(10_001);
+    String oversizedDescription = "b".repeat(10_001);
+
+    mockComponent();
+    when(model.getPackaging()).thenReturn(PACKAGING);
+    when(model.getName()).thenReturn(oversizedName);
+    when(model.getDescription()).thenReturn(oversizedDescription);
+    when(fluentComponent.attributes(NAME)).thenReturn(aNestedAttributesMap());
+
+    MavenAttributesHelper.setMavenAttributes(componentStore, fluentComponent, coordinates, Optional.of(model), 1);
+
+    verify(fluentComponent).attributes(eq(OVERLAY), eq(NAME), attributesValueCaptor.capture());
+    Map<String, String> map = attributesValueCaptor.getValue();
+    assertThat(map.get(P_POM_NAME).length(), is(10_000));
+    assertThat(map.get(P_POM_DESCRIPTION).length(), is(10_000));
+    assertThat(map.get(P_POM_NAME), is("a".repeat(10_000)));
+    assertThat(map.get(P_POM_DESCRIPTION), is("b".repeat(10_000)));
+  }
+
+  @Test
+  public void shouldNotTruncatePomNameAndDescriptionWhenAtMaxLength() {
+    String exactLengthName = "a".repeat(10_000);
+    String exactLengthDescription = "b".repeat(10_000);
+
+    mockComponent();
+    when(model.getPackaging()).thenReturn(PACKAGING);
+    when(model.getName()).thenReturn(exactLengthName);
+    when(model.getDescription()).thenReturn(exactLengthDescription);
+    when(fluentComponent.attributes(NAME)).thenReturn(aNestedAttributesMap());
+
+    MavenAttributesHelper.setMavenAttributes(componentStore, fluentComponent, coordinates, Optional.of(model), 1);
+
+    verify(fluentComponent).attributes(eq(OVERLAY), eq(NAME), attributesValueCaptor.capture());
+    Map<String, String> map = attributesValueCaptor.getValue();
+    assertThat(map.get(P_POM_NAME).length(), is(10_000));
+    assertThat(map.get(P_POM_DESCRIPTION).length(), is(10_000));
+    assertThat(map.get(P_POM_NAME), is(exactLengthName));
+    assertThat(map.get(P_POM_DESCRIPTION), is(exactLengthDescription));
   }
 
   private void assertGroupArtifactVersionSet(final int mapSize, final Map<String, String> map) {

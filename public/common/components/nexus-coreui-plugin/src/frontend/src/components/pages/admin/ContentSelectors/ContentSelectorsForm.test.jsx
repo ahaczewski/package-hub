@@ -11,7 +11,7 @@
  * Eclipse Foundation. All other trademarks are the property of their respective owners.
  */
 import React from 'react';
-import {screen, waitFor, render, waitForElementToBeRemoved} from '@testing-library/react';
+import {screen, waitFor, render, waitForElementToBeRemoved, fireEvent} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {when} from 'jest-when';
 import {act} from 'react-dom/test-utils';
@@ -296,10 +296,28 @@ describe('ContentSelectorsForm', function() {
 
     axios.put.mockReturnValue(Promise.resolve());
 
-    ExtJS.requestConfirmation.mockReturnValue(CONFIRM);
     userEvent.click(deleteButton());
 
-    expect(selectors.queryFormError()).not.toBeInTheDocument();
+    // Modal should appear
+    await waitFor(() => {
+      expect(screen.getByText('Delete content selector?')).toBeInTheDocument();
+    });
+
+    // Acknowledgement word changed to sentence-case "Delete" — NEXUS-53356.
+    const input = screen.getByPlaceholderText('Type "Delete" to confirm');
+    fireEvent.change(input, { target: { value: 'Delete' } });
+
+    // Click modal's delete button
+    await waitFor(() => {
+      const deleteButtons = screen.getAllByRole('button', { name: /^delete$/i });
+      const modalDeleteButton = deleteButtons.find(btn => btn.textContent === 'Delete' && !btn.disabled);
+      expect(modalDeleteButton).toBeDefined();
+    });
+
+    const deleteButtons = screen.getAllByRole('button', { name: /^delete$/i });
+    const modalDeleteButton = deleteButtons.find(btn => btn.textContent === 'Delete' && !btn.disabled);
+    fireEvent.click(modalDeleteButton);
+
     await waitFor(() => expect(axios.delete).toBeCalledWith(`service/rest/v1/security/content-selectors/${itemId}`));
 
     // expect onDone is called
@@ -480,6 +498,59 @@ describe('ContentSelectorsForm', function() {
       expect(type()).toHaveTextContent('CSEL');
       expect(description()).toHaveTextContent('test content selector with format raw');
       expect(expression()).toHaveTextContent('format == "raw"');
+    });
+  });
+
+  describe('Analytics IDs', function() {
+    it('has nxrm-content-selector-delete analytics ID on delete button in edit mode', async function() {
+      const itemId = 'test';
+      axios.get.mockImplementation((url) => {
+        if (url === `service/rest/v1/security/content-selectors/${itemId}`) {
+          return Promise.resolve({
+            data: {
+              'name': itemId,
+              'type': 'csel',
+              'description': 'description',
+              'expression': 'format == "raw"'
+            }
+          });
+        } else if (url === 'service/rest/internal/ui/repositories?withAll=true&withFormats=true') {
+          return Promise.resolve({data: []});
+        }
+      });
+
+      renderEditView(itemId);
+
+      await waitForElementToBeRemoved(selectors.queryLoadingMask());
+
+      const deleteButtons = screen.getAllByRole('button', {name: /delete/i});
+      const formDeleteButton = deleteButtons.find(btn => btn.closest('form') || btn.closest('.nxrm-content-selectors-form'));
+      expect(formDeleteButton).toHaveAttribute('data-analytics-id', 'nxrm-content-selector-delete');
+    });
+
+    it('has nxrm-content-selector-preview analytics ID on preview button', async function() {
+      const itemId = 'test';
+      axios.get.mockImplementation((url) => {
+        if (url === `service/rest/v1/security/content-selectors/${itemId}`) {
+          return Promise.resolve({
+            data: {
+              'name': itemId,
+              'type': 'csel',
+              'description': 'description',
+              'expression': 'format == "raw"'
+            }
+          });
+        } else if (url === 'service/rest/internal/ui/repositories?withAll=true&withFormats=true') {
+          return Promise.resolve({data: []});
+        }
+      });
+
+      renderEditView(itemId);
+
+      await waitForElementToBeRemoved(selectors.queryLoadingMask());
+
+      const previewButton = screen.getByRole('button', {name: UIStrings.CONTENT_SELECTORS.PREVIEW.BUTTON});
+      expect(previewButton).toHaveAttribute('data-analytics-id', 'nxrm-content-selector-preview');
     });
   });
 });

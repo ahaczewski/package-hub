@@ -16,16 +16,17 @@ import org.sonatype.nexus.repository.raw.internal.RawFormat;
 import org.sonatype.nexus.repository.rest.api.model.GroupAttributes;
 import org.sonatype.nexus.repository.rest.api.model.GroupRepositoryApiRequest;
 import org.sonatype.nexus.repository.rest.api.model.StorageAttributes;
+import org.sonatype.nexus.swagger.EditionVisibility;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonFilter;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-
-import static org.sonatype.nexus.repository.raw.ContentDisposition.ATTACHMENT;
 
 /**
  * @since 3.24
  */
+@JsonFilter(EditionVisibility.NAME)
 @JsonIgnoreProperties({"format", "type"})
 public class RawGroupRepositoryApiRequest
     extends GroupRepositoryApiRequest
@@ -41,7 +42,7 @@ public class RawGroupRepositoryApiRequest
       @JsonProperty("raw") final RawAttributes raw)
   {
     super(name, RawFormat.NAME, online, storage, group);
-    this.raw = raw != null ? raw : new RawAttributes(ATTACHMENT);
+    this.raw = raw;
   }
 
   public RawAttributes getRaw() {

@@ -22,7 +22,6 @@ import java.util.concurrent.TimeoutException;
 
 import javax.annotation.Nullable;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.quartz.internal.QuartzSchedulerSPI;
 import org.sonatype.nexus.scheduling.Task;
 import org.sonatype.nexus.scheduling.TaskState;
@@ -31,9 +30,11 @@ import org.sonatype.nexus.scheduling.schedule.Schedule;
 import com.google.common.base.Throwables;
 import org.quartz.JobExecutionContext;
 import org.quartz.JobKey;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Preconditions.checkState;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.scheduling.TaskState.RUNNING_CANCELED;
 import static org.sonatype.nexus.scheduling.TaskState.RUNNING_STARTING;
 
@@ -45,9 +46,10 @@ import static org.sonatype.nexus.scheduling.TaskState.RUNNING_STARTING;
  * @since 3.0
  */
 public class QuartzTaskFuture
-    extends ComponentSupport
     implements Future<Object>
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   /**
    * Key used in job execution context to stick future in.
    */
@@ -59,7 +61,7 @@ public class QuartzTaskFuture
 
   private final String taskLogName;
 
-  private final Date startedAt;
+  private final Date scheduledAt;
 
   private final Schedule startedBy;
 
@@ -71,6 +73,8 @@ public class QuartzTaskFuture
 
   private volatile TaskState runState;
 
+  private volatile Date startedAt;
+
   private Exception exception;
 
   private Object result;
@@ -79,15 +83,15 @@ public class QuartzTaskFuture
       final QuartzSchedulerSPI scheduler,
       final JobKey jobKey,
       final String taskLogName,
-      final Date startedAt,
+      final Date scheduledAt,
       final Schedule startedBy,
       @Nullable final String triggerSource)
   {
-    this.scheduler = checkNotNull(scheduler);
-    this.jobKey = checkNotNull(jobKey);
-    this.taskLogName = checkNotNull(taskLogName);
-    this.startedAt = checkNotNull(startedAt);
-    this.startedBy = checkNotNull(startedBy);
+    this.scheduler = requireNonNull(scheduler);
+    this.jobKey = requireNonNull(jobKey);
+    this.taskLogName = requireNonNull(taskLogName);
+    this.scheduledAt = requireNonNull(scheduledAt);
+    this.startedBy = requireNonNull(startedBy);
     this.triggerSource = triggerSource;
     this.countDownLatch = new CountDownLatch(1);
     this.runState = RUNNING_STARTING;
@@ -96,7 +100,7 @@ public class QuartzTaskFuture
   // TODO: Sort out public access for non-overrides, may be better off as package-private
 
   public void setJobExecutingThread(final Thread thread) {
-    this.jobExecutingThread = checkNotNull(thread);
+    this.jobExecutingThread = requireNonNull(thread);
   }
 
   public void setResult(final Object result, final Exception exception) {
@@ -106,8 +110,14 @@ public class QuartzTaskFuture
     countDownLatch.countDown();
   }
 
+  public Date getScheduledAt() {
+    return new Date(scheduledAt.getTime());
+  }
+
   public Date getStartedAt() {
-    return startedAt;
+    Date effectiveStart;
+    effectiveStart = startedAt != null ? startedAt : scheduledAt;
+    return new Date(effectiveStart.getTime());
   }
 
   public Schedule getStartedBy() {
@@ -123,6 +133,16 @@ public class QuartzTaskFuture
         "Illegal run state transition: %s -> %s", this.runState, runState);
 
     log.debug("Task {} : {} runState transition {} -> {}", jobKey.getName(), taskLogName, this.runState, runState);
+
+    // Capture the actual start time when task transitions to RUNNING state
+    if (runState == TaskState.RUNNING && startedAt == null) {
+      synchronized (this) {
+        if (startedAt == null) {
+          startedAt = new Date();
+        }
+      }
+    }
+
     this.runState = runState;
   }
 

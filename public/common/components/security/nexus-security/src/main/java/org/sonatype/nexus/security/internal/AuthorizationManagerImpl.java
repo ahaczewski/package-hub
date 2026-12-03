@@ -12,16 +12,14 @@
  */
 package org.sonatype.nexus.security.internal;
 
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.event.EventAware;
 import org.sonatype.nexus.common.event.EventHelper;
 import org.sonatype.nexus.common.event.EventManager;
@@ -46,14 +44,14 @@ import org.sonatype.nexus.security.role.RoleCreatedEvent;
 import org.sonatype.nexus.security.role.RoleDeletedEvent;
 import org.sonatype.nexus.security.role.RoleUpdatedEvent;
 
-import com.google.common.collect.Maps;
-import com.google.common.collect.Sets;
 import com.google.common.eventbus.Subscribe;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.distributed.event.service.api.EventType.CREATED;
 import static org.sonatype.nexus.distributed.event.service.api.EventType.DELETED;
 import static org.sonatype.nexus.distributed.event.service.api.EventType.UPDATED;
@@ -65,12 +63,12 @@ import static org.sonatype.nexus.security.internal.DefaultRealmConstants.DEFAULT
  */
 @Component
 @Qualifier(DEFAULT_USER_SOURCE)
-@Singleton
 @Primary
 public class AuthorizationManagerImpl
-    extends ComponentSupport
     implements AuthorizationManager, EventAware
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   public static final String SOURCE = DEFAULT_USER_SOURCE;
 
   private final SecurityConfigurationManager configuration;
@@ -79,7 +77,7 @@ public class AuthorizationManagerImpl
 
   private final List<PrivilegeDescriptor> privilegeDescriptors;
 
-  @Inject
+  @Autowired
   public AuthorizationManagerImpl(
       final SecurityConfigurationManager configuration,
       final EventManager eventManager,
@@ -87,7 +85,7 @@ public class AuthorizationManagerImpl
   {
     this.configuration = configuration;
     this.eventManager = eventManager;
-    this.privilegeDescriptors = checkNotNull(privilegeDescriptors);
+    this.privilegeDescriptors = requireNonNull(privilegeDescriptors);
   }
 
   @Override
@@ -108,8 +106,8 @@ public class AuthorizationManagerImpl
     target.setSource(DEFAULT_USER_SOURCE);
     target.setDescription(source.getDescription());
     target.setReadOnly(source.isReadOnly());
-    target.setPrivileges(Sets.newHashSet(source.getPrivileges()));
-    target.setRoles(Sets.newHashSet(source.getRoles()));
+    target.setPrivileges(new HashSet<>(source.getPrivileges()));
+    target.setRoles(new HashSet<>(source.getRoles()));
     return target;
   }
 
@@ -122,17 +120,17 @@ public class AuthorizationManagerImpl
     target.setReadOnly(source.isReadOnly());
 
     if (source.getPrivileges() != null) {
-      target.setPrivileges(Sets.newHashSet(source.getPrivileges()));
+      target.setPrivileges(new HashSet<>(source.getPrivileges()));
     }
     else {
-      target.setPrivileges(Sets.<String>newHashSet());
+      target.setPrivileges(new HashSet<>());
     }
 
     if (source.getRoles() != null) {
-      target.setRoles(Sets.newHashSet(source.getRoles()));
+      target.setRoles(new HashSet<>(source.getRoles()));
     }
     else {
-      target.setRoles(Sets.<String>newHashSet());
+      target.setRoles(new HashSet<>());
     }
 
     return target;
@@ -147,7 +145,7 @@ public class AuthorizationManagerImpl
     target.setReadOnly(source.isReadOnly());
     target.setType(source.getType());
     if (source.getProperties() != null) {
-      target.setProperties(Maps.newHashMap(source.getProperties()));
+      target.setProperties(new HashMap<>(source.getProperties()));
     }
 
     return target;
@@ -161,7 +159,7 @@ public class AuthorizationManagerImpl
     target.setDescription(source.getDescription());
     target.setReadOnly(source.isReadOnly());
     target.setType(source.getType());
-    target.setProperties(Maps.newHashMap(source.getProperties()));
+    target.setProperties(new HashMap<>(source.getProperties()));
 
     // expose permission string representation
     PrivilegeDescriptor descriptor = descriptor(source.getType());
@@ -368,7 +366,7 @@ public class AuthorizationManagerImpl
     if (!EventHelper.isReplicating()) {
       return;
     }
-    checkNotNull(event);
+    requireNonNull(event);
 
     String roleId = event.getRoleId();
     EventType eventType = event.getEventType();
@@ -393,7 +391,7 @@ public class AuthorizationManagerImpl
     if (!EventHelper.isReplicating()) {
       return;
     }
-    checkNotNull(event);
+    requireNonNull(event);
 
     String privilegeId = event.getPrivilegeId();
     EventType eventType = event.getEventType();

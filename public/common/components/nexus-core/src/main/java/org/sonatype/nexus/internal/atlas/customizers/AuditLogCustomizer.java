@@ -16,18 +16,17 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.log.LogManager;
 import org.sonatype.nexus.supportzip.GeneratedContentSourceSupport;
 import org.sonatype.nexus.supportzip.SupportBundle;
 import org.sonatype.nexus.supportzip.SupportBundleCustomizer;
 
 import org.apache.commons.io.FileUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.supportzip.SupportBundle.ContentSource.Priority.LOW;
 import static org.sonatype.nexus.supportzip.SupportBundle.ContentSource.Type.AUDITLOG;
 import org.springframework.stereotype.Component;
@@ -38,16 +37,16 @@ import org.springframework.stereotype.Component;
  * @since 3.16
  */
 @Component
-@Singleton
 public class AuditLogCustomizer
-    extends ComponentSupport
     implements SupportBundleCustomizer
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final LogManager logManager;
 
-  @Inject
+  @Autowired
   public AuditLogCustomizer(final LogManager logManager) {
-    this.logManager = checkNotNull(logManager);
+    this.logManager = requireNonNull(logManager);
   }
 
   @Override

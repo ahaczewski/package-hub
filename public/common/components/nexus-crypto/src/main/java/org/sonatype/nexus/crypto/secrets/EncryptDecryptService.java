@@ -13,31 +13,30 @@
 package org.sonatype.nexus.crypto.secrets;
 
 import java.util.Base64;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.crypto.internal.PbeCipherFactory;
 import org.sonatype.nexus.crypto.internal.PbeCipherFactory.PbeCipher;
 import org.sonatype.nexus.crypto.secrets.internal.EncryptionKeyList.SecretEncryptionKey;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import org.springframework.stereotype.Component;
 
 @Component
-@Singleton
 public class EncryptDecryptService
-    extends ComponentSupport
     implements EncryptDecrypt<String, String, String>
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final PbeCipherFactory pbeCipherFactory;
 
   private String secret = "changeme";
 
-  @Inject
+  @Autowired
   public EncryptDecryptService(final PbeCipherFactory pbeCipherFactory) {
-    this.pbeCipherFactory = checkNotNull(pbeCipherFactory);
+    this.pbeCipherFactory = requireNonNull(pbeCipherFactory);
   }
 
   @Override

@@ -26,9 +26,8 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.annotations.VisibleForTesting;
-import com.google.common.collect.Maps;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * POJO {@link BlobStoreConfiguration} for tests only
@@ -90,15 +89,15 @@ public class MockBlobStoreConfiguration
 
   @Override
   public NestedAttributesMap attributes(final String key) {
-    checkNotNull(key);
+    requireNonNull(key);
 
     if (attributes == null) {
-      attributes = Maps.newHashMap();
+      attributes = new HashMap<>();
     }
 
     Map<String, Object> map = attributes.get(key);
     if (map == null) {
-      map = Maps.newHashMap();
+      map = new HashMap<>();
       attributes.put(key, map);
     }
 

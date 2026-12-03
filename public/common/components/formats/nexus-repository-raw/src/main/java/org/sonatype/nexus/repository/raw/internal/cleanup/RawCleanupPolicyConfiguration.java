@@ -14,8 +14,6 @@ package org.sonatype.nexus.repository.raw.internal.cleanup;
 
 import java.util.Map;
 
-import jakarta.inject.Singleton;
-
 import org.sonatype.nexus.cleanup.config.CleanupPolicyConfiguration;
 import org.sonatype.nexus.repository.raw.internal.RawFormat;
 
@@ -25,6 +23,8 @@ import static org.sonatype.nexus.cleanup.config.CleanupPolicyConstants.IS_PREREL
 import static org.sonatype.nexus.cleanup.config.CleanupPolicyConstants.LAST_BLOB_UPDATED_KEY;
 import static org.sonatype.nexus.cleanup.config.CleanupPolicyConstants.LAST_DOWNLOADED_KEY;
 import static org.sonatype.nexus.cleanup.config.CleanupPolicyConstants.REGEX_KEY;
+import static org.sonatype.nexus.cleanup.config.CleanupPolicyConstants.RETAIN_KEY;
+import static org.sonatype.nexus.cleanup.config.CleanupPolicyConstants.RETAIN_SORT_BY_KEY;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Qualifier;
 
@@ -33,15 +33,18 @@ import org.springframework.beans.factory.annotation.Qualifier;
  */
 @Component
 @Qualifier(RawFormat.NAME)
-@Singleton
 public class RawCleanupPolicyConfiguration
     implements CleanupPolicyConfiguration
 {
   @Override
   public Map<String, Boolean> getConfiguration() {
-    return ImmutableMap.of(LAST_BLOB_UPDATED_KEY, true,
-        LAST_DOWNLOADED_KEY, true,
-        IS_PRERELEASE_KEY, false,
-        REGEX_KEY, true);
+    return ImmutableMap.<String, Boolean>builder()
+        .put(LAST_BLOB_UPDATED_KEY, true)
+        .put(LAST_DOWNLOADED_KEY, true)
+        .put(IS_PRERELEASE_KEY, false)
+        .put(REGEX_KEY, true)
+        .put(RETAIN_KEY, false)
+        .put(RETAIN_SORT_BY_KEY, false)
+        .build();
   }
 }

@@ -15,13 +15,14 @@ package org.sonatype.nexus.rapture.internal.security;
 import java.io.IOException;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.util.Date;
 import java.util.Optional;
-import javax.servlet.ServletException;
-import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.Cookie;
-import javax.servlet.http.HttpServlet;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.annotation.WebServlet;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.sonatype.nexus.common.event.EventManager;
 import org.sonatype.nexus.common.text.Strings2;
@@ -33,8 +34,7 @@ import org.sonatype.nexus.security.jwt.JwtSessionRevocationService;
 import com.auth0.jwt.interfaces.Claim;
 import com.auth0.jwt.interfaces.DecodedJWT;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.apache.shiro.SecurityUtils;
 import org.apache.shiro.subject.Subject;
 import org.slf4j.Logger;
@@ -46,12 +46,13 @@ import org.springframework.stereotype.Component;
 import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.net.HttpHeaders.X_FRAME_OPTIONS;
 import static java.util.Arrays.stream;
-import static javax.servlet.http.HttpServletResponse.SC_NO_CONTENT;
+import static jakarta.servlet.http.HttpServletResponse.SC_NO_CONTENT;
 import static org.sonatype.nexus.common.app.FeatureFlags.JWT_ENABLED;
 import static org.sonatype.nexus.common.app.FeatureFlags.NXSESSIONID_SECURE_COOKIE_NAMED_VALUE;
 import static org.sonatype.nexus.rapture.internal.security.SessionServlet.SESSION_MP;
 import static org.sonatype.nexus.security.JwtHelper.JWT_COOKIE_NAME;
 import static org.sonatype.nexus.security.JwtHelper.REALM;
+import static org.sonatype.nexus.security.JwtHelper.USER;
 import static org.sonatype.nexus.security.JwtHelper.USER_SESSION_ID;
 import static org.sonatype.nexus.servlet.XFrameOptions.DENY;
 
@@ -65,7 +66,6 @@ import static org.sonatype.nexus.servlet.XFrameOptions.DENY;
  */
 @WebServlet(SESSION_MP)
 @Component
-@Singleton
 @ConditionalOnProperty(name = JWT_ENABLED, havingValue = "true")
 public class JwtServlet
     extends HttpServlet
@@ -82,7 +82,7 @@ public class JwtServlet
 
   private final JwtSessionRevocationService jwtSessionRevocationService;
 
-  @Inject
+  @Autowired
   public JwtServlet(
       @Value("${nexus-context-path:#{null}}") final String contextPath,
       final EventManager eventManager,
@@ -128,7 +128,15 @@ public class JwtServlet
       final HttpServletResponse response) throws ServletException, IOException
   {
     Subject subject = SecurityUtils.getSubject();
-    String username = subject.getPrincipal().toString();
+    Object principal = subject.getPrincipal();
+
+    if (principal == null) {
+      log.warn("Subject principal is null during logout (likely OIDC flow), attempting JWT-based cleanup");
+      handleNullPrincipalLogout(request, response);
+      return;
+    }
+
+    String username = principal.toString();
     log.debug("Deleting token for user: {}", username);
 
     // Extract and revoke the JWT session before logging out
@@ -142,7 +150,7 @@ public class JwtServlet
     checkState(!subject.isAuthenticated());
     checkState(!subject.isRemembered());
 
-    Cookie cookie = new Cookie(JWT_COOKIE_NAME, "null");
+    Cookie cookie = new Cookie(JWT_COOKIE_NAME, "");
     cookie.setPath(contextPath);
     cookie.setMaxAge(0);
     // see JwtHelper#createCookie
@@ -152,6 +160,28 @@ public class JwtServlet
     response.setStatus(SC_NO_CONTENT);
 
     // Silence warnings about "clickjacking" (even though it doesn't actually apply to API calls)
+    response.setHeader(X_FRAME_OPTIONS, DENY);
+  }
+
+  /**
+   * Handle logout when Shiro principal is null (e.g., after OIDC logout filter).
+   * Extracts user information from JWT cookie and performs cleanup.
+   */
+  private void handleNullPrincipalLogout(
+      final HttpServletRequest request,
+      final HttpServletResponse response)
+  {
+    // Still revoke the JWT session using data from the cookie itself
+    revokeJwtSessionFromCookie(request);
+
+    // Still clear the cookie on the client
+    Cookie cookie = new Cookie(JWT_COOKIE_NAME, "null");
+    cookie.setPath(contextPath);
+    cookie.setMaxAge(0);
+    cookie.setSecure(request.isSecure() && cookieSecure);
+    response.addCookie(cookie);
+
+    response.setStatus(SC_NO_CONTENT);
     response.setHeader(X_FRAME_OPTIONS, DENY);
   }
 
@@ -184,8 +214,13 @@ public class JwtServlet
         if (!userSessionIdClaim.isNull() && !realmClaim.isNull()) {
           String userSessionId = userSessionIdClaim.asString();
           String userSource = realmClaim.asString();
+          Date expiresAtDate = decodedJwt.getExpiresAt();
+          if (expiresAtDate == null) {
+            log.warn("JWT token for user {} does not have an expiration claim", username);
+            return;
+          }
           OffsetDateTime expiresAt = OffsetDateTime.ofInstant(
-              decodedJwt.getExpiresAt().toInstant(),
+              expiresAtDate.toInstant(),
               ZoneId.systemDefault());
 
           jwtSessionRevocationService.revokeSession(userSessionId, username, userSource, expiresAt);
@@ -205,6 +240,57 @@ public class JwtServlet
     }
     else {
       log.debug("No JWT cookie found during logout for user {}", username);
+    }
+  }
+
+  /**
+   * Revoke JWT session using data from the JWT cookie itself.
+   * This is used when the Shiro principal is null (e.g., after OIDC logout).
+   */
+  private void revokeJwtSessionFromCookie(final HttpServletRequest request) {
+    if (jwtHelper == null || jwtSessionRevocationService == null) {
+      return;
+    }
+
+    Cookie[] cookies = request.getCookies();
+    if (cookies == null) {
+      return;
+    }
+
+    Optional<String> jwtToken = stream(cookies)
+        .filter(cookie -> cookie.getName().equals(JWT_COOKIE_NAME))
+        .map(Cookie::getValue)
+        .filter(value -> !Strings2.isEmpty(value))
+        .findFirst();
+
+    if (jwtToken.isPresent()) {
+      try {
+        DecodedJWT decodedJwt = jwtHelper.verifyJwt(jwtToken.get());
+        Claim userSessionIdClaim = decodedJwt.getClaim(USER_SESSION_ID);
+        Claim realmClaim = decodedJwt.getClaim(REALM);
+        Claim userClaim = decodedJwt.getClaim(USER);
+
+        if (!userSessionIdClaim.isNull() && !realmClaim.isNull() && !userClaim.isNull()) {
+          String userSessionId = userSessionIdClaim.asString();
+          String username = userClaim.asString();
+          String userSource = realmClaim.asString();
+          Date expiresAtDate = decodedJwt.getExpiresAt();
+          if (expiresAtDate == null) {
+            log.warn("JWT token does not have an expiration claim, skipping revocation during null-principal logout");
+            return;
+          }
+          OffsetDateTime expiresAt = OffsetDateTime.ofInstant(
+              expiresAtDate.toInstant(), ZoneId.systemDefault());
+
+          jwtSessionRevocationService.revokeSession(userSessionId, username, userSource, expiresAt);
+          log.debug("JWT session revoked during null-principal logout: username={}, sessionId={}",
+              username, userSessionId);
+        }
+      }
+      catch (Exception e) {
+        log.warn("Could not verify JWT during null-principal logout: {}. Cookie will still be cleared.",
+            e.getMessage());
+      }
     }
   }
 }

@@ -12,14 +12,13 @@
  */
 package org.sonatype.nexus.utils.httpclient;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.capability.CapabilityReference;
 import org.sonatype.nexus.common.app.ApplicationVersion;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -28,10 +27,10 @@ import org.springframework.stereotype.Component;
  * @since 3.0
  */
 @Component
-@Singleton
 public class UserAgentGenerator
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final String PAU = "; pau)";
 
   private static final String PAE = "; pae)";
@@ -44,9 +43,9 @@ public class UserAgentGenerator
 
   private String edition;
 
-  @Inject
+  @Autowired
   public UserAgentGenerator(final ApplicationVersion applicationVersion) {
-    this.applicationVersion = checkNotNull(applicationVersion);
+    this.applicationVersion = requireNonNull(applicationVersion);
   }
 
   public String generate() {

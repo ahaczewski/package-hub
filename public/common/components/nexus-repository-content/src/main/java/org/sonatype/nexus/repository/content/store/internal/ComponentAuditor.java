@@ -14,8 +14,6 @@ package org.sonatype.nexus.repository.content.store.internal;
 
 import java.util.Arrays;
 import java.util.Map;
-import jakarta.inject.Singleton;
-
 import org.sonatype.nexus.audit.AuditData;
 import org.sonatype.nexus.audit.AuditorSupport;
 import org.sonatype.nexus.common.event.EventAware;
@@ -28,6 +26,7 @@ import org.sonatype.nexus.repository.content.event.component.ComponentEvent;
 import org.sonatype.nexus.repository.content.event.component.ComponentKindEvent;
 import org.sonatype.nexus.repository.content.event.component.ComponentsPurgedAuditEvent;
 import org.sonatype.nexus.repository.content.event.component.ComponentPurgedEvent;
+import org.sonatype.nexus.repository.content.event.component.ComponentRestoredEvent;
 import org.sonatype.nexus.repository.content.event.component.ComponentUpdatedEvent;
 
 import com.google.common.eventbus.AllowConcurrentEvents;
@@ -39,7 +38,6 @@ import com.google.common.eventbus.Subscribe;
  * @since 3.27
  */
 @org.springframework.stereotype.Component
-@Singleton
 public class ComponentAuditor
     extends AuditorSupport
     implements EventAware
@@ -49,6 +47,7 @@ public class ComponentAuditor
   public ComponentAuditor() {
     registerType(ComponentCreatedEvent.class, CREATED_TYPE);
     registerType(ComponentDeletedEvent.class, DELETED_TYPE);
+    registerType(ComponentRestoredEvent.class, RESTORED_TYPE);
     registerType(ComponentPurgedEvent.class, PURGE_TYPE);
     registerType(ComponentsPurgedAuditEvent.class, PURGE_TYPE);
     registerType(ComponentUpdatedEvent.class, UPDATED_TYPE);
@@ -127,7 +126,7 @@ public class ComponentAuditor
     if (attributesEvent != null) {
       attributes.put("attribute.change", attributesEvent.getChange());
       attributes.put("attribute.key", attributesEvent.getKey());
-      attributes.put("attribute.value", attributesEvent.getValue());
+      attributesEvent.getValue().ifPresent(v -> attributes.put("attribute.value", v));
     }
     return data;
   }

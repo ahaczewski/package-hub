@@ -48,9 +48,25 @@ Ext.define('NX.controller.Copy', {
         }
       }
     });
+
+    // Raw HTML button (not an Ext component). Must use a DOM-level delegate, not the component: listener domain.
+    Ext.getBody().on('click', me.onCopyWidgetClick, me, { delegate: 'button.nx-copy-widget' });
   },
 
   copyToClipboard: function() {
     this.getCopyModal().close();
+  },
+
+  onCopyWidgetClick: function(e) {
+    var button = e.getTarget('button.nx-copy-widget');
+    if (!button) {
+      return;
+    }
+    var copyText = button.getAttribute('data-copy-text'),
+        repoFormat = button.getAttribute('data-repo-format');
+    Ext.widget('nx-copywindow', {
+      copyText: copyText,
+      repoFormat: repoFormat
+    });
   }
 });

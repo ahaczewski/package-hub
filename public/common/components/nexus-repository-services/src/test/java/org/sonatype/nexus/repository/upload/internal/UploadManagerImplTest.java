@@ -15,14 +15,15 @@ package org.sonatype.nexus.repository.upload.internal;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.common.event.EventManager;
 import org.sonatype.nexus.repository.Format;
@@ -47,14 +48,13 @@ import org.sonatype.nexus.repository.view.payloads.TempBlob;
 import org.sonatype.nexus.rest.ValidationErrorXO;
 import org.sonatype.nexus.rest.ValidationErrorsException;
 
-import org.apache.commons.fileupload.FileUploadException;
+import org.apache.commons.fileupload2.core.FileUploadException;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
-import com.google.common.collect.Lists;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
@@ -76,9 +76,11 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.junit.runner.RunWith;
+import org.mockito.junit.MockitoJUnitRunner;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class UploadManagerImplTest
-    extends TestSupport
 {
   private UploadManagerImpl underTest;
 
@@ -167,7 +169,7 @@ public class UploadManagerImplTest
     uploadedForm.putFile("asset1", field);
     when(blobStoreAwareMultipartHelper.parse(isNotNull(), isNotNull())).thenReturn(uploadedForm);
 
-    List<String> assetPaths = Lists.newArrayList("/asset/path/1", "/asset/path/2");
+    List<String> assetPaths = new ArrayList<>(Arrays.asList("/asset/path/1", "/asset/path/2"));
     UploadResponse uploadResponse = mock(UploadResponse.class);
     when(uploadResponse.getAssetPaths()).thenReturn(assetPaths);
     when(handlerA.handle(isNotNull(), isNotNull())).thenReturn(uploadResponse);
@@ -235,6 +237,22 @@ public class UploadManagerImplTest
   public void testHandle_offlineRepository() throws IOException {
     when(configuration.isOnline()).thenReturn(false);
     expectExceptionOnUpload(repository, "Repository offline");
+  }
+
+  @Test
+  public void testHandle_fileUploadExceptionPropagatesUnwrapped() throws IOException, FileUploadException {
+    FileUploadException thrown = new FileUploadException(
+        "Invalid filename in multipart/form-data upload (field 'asset1'): evil\\0.zip at index 4: ...");
+    when(blobStoreAwareMultipartHelper.parse(isNotNull(), isNotNull())).thenThrow(thrown);
+
+    try {
+      underTest.handle(repository, request);
+      fail("Expected FileUploadException to propagate from handle()");
+    }
+    catch (FileUploadException caught) {
+      assertThat(caught, is(thrown));
+      assertThat(caught.getMessage(), equalTo(thrown.getMessage()));
+    }
   }
 
   private void expectExceptionOnUpload(final Repository repository, final String message) throws IOException {

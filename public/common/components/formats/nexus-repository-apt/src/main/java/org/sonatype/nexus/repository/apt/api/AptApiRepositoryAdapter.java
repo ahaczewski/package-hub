@@ -22,7 +22,7 @@ import org.sonatype.nexus.repository.routing.RoutingRuleStore;
 import org.sonatype.nexus.repository.types.HostedType;
 import org.sonatype.nexus.repository.types.ProxyType;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
@@ -36,7 +36,7 @@ import org.springframework.stereotype.Component;
 public class AptApiRepositoryAdapter
     extends SimpleApiRepositoryAdapter
 {
-  @Inject
+  @Autowired
   public AptApiRepositoryAdapter(final RoutingRuleStore routingRuleStore) {
     super(routingRuleStore);
   }
@@ -60,9 +60,10 @@ public class AptApiRepositoryAdapter
             getComponentAttributes(repository));
       case ProxyType.NAME:
         return new AptProxyApiRepository(name, url, online,
-            getHostedStorageAttributes(repository),
+            getStorageAttributes(repository),
             getCleanupPolicyAttributes(repository),
             createAptProxyRepositoriesAttributes(repository),
+            createAptSigningRepositoriesAttributes(repository),
             getProxyAttributes(repository),
             getNegativeCacheAttributes(repository),
             getHttpClientAttributes(repository),
@@ -80,8 +81,7 @@ public class AptApiRepositoryAdapter
   private AptSigningRepositoriesAttributes createAptSigningRepositoriesAttributes(final Repository repository) {
     NestedAttributesMap aptAttributes = repository.getConfiguration().attributes("aptSigning");
     String keypair = aptAttributes.get("keypair", String.class);
-    String passphrase = aptAttributes.get("passphrase", String.class);
-    if (!Strings2.isBlank(passphrase)) {
+    if (!Strings2.isBlank(keypair)) {
       return new AptSigningRepositoriesAttributes(keypair, null);
     }
     return null;
@@ -91,6 +91,7 @@ public class AptApiRepositoryAdapter
     NestedAttributesMap aptAttributes = repository.getConfiguration().attributes(AptFormat.NAME);
     String distribution = aptAttributes.get("distribution", String.class);
     Boolean flat = aptAttributes.get("flat", Boolean.class);
-    return new AptProxyRepositoriesAttributes(distribution, flat);
+    Boolean enforceDistribution = aptAttributes.get("enforceDistribution", Boolean.class);
+    return new AptProxyRepositoriesAttributes(distribution, flat, enforceDistribution);
   }
 }

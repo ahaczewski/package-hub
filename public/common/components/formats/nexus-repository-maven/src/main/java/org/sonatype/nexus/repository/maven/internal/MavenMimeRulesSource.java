@@ -13,16 +13,15 @@
 package org.sonatype.nexus.repository.maven.internal;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.mime.MimeRule;
 import org.sonatype.nexus.mime.MimeRulesSource;
 import org.sonatype.nexus.repository.maven.MavenPath;
 import org.sonatype.nexus.repository.view.ContentTypes;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Qualifier;
 
@@ -33,11 +32,11 @@ import org.springframework.beans.factory.annotation.Qualifier;
  */
 @Component
 @Qualifier(Maven2Format.NAME)
-@Singleton
 public class MavenMimeRulesSource
-    extends ComponentSupport
     implements MimeRulesSource
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   /**
    * Maven POMs.
    */
@@ -80,9 +79,9 @@ public class MavenMimeRulesSource
 
   private final Maven2MavenPathParser mavenPathParser;
 
-  @Inject
+  @Autowired
   public MavenMimeRulesSource(final Maven2MavenPathParser mavenPathParser) {
-    this.mavenPathParser = checkNotNull(mavenPathParser);
+    this.mavenPathParser = requireNonNull(mavenPathParser);
   }
 
   @Nullable

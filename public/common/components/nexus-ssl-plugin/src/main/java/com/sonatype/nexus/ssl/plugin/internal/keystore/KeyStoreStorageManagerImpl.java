@@ -17,9 +17,7 @@ import java.util.Optional;
 
 import javax.annotation.Nullable;
 
-import com.google.common.collect.ImmutableList;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import org.sonatype.nexus.common.entity.EntityVersion;
 import org.sonatype.nexus.datastore.ConfigStoreSupport;
@@ -29,6 +27,8 @@ import org.sonatype.nexus.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
+import static org.sonatype.nexus.common.collect.MoreCollections.toImmutableList;
+
 /**
  * MyBatis {@link PersistentKeyStoreStorageManager} implementation.
  *
@@ -36,12 +36,11 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @Qualifier(KeyStoreManagerImpl.NAME)
-@Singleton
 public class KeyStoreStorageManagerImpl
     extends ConfigStoreSupport<KeyStoreDAO>
     implements PersistentKeyStoreStorageManager
 {
-  @Inject
+  @Autowired
   public KeyStoreStorageManagerImpl(final DataSessionSupplier sessionSupplier) {
     super(sessionSupplier);
   }
@@ -70,7 +69,7 @@ public class KeyStoreStorageManagerImpl
   @Transactional
   @Override
   public List<KeyStoreData> browse() {
-    return ImmutableList.copyOf(dao().browse());
+    return toImmutableList(dao().browse());
   }
 
   private static KeyStoreDataEvent event(final String keyStoreName) {

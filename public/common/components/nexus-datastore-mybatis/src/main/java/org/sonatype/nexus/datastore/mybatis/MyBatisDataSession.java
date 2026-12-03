@@ -12,6 +12,8 @@
  */
 package org.sonatype.nexus.datastore.mybatis;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.sonatype.nexus.datastore.api.DataAccess;
@@ -21,8 +23,7 @@ import org.sonatype.nexus.transaction.TransactionSupport;
 
 import org.apache.ibatis.session.SqlSession;
 
-import static com.google.common.base.Preconditions.checkNotNull;
-import static com.google.common.collect.Lists.newArrayList;
+import static java.util.Objects.requireNonNull;
 
 /**
  * MyBatis {@link DataSession}.
@@ -38,7 +39,7 @@ public final class MyBatisDataSession
   private Actions actions = new Actions();
 
   public MyBatisDataSession(final SqlSession session) {
-    this.session = checkNotNull(session);
+    this.session = requireNonNull(session);
   }
 
   @Override
@@ -105,7 +106,7 @@ public final class MyBatisDataSession
       return hook;
     }
     else if (hooks instanceof Runnable) {
-      return newArrayList(hooks, hook);
+      return new ArrayList<>(Arrays.asList(hooks, hook));
     }
     else {
       ((List<Runnable>) hooks).add(hook);

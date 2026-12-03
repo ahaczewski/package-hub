@@ -16,18 +16,20 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.function.Predicate;
 
-import javax.validation.ValidationException;
-import javax.validation.Validator;
+import jakarta.validation.ValidationException;
+import jakarta.validation.Validator;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.capability.Capability;
 import org.sonatype.nexus.capability.CapabilityDescriptor;
 import org.sonatype.nexus.capability.CapabilityDescriptor.ValidationMode;
 import org.sonatype.nexus.capability.CapabilityDescriptorRegistry;
 import org.sonatype.nexus.capability.CapabilityEvent;
+import org.sonatype.nexus.capability.CapabilityEventQueue;
 import org.sonatype.nexus.capability.CapabilityFactory;
 import org.sonatype.nexus.capability.CapabilityFactoryRegistry;
 import org.sonatype.nexus.capability.CapabilityIdentity;
@@ -38,7 +40,6 @@ import org.sonatype.nexus.common.event.EventManager;
 import org.sonatype.nexus.common.scheduling.PeriodicJobService;
 import org.sonatype.nexus.crypto.secrets.Secret;
 import org.sonatype.nexus.crypto.secrets.SecretsService;
-import org.sonatype.nexus.crypto.secrets.SecretsStore;
 import org.sonatype.nexus.formfields.Encrypted;
 import org.sonatype.nexus.formfields.FormField;
 import org.sonatype.nexus.formfields.PasswordFormField;
@@ -47,7 +48,6 @@ import org.sonatype.nexus.internal.capability.storage.CapabilityStorageItem;
 import org.sonatype.nexus.internal.capability.storage.CapabilityStorageItemData;
 
 import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.Maps;
 import jakarta.inject.Provider;
 import org.apache.shiro.SecurityUtils;
 import org.apache.shiro.subject.Subject;
@@ -57,10 +57,10 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.ExpectedException;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
-import org.mockito.invocation.InvocationOnMock;
 import org.mockito.stubbing.Answer;
 
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -75,25 +75,20 @@ import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.doNothing;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 import static org.sonatype.nexus.capability.CapabilityIdentity.capabilityIdentity;
+import static org.sonatype.nexus.capability.CapabilityReferenceFilterBuilder.capabilities;
 import static org.sonatype.nexus.capability.CapabilityType.capabilityType;
+import org.junit.runner.RunWith;
+import org.mockito.junit.MockitoJUnitRunner;
 
 /**
  * {@link DefaultCapabilityRegistry} UTs.
  *
  * @since capabilities 2.0
  */
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class DefaultCapabilityRegistryTest
-    extends TestSupport
 {
 
   static final CapabilityType CAPABILITY_TYPE = capabilityType("test");
@@ -107,6 +102,9 @@ public class DefaultCapabilityRegistryTest
   private EventManager eventManager;
 
   @Mock
+  private CapabilityEventQueue eventQueue;
+
+  @Mock
   private CapabilityStorage capabilityStorage;
 
   @Mock
@@ -116,19 +114,20 @@ public class DefaultCapabilityRegistryTest
   private CapabilityDescriptor capabilityDescriptor;
 
   @Mock
-  private SecretsStore secretsStore;
-
-  @Mock
   private PeriodicJobService periodicJobService;
 
   private DefaultCapabilityRegistry underTest;
 
+  @Captor
   private ArgumentCaptor<CapabilityEvent> rec;
 
   private Map<Integer, Secret> secrets = new HashMap<>();
 
   @Mock
   private SecretsService secretsService;
+
+  @Mock
+  private Secret secret;
 
   private MockedStatic<SecurityUtils> mockStatic;
 
@@ -149,16 +148,15 @@ public class DefaultCapabilityRegistryTest
     });
     when(secretsService.from(any()))
         .thenAnswer(invocation -> secrets.get(Integer.valueOf(invocation.getArgument(0, String.class))));
+    when(secretsService.exists(any())).thenAnswer(invocation -> {
+      String secretId = invocation.getArgument(0, String.class);
+      // Mock to return true for any valid secret ID format for backwards compatibility
+      // In real usage, this would check the actual store
+      return secretId != null && secretId.matches("_\\d+");
+    });
 
     factory = mock(CapabilityFactory.class);
-    when(factory.create()).thenAnswer(new Answer<Capability>()
-    {
-      @Override
-      public Capability answer(final InvocationOnMock invocation) throws Throwable {
-        return mock(Capability.class);
-      }
-
-    });
+    when(factory.create()).thenAnswer((Answer<Capability>) invocation -> mock(Capability.class));
 
     final CapabilityFactoryRegistry capabilityFactoryRegistry = mock(CapabilityFactoryRegistry.class);
     when(capabilityFactoryRegistry.get(CAPABILITY_TYPE)).thenReturn(factory);
@@ -172,14 +170,25 @@ public class DefaultCapabilityRegistryTest
     when(vchf.create(Mockito.<DefaultCapabilityReference>any())).thenReturn(
         mock(ValidityConditionHandler.class));
 
+    ValidatorProvider validatorProvider = mock(ValidatorProvider.class);
+    when(validatorProvider.get()).thenReturn(mock(Validator.class));
+
+    underTest = new DefaultCapabilityRegistry(
+        capabilityStorage,
+        capabilityFactoryRegistry,
+        capabilityDescriptorRegistry,
+        eventManager,
+        eventQueue,
+        achf,
+        vchf,
+        secretsService,
+        validatorProvider);
+    underTest.start();
+
+    reset(capabilityStorage);
+
     when(capabilityStorage.add(Mockito.<CapabilityStorageItem>any())).thenAnswer(
-        new Answer<CapabilityIdentity>()
-        {
-          @Override
-          public CapabilityIdentity answer(final InvocationOnMock invocationOnMock) throws Throwable {
-            return capabilityIdentity(String.valueOf(random.nextLong()));
-          }
-        });
+        (Answer<CapabilityIdentity>) invocationOnMock -> capabilityIdentity(String.valueOf(random.nextLong())));
 
     when(capabilityStorage.newStorageItem(anyInt(), any(), anyBoolean(), any(), any()))
         .thenAnswer(i -> {
@@ -193,22 +202,6 @@ public class DefaultCapabilityRegistryTest
 
           return item;
         });
-
-    ValidatorProvider validatorProvider = mock(ValidatorProvider.class);
-    when(validatorProvider.get()).thenReturn(mock(Validator.class));
-
-    underTest = new DefaultCapabilityRegistry(
-        capabilityStorage,
-        capabilityFactoryRegistry,
-        capabilityDescriptorRegistry,
-        eventManager,
-        achf,
-        vchf,
-        secretsService,
-        secretsStore,
-        validatorProvider);
-
-    rec = ArgumentCaptor.forClass(CapabilityEvent.class);
   }
 
   @After
@@ -226,7 +219,7 @@ public class DefaultCapabilityRegistryTest
     final CapabilityReference reference = underTest.add(CAPABILITY_TYPE, true, null, null);
     assertThat(reference, is(not(nullValue())));
 
-    verify(eventManager, atLeastOnce()).post(rec.capture());
+    verify(eventQueue).post(rec.capture());
     assertThat(rec.getValue(), is(instanceOf(CapabilityEvent.Created.class)));
     assertThat(rec.getValue().getReference(), is(equalTo(reference)));
   }
@@ -243,7 +236,7 @@ public class DefaultCapabilityRegistryTest
 
     assertThat(reference1, is(equalTo(reference)));
 
-    verify(eventManager, atLeastOnce()).post(rec.capture());
+    verify(eventQueue, times(2)).post(rec.capture());
     assertThat(rec.getAllValues().get(0), is(instanceOf(CapabilityEvent.Created.class)));
     assertThat(rec.getAllValues().get(0).getReference(), is(equalTo(reference1)));
     assertThat(rec.getAllValues().get(1), is(instanceOf(CapabilityEvent.AfterRemove.class)));
@@ -303,6 +296,37 @@ public class DefaultCapabilityRegistryTest
     assertThat(references, hasSize(2));
   }
 
+  /**
+   * Get only the capabilities accepted by a {@link Predicate} filter.
+   *
+   * @throws Exception unexpected
+   */
+  @Test
+  public void getWithFilter() throws Exception {
+    final CapabilityReference first = underTest.add(CAPABILITY_TYPE, true, null, null);
+    underTest.add(CAPABILITY_TYPE, true, null, null);
+
+    final Predicate<CapabilityReference> onlyFirst = ref -> ref.context().id().equals(first.context().id());
+    final Collection<? extends CapabilityReference> references = underTest.get(onlyFirst);
+
+    assertThat(references, hasSize(1));
+    assertThat(references.iterator().next().context().id(), is(first.context().id()));
+  }
+
+  /**
+   * Get capabilities using the {@code capabilities()} reference filter.
+   *
+   * @throws Exception unexpected
+   */
+  @Test
+  public void getWithReferenceFilter() throws Exception {
+    underTest.add(CAPABILITY_TYPE, true, null, null);
+    underTest.add(CAPABILITY_TYPE, true, null, null);
+
+    assertThat(underTest.get(capabilities().withType(CAPABILITY_TYPE).includeNotExposed()), hasSize(2));
+    assertThat(underTest.get(capabilities().withType(capabilityType("other")).includeNotExposed()), hasSize(0));
+  }
+
   private interface ValidatorProvider
       extends Provider<Validator>
   {
@@ -316,7 +340,7 @@ public class DefaultCapabilityRegistryTest
    */
   @Test
   public void load() throws Exception {
-    final Map<String, String> oldProps = Maps.newHashMap();
+    final Map<String, String> oldProps = new HashMap<>();
     oldProps.put("p1", "v1");
     oldProps.put("p2", "v2");
 
@@ -348,7 +372,7 @@ public class DefaultCapabilityRegistryTest
    */
   @Test
   public void loadWhenVersionChanged() throws Exception {
-    final Map<String, String> oldProps = Maps.newHashMap();
+    final Map<String, String> oldProps = new HashMap<>();
     oldProps.put("p1", "v1");
     oldProps.put("p2", "v2");
 
@@ -364,7 +388,7 @@ public class DefaultCapabilityRegistryTest
     when(capabilityDescriptorRegistry.get(CAPABILITY_TYPE)).thenReturn(descriptor);
     when(descriptor.version()).thenReturn(1);
 
-    final Map<String, String> newProps = Maps.newHashMap();
+    final Map<String, String> newProps = new HashMap<>();
     oldProps.put("p1", "v1-converted");
     oldProps.put("p3", "v3");
 
@@ -390,7 +414,7 @@ public class DefaultCapabilityRegistryTest
    */
   @Test
   public void loadWhenVersionChangedAndConversionFails() throws Exception {
-    final Map<String, String> oldProps = Maps.newHashMap();
+    final Map<String, String> oldProps = new HashMap<>();
     oldProps.put("p1", "v1");
     oldProps.put("p2", "v2");
 
@@ -463,7 +487,7 @@ public class DefaultCapabilityRegistryTest
    */
   @Test
   public void loadWithEncryptedProperty() throws Exception {
-    Map<String, String> properties = Maps.newHashMap();
+    Map<String, String> properties = new HashMap<>();
     String encryptedValue = secretsService.encryptMaven("", "bar".toCharArray(), "").getId();
     properties.put("foo", encryptedValue);
 
@@ -480,13 +504,17 @@ public class DefaultCapabilityRegistryTest
 
     underTest.load();
 
-    ArgumentCaptor<Object> ebRec = ArgumentCaptor.forClass(Object.class);
+    ArgumentCaptor<CapabilityEvent> ebRec = ArgumentCaptor.forClass(CapabilityEvent.class);
 
-    verify(eventManager, atLeastOnce()).post(ebRec.capture());
+    verify(eventQueue, atLeastOnce()).post(ebRec.capture());
     // Properties should contain encrypted value, NOT decrypted
-    assertThat(
-        ((CapabilityEvent) ebRec.getAllValues().get(0)).getReference().context().properties().get("foo"),
-        is(encryptedValue));
+    List<CapabilityEvent> events = ebRec.getAllValues()
+        .stream()
+        .filter(CapabilityEvent.class::isInstance)
+        .map(CapabilityEvent.class::cast)
+        .toList();
+
+    assertThat(events.get(0).getReference().context().properties().get("foo"), is(encryptedValue));
   }
 
   /**
@@ -515,7 +543,7 @@ public class DefaultCapabilityRegistryTest
    */
   @Test
   public void loadWhenPropertiesAreInvalid() throws Exception {
-    final Map<String, String> oldProps = Maps.newHashMap();
+    final Map<String, String> oldProps = new HashMap<>();
     oldProps.put("bad", "data");
     final CapabilityStorageItem item = new CapabilityStorageItemData();
     item.setVersion(0);
@@ -551,7 +579,7 @@ public class DefaultCapabilityRegistryTest
    */
   @Test
   public void loadWhenCapabilityIsNotUnique() throws Exception {
-    final Map<String, String> oldProps = Maps.newHashMap();
+    final Map<String, String> oldProps = new HashMap<>();
     oldProps.put("duplicate", "data");
 
     final CapabilityStorageItem item = new CapabilityStorageItemData();
@@ -591,7 +619,7 @@ public class DefaultCapabilityRegistryTest
     when(descriptor.formFields()).thenReturn(Collections.singletonList(
         new PasswordFormField("password", "password", "Sensitive field", FormField.MANDATORY)));
 
-    final Map<String, String> oldProps = Maps.newHashMap();
+    final Map<String, String> oldProps = new HashMap<>();
     oldProps.put("p1", "v1");
     oldProps.put("p2", "v2");
     oldProps.put("password", secretsService.encryptMaven("", "admin123".toCharArray(), "").getId());
@@ -623,6 +651,63 @@ public class DefaultCapabilityRegistryTest
     assertEquals("v2a", properties.get("p2"));
     // Password should remain encrypted in properties - NOT automatically decrypted
     assertEquals(encryptedPassword, properties.get("password"));
+  }
+
+  @Test
+  public void refreshReferencesOfTypeUsesScopedStorageQueryOnly() {
+    CapabilityDescriptor descriptor = mock(CapabilityDescriptor.class);
+    when(capabilityDescriptorRegistry.get(CAPABILITY_TYPE)).thenReturn(descriptor);
+    when(descriptor.formFields()).thenReturn(Collections.singletonList(
+        new PasswordFormField("password", "password", "Sensitive field", FormField.MANDATORY)));
+
+    final Map<String, String> props = new HashMap<>();
+    props.put("p1", "v1");
+    props.put("password", secretsService.encryptMaven("", "admin123".toCharArray(), "").getId());
+
+    final CapabilityStorageItem item = new CapabilityStorageItemData();
+    item.setVersion(0);
+    item.setType(CAPABILITY_TYPE.toString());
+    item.setEnabled(true);
+    item.setProperties(props);
+    CapabilityIdentity fooId = capabilityIdentity("foo");
+    when(capabilityStorage.getAllByType(CAPABILITY_TYPE.toString())).thenReturn(ImmutableMap.of(fooId, item));
+
+    underTest.pullAndRefreshReferencesOfType(CAPABILITY_TYPE);
+
+    assertThat(underTest.getAll(), hasSize(1));
+    assertEquals("v1", underTest.getAll().iterator().next().properties().get("p1"));
+    // materialized via the scoped by-type query, never the full-table read
+    verify(capabilityStorage).getAllByType(CAPABILITY_TYPE.toString());
+    verify(capabilityStorage, never()).getAll();
+  }
+
+  @Test
+  public void refreshReferencesOfTypeSkipsTheStorageQueryWhenTypeAlreadyPresent() {
+    CapabilityDescriptor descriptor = mock(CapabilityDescriptor.class);
+    when(capabilityDescriptorRegistry.get(CAPABILITY_TYPE)).thenReturn(descriptor);
+    when(descriptor.formFields()).thenReturn(Collections.singletonList(
+        new PasswordFormField("password", "password", "Sensitive field", FormField.MANDATORY)));
+
+    final Map<String, String> props = new HashMap<>();
+    props.put("p1", "v1");
+    props.put("password", secretsService.encryptMaven("", "admin123".toCharArray(), "").getId());
+
+    final CapabilityStorageItem item = new CapabilityStorageItemData();
+    item.setVersion(0);
+    item.setType(CAPABILITY_TYPE.toString());
+    item.setEnabled(true);
+    item.setProperties(props);
+    CapabilityIdentity fooId = capabilityIdentity("foo");
+    when(capabilityStorage.getAllByType(CAPABILITY_TYPE.toString())).thenReturn(ImmutableMap.of(fooId, item));
+
+    // First call materializes the capability of this type from the DB.
+    underTest.pullAndRefreshReferencesOfType(CAPABILITY_TYPE);
+    // A second call (as concurrent auth threads would make during the HA create->use window) finds the type
+    // already present under the lock and must skip the DB read -- at most one getAllByType() per populate.
+    underTest.pullAndRefreshReferencesOfType(CAPABILITY_TYPE);
+
+    assertThat(underTest.getAll(), hasSize(1));
+    verify(capabilityStorage, times(1)).getAllByType(CAPABILITY_TYPE.toString());
   }
 
   @Test
@@ -675,10 +760,86 @@ public class DefaultCapabilityRegistryTest
     when(descriptor.formFields()).thenReturn(Collections.singletonList(
         new PasswordFormField("foo", "foo", "?", FormField.OPTIONAL)));
 
-    Map<String, String> properties = Maps.newHashMap();
+    Map<String, String> properties = new HashMap<>();
     properties.put("foo", secretValue);
 
     return underTest.add(CAPABILITY_TYPE, true, null, properties);
+  }
+
+  @Test
+  public void addWithPreExistingSecretId_formatValid_stillProcesses() throws Exception {
+    final CapabilityDescriptor descriptor = mock(CapabilityDescriptor.class);
+    when(capabilityDescriptorRegistry.get(CAPABILITY_TYPE)).thenReturn(descriptor);
+    when(descriptor.formFields()).thenReturn(Collections.singletonList(
+        new PasswordFormField("foo", "foo", "?", FormField.OPTIONAL)));
+
+    // When the value matches the secret ID pattern (_\\d+) and exists in store, it is treated as encrypted
+    Map<String, String> properties = new HashMap<>();
+    properties.put("foo", "_123");
+
+    underTest.add(CAPABILITY_TYPE, true, null, properties);
+
+    // secretsService.exists("_123") returns true (mocked), so isExistingSecretId() returns true
+    // and the value is stored as-is without re-encryption
+    ArgumentCaptor<CapabilityStorageItem> csiRec = ArgumentCaptor.forClass(CapabilityStorageItem.class);
+    verify(capabilityStorage).add(csiRec.capture());
+    assertThat(csiRec.getValue().getProperties().get("foo"), is("_123"));
+  }
+
+  @Test
+  public void addWithPreExistingSecretId_secretNotInStore_stillEncrypts() throws Exception {
+    final CapabilityDescriptor descriptor = mock(CapabilityDescriptor.class);
+    when(capabilityDescriptorRegistry.get(CAPABILITY_TYPE)).thenReturn(descriptor);
+    when(descriptor.formFields()).thenReturn(Collections.singletonList(
+        new PasswordFormField("foo", "foo", "?", FormField.OPTIONAL)));
+
+    // Override the global exists() mock so that "_999" is NOT found in the store
+    doReturn(false).when(secretsService).exists("_999");
+
+    Map<String, String> properties = new HashMap<>();
+    properties.put("foo", "_999");
+
+    underTest.add(CAPABILITY_TYPE, true, null, properties);
+
+    // secretsService.exists("_999") returns false, so isExistingSecretId() returns false
+    // and the value is re-encrypted via encryptMaven
+    verify(secretsService).encryptMaven("capabilities", "_999".toCharArray(), "testuser");
+  }
+
+  @Test
+  public void addWithPlaintextPassword_stillEncrypts() throws Exception {
+    final CapabilityDescriptor descriptor = mock(CapabilityDescriptor.class);
+    when(capabilityDescriptorRegistry.get(CAPABILITY_TYPE)).thenReturn(descriptor);
+    when(descriptor.formFields()).thenReturn(Collections.singletonList(
+        new PasswordFormField("foo", "foo", "?", FormField.OPTIONAL)));
+
+    Map<String, String> properties = new HashMap<>();
+    properties.put("foo", "mypassword");
+
+    underTest.add(CAPABILITY_TYPE, true, null, properties);
+
+    ArgumentCaptor<CapabilityStorageItem> csiRec = ArgumentCaptor.forClass(CapabilityStorageItem.class);
+    verify(capabilityStorage).add(csiRec.capture());
+    assertThat(csiRec.getValue().getProperties().get("foo"), is("0"));
+    verify(secretsService).encryptMaven("capabilities", "mypassword".toCharArray(), "testuser");
+  }
+
+  @Test
+  public void addWithNonSecretUnderscorePrefixedValue_stillEncrypts() throws Exception {
+    final CapabilityDescriptor descriptor = mock(CapabilityDescriptor.class);
+    when(capabilityDescriptorRegistry.get(CAPABILITY_TYPE)).thenReturn(descriptor);
+    when(descriptor.formFields()).thenReturn(Collections.singletonList(
+        new PasswordFormField("foo", "foo", "?", FormField.OPTIONAL)));
+
+    Map<String, String> properties = new HashMap<>();
+    properties.put("foo", "_notanumber");
+
+    underTest.add(CAPABILITY_TYPE, true, null, properties);
+
+    ArgumentCaptor<CapabilityStorageItem> csiRec = ArgumentCaptor.forClass(CapabilityStorageItem.class);
+    verify(capabilityStorage).add(csiRec.capture());
+    assertThat(csiRec.getValue().getProperties().get("foo"), is(not("_notanumber")));
+    verify(secretsService).encryptMaven("capabilities", "_notanumber".toCharArray(), "testuser");
   }
 
   /**
@@ -695,7 +856,7 @@ public class DefaultCapabilityRegistryTest
     assertThat(originalSecretId, is("0"));
 
     // Update with the same encrypted secret ID (simulating UI returning the secret ID unchanged)
-    Map<String, String> updateProps = Maps.newHashMap();
+    Map<String, String> updateProps = new HashMap<>();
     updateProps.put("foo", originalSecretId);
 
     underTest.update(reference.context().id(), true, null, updateProps);
@@ -724,7 +885,7 @@ public class DefaultCapabilityRegistryTest
     assertThat(originalSecretId, is("0"));
 
     // Update with a new secret value
-    Map<String, String> updateProps = Maps.newHashMap();
+    Map<String, String> updateProps = new HashMap<>();
     updateProps.put("foo", "new-secret");
 
     underTest.update(reference.context().id(), true, null, updateProps);
@@ -751,7 +912,7 @@ public class DefaultCapabilityRegistryTest
     when(descriptor.formFields()).thenReturn(Collections.singletonList(
         new PasswordFormField("foo", "foo", "?", FormField.OPTIONAL)));
 
-    Map<String, String> properties = Maps.newHashMap();
+    Map<String, String> properties = new HashMap<>();
     properties.put("foo", "my-secret");
 
     // Create with empty old properties (simulated by passing empty map in encryptValuesIfNeeded)
@@ -778,7 +939,7 @@ public class DefaultCapabilityRegistryTest
     verify(capabilityStorage).add(csiRec.capture());
 
     // Update with null value for the encrypted field
-    Map<String, String> updateProps = Maps.newHashMap();
+    Map<String, String> updateProps = new HashMap<>();
     updateProps.put("foo", null);
 
     underTest.update(reference.context().id(), true, null, updateProps);
@@ -803,7 +964,7 @@ public class DefaultCapabilityRegistryTest
         new PasswordFormField("password1", "password1", "First password", FormField.OPTIONAL),
         new PasswordFormField("password2", "password2", "Second password", FormField.OPTIONAL)));
 
-    Map<String, String> properties = Maps.newHashMap();
+    Map<String, String> properties = new HashMap<>();
     properties.put("password1", "secret1");
     properties.put("password2", "secret2");
 
@@ -816,7 +977,7 @@ public class DefaultCapabilityRegistryTest
     String secret2Id = initial.getProperties().get("password2");
 
     // Update: keep password1 the same, change password2
-    Map<String, String> updateProps = Maps.newHashMap();
+    Map<String, String> updateProps = new HashMap<>();
     updateProps.put("password1", secret1Id); // Reuse existing
     updateProps.put("password2", "new-secret2"); // Change value
 
@@ -902,5 +1063,99 @@ public class DefaultCapabilityRegistryTest
     Subject subject = mock(Subject.class);
     when(subject.getPrincipal()).thenReturn(principal);
     return subject;
+  }
+
+  @Test
+  public void pullAndRefreshReferencesFromDB_addsNewCapabilitiesFromDatabase() {
+    CapabilityDescriptor descriptor = mock(CapabilityDescriptor.class);
+    when(capabilityDescriptorRegistry.get(CAPABILITY_TYPE)).thenReturn(descriptor);
+    when(descriptor.version()).thenReturn(0);
+
+    // Load registry with one existing capability
+    CapabilityStorageItem existingItem = new CapabilityStorageItemData();
+    existingItem.setVersion(0);
+    existingItem.setType(CAPABILITY_TYPE.toString());
+    existingItem.setEnabled(true);
+    existingItem.setProperties(new HashMap<>());
+    CapabilityIdentity existingId = capabilityIdentity("existing-capability");
+
+    when(capabilityStorage.getAll()).thenReturn(ImmutableMap.of(existingId, existingItem));
+    underTest.load();
+    assertThat(underTest.getAll(), hasSize(1));
+
+    // Simulate another node adding a capability to database
+    CapabilityStorageItem newItem = new CapabilityStorageItemData();
+    newItem.setVersion(0);
+    newItem.setType(CAPABILITY_TYPE.toString());
+    newItem.setEnabled(true);
+    newItem.setProperties(new HashMap<>());
+    CapabilityIdentity newId = capabilityIdentity("new-capability");
+
+    when(capabilityStorage.getAll()).thenReturn(ImmutableMap.of(existingId, existingItem, newId, newItem));
+    underTest.pullAndRefreshReferencesFromDB();
+
+    assertThat(underTest.getAll(), hasSize(2));
+  }
+
+  @Test
+  public void pullAndRefreshReferencesFromDB_removesDeletedCapabilitiesFromMemory() {
+    CapabilityDescriptor descriptor = mock(CapabilityDescriptor.class);
+    when(capabilityDescriptorRegistry.get(CAPABILITY_TYPE)).thenReturn(descriptor);
+    when(descriptor.version()).thenReturn(0);
+
+    // Load registry with two capabilities
+    CapabilityStorageItem item1 = new CapabilityStorageItemData();
+    item1.setVersion(0);
+    item1.setType(CAPABILITY_TYPE.toString());
+    item1.setEnabled(true);
+    item1.setProperties(new HashMap<>());
+    CapabilityIdentity id1 = capabilityIdentity("capability-1");
+
+    CapabilityStorageItem item2 = new CapabilityStorageItemData();
+    item2.setVersion(0);
+    item2.setType(CAPABILITY_TYPE.toString());
+    item2.setEnabled(true);
+    item2.setProperties(new HashMap<>());
+    CapabilityIdentity id2 = capabilityIdentity("capability-2");
+
+    when(capabilityStorage.getAll()).thenReturn(ImmutableMap.of(id1, item1, id2, item2));
+    underTest.load();
+    assertThat(underTest.getAll(), hasSize(2));
+
+    // Simulate another node deleting one capability from database
+    when(capabilityStorage.getAll()).thenReturn(ImmutableMap.of(id1, item1));
+    underTest.pullAndRefreshReferencesFromDB();
+
+    assertThat(underTest.getAll(), hasSize(1));
+    assertThat(underTest.get(id1), is(notNullValue()));
+    assertThat(underTest.get(id2), is(nullValue()));
+  }
+
+  /**
+   * A capability reference must be published into the shared {@code references} map BEFORE its
+   * {@code create()}/{@code load()}/{@code activate()} fire their events: handlers such as
+   * {@code CapabilityOfTypeExistsCondition} enumerate {@link org.sonatype.nexus.capability.CapabilityRegistry#getAll()}
+   * during the Created event and must find the newly-created capability, otherwise a first-of-type condition
+   * latches unsatisfied and never re-checks.
+   */
+  @Test
+  public void referenceIsPublishedBeforeItsCreatedEventFires() {
+    final Boolean[] presentWhenCreatedEventFired = {null};
+    doAnswer(inv -> {
+      Object event = inv.getArgument(0);
+      if (event instanceof CapabilityEvent.Created created) {
+        CapabilityIdentity id = created.getReference().context().id();
+        presentWhenCreatedEventFired[0] = underTest.references.containsKey(id);
+      }
+      return null;
+    }).when(eventQueue).post(any());
+
+    CapabilityReference reference = underTest.add(CAPABILITY_TYPE, true, null, null);
+
+    assertThat("Created event should have fired", presentWhenCreatedEventFired[0], is(notNullValue()));
+    assertThat("reference must be findable via getAll()/get() while its Created event fires",
+        presentWhenCreatedEventFired[0], is(true));
+    assertThat("reference remains published after it is fully built",
+        underTest.references.containsKey(reference.context().id()), is(true));
   }
 }

@@ -12,23 +12,24 @@
  */
 package org.sonatype.nexus.security;
 
+import java.util.List;
 import java.util.Set;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.security.user.NoSuchUserManagerException;
 import org.sonatype.nexus.security.user.User;
 import org.sonatype.nexus.security.user.UserManager;
 import org.sonatype.nexus.security.user.UserNotFoundException;
 import org.sonatype.nexus.security.user.UserStatus;
 
-import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import org.apache.shiro.subject.PrincipalCollection;
 import org.apache.shiro.subject.SimplePrincipalCollection;
 import org.hamcrest.CoreMatchers;
 import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 import org.mockito.Mock;
+import org.mockito.junit.MockitoJUnitRunner;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
@@ -37,8 +38,8 @@ import static org.mockito.Mockito.when;
 /**
  * Tests for {@link UserPrincipalsHelper}.
  */
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class UserPrincipalsHelperTest
-    extends TestSupport
 {
   private static final String ALPHA_REALM = "ALPHA";
 
@@ -69,7 +70,7 @@ public class UserPrincipalsHelperTest
     when(userManagerBeta.getAuthenticationRealmName()).thenReturn(BETA_REALM);
     when(userManagerBeta.listUserIds()).thenReturn(ImmutableSet.of("NoUser"));
 
-    underTest = new UserPrincipalsHelper(ImmutableList.of(userManagerAlpha, userManagerBeta));
+    underTest = new UserPrincipalsHelper(List.of(userManagerAlpha, userManagerBeta));
   }
 
   @Test

@@ -17,17 +17,26 @@ import java.io.InputStream;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.Lock;
-import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import javax.annotation.Nullable;
@@ -39,6 +48,7 @@ import org.sonatype.nexus.blobstore.DateBasedHelper.DateInterval;
 import org.sonatype.nexus.blobstore.MetricsInputStream;
 import org.sonatype.nexus.blobstore.StreamMetrics;
 import org.sonatype.nexus.blobstore.api.Blob;
+import org.sonatype.nexus.blobstore.api.BlobScanConcurrency;
 import org.sonatype.nexus.blobstore.api.BlobAttributes;
 import org.sonatype.nexus.blobstore.api.BlobId;
 import org.sonatype.nexus.blobstore.api.BlobMetrics;
@@ -46,7 +56,10 @@ import org.sonatype.nexus.blobstore.api.BlobStore;
 import org.sonatype.nexus.blobstore.api.BlobStoreConfiguration;
 import org.sonatype.nexus.blobstore.api.BlobStoreException;
 import org.sonatype.nexus.blobstore.api.BlobStoreMetrics;
+import org.sonatype.nexus.blobstore.api.BlobStoreMigrationStateProvider;
 import org.sonatype.nexus.blobstore.api.BlobStoreUsageChecker;
+import org.sonatype.nexus.blobstore.api.BlobStoreWarmingUpException;
+import org.sonatype.nexus.blobstore.api.BlobStoreWarmupConstants;
 import org.sonatype.nexus.blobstore.api.ExternalMetadata;
 import org.sonatype.nexus.blobstore.api.OperationMetrics;
 import org.sonatype.nexus.blobstore.api.OperationType;
@@ -55,7 +68,9 @@ import org.sonatype.nexus.blobstore.api.softdeleted.SoftDeletedBlobIndex;
 import org.sonatype.nexus.blobstore.metrics.MonitoringBlobStoreMetrics;
 import org.sonatype.nexus.blobstore.quota.BlobStoreQuotaUsageChecker;
 import org.sonatype.nexus.blobstore.s3.S3BlobStoreConfigurationHelper;
+import org.sonatype.nexus.common.app.FeatureFlags;
 import org.sonatype.nexus.common.log.DryRunPrefix;
+import org.sonatype.nexus.common.property.SystemPropertiesHelper;
 import org.sonatype.nexus.common.stateguard.Guarded;
 import org.sonatype.nexus.common.time.DateHelper;
 import org.sonatype.nexus.common.time.UTC;
@@ -71,9 +86,11 @@ import com.codahale.metrics.annotation.Timed;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.Iterables;
 import com.google.common.hash.HashCode;
-import jakarta.inject.Inject;
+import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import org.joda.time.DateTime;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
@@ -82,22 +99,27 @@ import org.springframework.stereotype.Component;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.s3.model.Delete;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsRequest;
+import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.ObjectIdentifier;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.model.S3Object;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.base.Strings.isNullOrEmpty;
 import static com.google.common.cache.CacheLoader.from;
 import static java.lang.String.format;
+import static java.util.Objects.requireNonNull;
 import static java.util.Optional.ofNullable;
 import static java.util.concurrent.Executors.newFixedThreadPool;
+import static org.sonatype.nexus.blobstore.DefaultBlobIdLocationResolver.TEMPORARY_BLOB_ID_PREFIX;
 import static org.sonatype.nexus.blobstore.DirectPathLocationStrategy.DIRECT_PATH_ROOT;
+import static org.sonatype.nexus.blobstore.api.OperationType.DOWNLOAD;
 import static org.sonatype.nexus.blobstore.api.OperationType.UPLOAD;
 import static org.sonatype.nexus.blobstore.s3.internal.S3BlobStoreException.buildException;
+import static org.sonatype.nexus.common.metrics.MetricsConstants.NEXUS_METRICS_REGISTRY_NAME;
 import static org.sonatype.nexus.common.stateguard.StateGuardLifecycleSupport.State.FAILED;
 import static org.sonatype.nexus.common.stateguard.StateGuardLifecycleSupport.State.NEW;
 import static org.sonatype.nexus.common.stateguard.StateGuardLifecycleSupport.State.SHUTDOWN;
@@ -150,9 +172,20 @@ public class S3BlobStore
 
   public static final String TYPE_V1 = "s3/1";
 
+  public static final String REBUILD_DELETED_BLOB_INDEX_KEY = "rebuildDeletedBlobIndex";
+
   public static final String DIRECT_PATH_PREFIX = CONTENT_PREFIX + "/" + DIRECT_PATH_ROOT;
 
   private static final String FILE_V1 = "file/1";
+
+  /** Size of the existing async-ops thread pool used by {@link #asyncDelete} and (when sized to match) by compact. */
+  private static final int S3_ASYNC_OPS_POOL_SIZE = 8;
+
+  // S3's DeleteObjects cap is 1000 keys; with at most 3 keys per blob, 333 blobs/batch stays under the limit.
+  // Must be <= SoftDeletedBlobsStoreImpl.DELETE_RECORDS_MAX_BATCH (1000) — keep the two in sync.
+  private static final int MAX_COMPACT_DELETE_BATCH_SIZE = 333;
+
+  private static final int MAX_COMPACT_WORKER_POOL_SIZE = 64;
 
   private final AmazonS3Factory amazonS3Factory;
 
@@ -174,6 +207,24 @@ public class S3BlobStore
 
   private ExecutorService executorService;
 
+  // nexus.s3.compact.batchEnabled — off by default; set true to enable batched compact.
+  private final boolean compactBatchEnabled;
+
+  // nexus.s3.compact.deleteBatchSize — blobs per DeleteObjects call; max 333 (333×3 keys = 999 < S3 limit of 1000).
+  private final int compactDeleteBatchSize;
+
+  // nexus.s3.compact.workerPoolSize — parallel workers per blobstore in Phase 3.
+  private final int compactWorkerPoolSize;
+
+  /**
+   * Tracks the timestamp (in milliseconds) when warmup failed after all retry attempts.
+   * When non-zero and within the TTL window (5 minutes), subsequent blob operations
+   * will throw BlobStoreWarmingUpException (HTTP 503).
+   * After the TTL expires, normal blob operations resume (allowing auto-recovery from transient failures).
+   * Volatile for thread-safe read/write without synchronization.
+   */
+  private volatile long warmupFailedAt = 0L;
+
   private static final String METRIC_NAME = "s3Blobstore";
 
   private final Timer existsTimer;
@@ -182,7 +233,7 @@ public class S3BlobStore
 
   private final Timer hardDeleteTimer;
 
-  @Inject
+  @Autowired
   public S3BlobStore(
       final AmazonS3Factory amazonS3Factory,
       final BlobIdLocationResolver blobIdLocationResolver,
@@ -194,23 +245,48 @@ public class S3BlobStore
       final DryRunPrefix dryRunPrefix,
       final BucketManager bucketManager,
       final BlobStoreQuotaUsageChecker blobStoreQuotaUsageChecker,
-      @Value("${nexus.s3.loadFromDb:true}") final boolean loadFromDb)
+      @Value("${nexus.s3.loadFromDb:true}") final boolean loadFromDb,
+      @Nullable final BlobStoreMigrationStateProvider migrationStateProvider,
+      @Value(FeatureFlags.S3_COMPACT_BATCH_ENABLED_NAMED_VALUE) final boolean compactBatchEnabled,
+      @Value(FeatureFlags.S3_COMPACT_DELETE_BATCH_SIZE_NAMED_VALUE) final int compactDeleteBatchSize,
+      @Value(FeatureFlags.S3_COMPACT_WORKER_POOL_SIZE_NAMED_VALUE) final int compactWorkerPoolSize)
   {
-    super(blobIdLocationResolver, dryRunPrefix, loadFromDb);
-    this.amazonS3Factory = checkNotNull(amazonS3Factory);
-    this.copier = checkNotNull(copier);
-    this.uploader = checkNotNull(uploader);
-    this.metricsService = checkNotNull(metricsService);
-    this.deletedBlobIndex = checkNotNull(deletedBlobIndex);
-    this.blobStoreQuotaUsageChecker = checkNotNull(blobStoreQuotaUsageChecker);
-    this.bucketManager = checkNotNull(bucketManager);
+    super(blobIdLocationResolver, dryRunPrefix, loadFromDb, migrationStateProvider);
+    this.amazonS3Factory = requireNonNull(amazonS3Factory);
+    this.copier = requireNonNull(copier);
+    this.uploader = requireNonNull(uploader);
+    this.metricsService = requireNonNull(metricsService);
+    this.deletedBlobIndex = requireNonNull(deletedBlobIndex);
+    this.blobStoreQuotaUsageChecker = requireNonNull(blobStoreQuotaUsageChecker);
+    this.bucketManager = requireNonNull(bucketManager);
     this.preferAsyncCleanup = preferAsyncCleanup;
+    this.compactBatchEnabled = compactBatchEnabled;
+    this.compactDeleteBatchSize = checkBatchSize(compactDeleteBatchSize);
+    this.compactWorkerPoolSize = checkWorkerPoolSize(compactWorkerPoolSize);
 
-    MetricRegistry registry = SharedMetricRegistries.getOrCreate("nexus");
+    MetricRegistry registry = SharedMetricRegistries.getOrCreate(NEXUS_METRICS_REGISTRY_NAME);
 
     existsTimer = registry.timer(MetricRegistry.name(S3BlobStore.class, METRIC_NAME, "exists"));
     expireTimer = registry.timer(MetricRegistry.name(S3BlobStore.class, METRIC_NAME, "expire"));
     hardDeleteTimer = registry.timer(MetricRegistry.name(S3BlobStore.class, METRIC_NAME, "hardDelete"));
+  }
+
+  private int checkBatchSize(final int n) {
+    if (n <= 0 || n > MAX_COMPACT_DELETE_BATCH_SIZE) {
+      log.warn("nexus.s3.compact.deleteBatchSize={} out of range (0, {}]; clamping to {}",
+          n, MAX_COMPACT_DELETE_BATCH_SIZE, MAX_COMPACT_DELETE_BATCH_SIZE);
+      return MAX_COMPACT_DELETE_BATCH_SIZE;
+    }
+    return n;
+  }
+
+  private int checkWorkerPoolSize(final int n) {
+    if (n <= 0 || n > MAX_COMPACT_WORKER_POOL_SIZE) {
+      log.warn("nexus.s3.compact.workerPoolSize={} out of range (0, {}]; clamping to {}",
+          n, MAX_COMPACT_WORKER_POOL_SIZE, MAX_COMPACT_WORKER_POOL_SIZE);
+      return MAX_COMPACT_WORKER_POOL_SIZE;
+    }
+    return n;
   }
 
   @Override
@@ -235,8 +311,162 @@ public class S3BlobStore
     blobStoreQuotaUsageChecker.start();
 
     if (this.preferAsyncCleanup && executorService == null) {
-      this.executorService = newFixedThreadPool(8,
+      this.executorService = newFixedThreadPool(S3_ASYNC_OPS_POOL_SIZE,
           new NexusThreadFactory("s3-blobstore", "async-ops"));
+    }
+  }
+
+  /**
+   * Checks if warmup failed and throws BlobStoreWarmingUpException if within TTL window.
+   * This ensures blob operations return HTTP 503 instead of HTTP 500 when S3 is not ready.
+   * After the TTL (5 minutes) expires, operations proceed normally allowing auto-recovery
+   * from transient startup failures without requiring a full Nexus restart.
+   */
+  private void checkWarmupStatus() {
+    long failedAt = warmupFailedAt;
+    if (failedAt > 0) {
+      long elapsed = System.currentTimeMillis() - failedAt;
+      if (elapsed < BlobStoreWarmupConstants.WARMUP_FAILURE_TTL_MS) {
+        throw new BlobStoreWarmingUpException(getBlobStoreConfiguration().getName());
+      }
+    }
+  }
+
+  @Nullable
+  @Override
+  @Guarded(by = STARTED)
+  @Timed
+  @MonitoringBlobStoreMetrics(operationType = DOWNLOAD)
+  public Blob get(final BlobId blobId, final boolean includeDeleted) {
+    checkWarmupStatus();
+    return super.get(blobId, includeDeleted);
+  }
+
+  @Override
+  @Guarded(by = STARTED)
+  public Blob create(final InputStream blobData, final Map<String, String> headers, @Nullable final BlobId blobId) {
+    checkWarmupStatus();
+    return super.create(blobData, headers, blobId);
+  }
+
+  /**
+   * Warm up the S3 connection pool synchronously during blob store startup.
+   *
+   * This method prevents two types of errors:
+   * 1. HTTP 500: Lazy S3 initialization causing first-request failures on Components API
+   * 2. HTTP 503: S3 connections not ready when repository operations occur
+   *
+   * The warmup establishes HTTP connections in the S3 client connection pool before any
+   * blob operations occur. This ensures repositories can immediately read/write without
+   * waiting for connection establishment.
+   *
+   * Timing: Typically 50-200ms, which is acceptable startup overhead to eliminate runtime errors.
+   *
+   * Timeout protection: Each warmup attempt has a configurable timeout (default 10s) to prevent
+   * Nexus startup from hanging if S3 is slow or unreachable. Retries up to 3 times with exponential backoff.
+   */
+  private void warmupS3ConnectionPool() {
+    String bucket = getConfiguredBucket();
+    long timeoutMs = SystemPropertiesHelper.getLong(
+        BlobStoreWarmupConstants.WARMUP_TIMEOUT_PROPERTY,
+        BlobStoreWarmupConstants.DEFAULT_WARMUP_TIMEOUT_MS);
+    long slowThreshold = SystemPropertiesHelper.getLong(
+        BlobStoreWarmupConstants.WARMUP_SLOW_THRESHOLD_PROPERTY,
+        BlobStoreWarmupConstants.DEFAULT_SLOW_THRESHOLD_MS);
+    long overallStartTime = System.currentTimeMillis();
+
+    ExecutorService warmupExecutor = Executors.newSingleThreadExecutor(
+        new ThreadFactoryBuilder()
+            .setNameFormat("s3-warmup-" + bucket + "-%d")
+            .setDaemon(true)
+            .build());
+
+    try {
+      for (int attempt = 1; attempt <= BlobStoreWarmupConstants.WARMUP_MAX_ATTEMPTS; attempt++) {
+        long attemptStartTime = System.currentTimeMillis();
+        try {
+          log.info("Warming up S3 connection pool for bucket: {} (attempt {}/{}, timeout: {}ms)",
+              bucket, attempt, BlobStoreWarmupConstants.WARMUP_MAX_ATTEMPTS, timeoutMs);
+
+          CompletableFuture<Boolean> warmupFuture = CompletableFuture.supplyAsync(() -> {
+            boolean exists = s3.doesBucketExist(bucket);
+            if (!exists) {
+              log.warn("S3 warmup: bucket {} does not exist - blob operations will fail", bucket);
+              throw new IllegalStateException("Bucket does not exist: " + bucket);
+            }
+            return exists;
+          }, warmupExecutor);
+
+          warmupFuture.orTimeout(timeoutMs, TimeUnit.MILLISECONDS).join();
+
+          long duration = System.currentTimeMillis() - attemptStartTime;
+          long overallDuration = System.currentTimeMillis() - overallStartTime;
+          log.info(
+              "S3 connection pool warmup COMPLETED for bucket: {} - blob store ready (duration: {}ms, overall: {}ms)",
+              bucket, duration, overallDuration);
+
+          // Log warning if warmup is unexpectedly slow
+          if (duration > slowThreshold) {
+            log.warn("S3 warmup for bucket {} took {}ms (threshold: {}ms) - check S3/network performance",
+                bucket, duration, slowThreshold);
+          }
+
+          return; // Success - exit retry loop
+        }
+        catch (java.util.concurrent.CompletionException e) {
+          long attemptDuration = System.currentTimeMillis() - attemptStartTime;
+
+          if (e.getCause() instanceof TimeoutException) {
+            log.warn("S3 warmup attempt {}/{} TIMEOUT after {}ms for bucket: {}",
+                attempt, BlobStoreWarmupConstants.WARMUP_MAX_ATTEMPTS, attemptDuration, bucket);
+          }
+          else {
+            log.warn("S3 warmup attempt {}/{} failed for bucket: {} (duration: {}ms)",
+                attempt, BlobStoreWarmupConstants.WARMUP_MAX_ATTEMPTS, bucket, attemptDuration, e.getCause());
+          }
+
+          // Exponential backoff before retry (1s, 2s, 3s)
+          if (attempt < BlobStoreWarmupConstants.WARMUP_MAX_ATTEMPTS) {
+            long backoffMs = 1000L * attempt;
+            log.debug("Retrying S3 warmup for bucket {} after {}ms backoff", bucket, backoffMs);
+            try {
+              Thread.sleep(backoffMs);
+            }
+            catch (InterruptedException ie) {
+              Thread.currentThread().interrupt();
+              log.warn("S3 warmup interrupted for bucket: {}", bucket);
+              return;
+            }
+          }
+        }
+        catch (Exception e) {
+          long attemptDuration = System.currentTimeMillis() - attemptStartTime;
+          log.warn("S3 warmup attempt {}/{} failed unexpectedly for bucket: {} (duration: {}ms)",
+              attempt, BlobStoreWarmupConstants.WARMUP_MAX_ATTEMPTS, bucket, attemptDuration, e);
+
+          if (attempt < BlobStoreWarmupConstants.WARMUP_MAX_ATTEMPTS) {
+            long backoffMs = 1000L * attempt;
+            try {
+              Thread.sleep(backoffMs);
+            }
+            catch (InterruptedException ie) {
+              Thread.currentThread().interrupt();
+              return;
+            }
+          }
+        }
+      }
+
+      // All attempts failed - mark warmup as failed so subsequent operations throw BlobStoreWarmingUpException
+      warmupFailedAt = System.currentTimeMillis();
+      long overallDuration = System.currentTimeMillis() - overallStartTime;
+      log.error(
+          "S3 warmup FAILED after {} attempts for bucket: {} (total duration: {}ms) - blob operations will return HTTP 503 for {} minutes",
+          BlobStoreWarmupConstants.WARMUP_MAX_ATTEMPTS, bucket, overallDuration,
+          BlobStoreWarmupConstants.WARMUP_FAILURE_TTL_MS / 60000);
+    }
+    finally {
+      warmupExecutor.shutdownNow();
     }
   }
 
@@ -246,11 +476,42 @@ public class S3BlobStore
   }
 
   @Override
+  protected boolean blobExistsInStorage(final BlobId blobId) {
+    try {
+      s3.getObjectMetadata(getConfiguredBucket(), contentPath(blobId));
+      return true;
+    }
+    catch (NoSuchKeyException e) {
+      log.debug("Blob {} does not exist in S3 bucket {}", blobId, getConfiguredBucket());
+      return false;
+    }
+    catch (Exception e) {
+      warnExistenceCheckFailed(blobId, "S3", e);
+      // Assume exists on error to avoid false negatives that could break normal operations
+      return true;
+    }
+  }
+
+  @Override
   protected void doStop() throws Exception {
     liveBlobs = null;
     if (executorService != null) {
       executorService.shutdown();
       executorService = null;
+    }
+    // Properly close S3Client to prevent resource leaks
+    // The S3Client (and its internal EncryptingS3Client wrapper) must be closed to:
+    // 1. Release HTTP connection pools
+    // 2. Close any internal credentials providers and their STS clients
+    // 3. Prevent "Connection pool shut down" errors on subsequent uses
+    // Note: We don't null out s3 here because remove() may still need it after stop()
+    if (s3 != null) {
+      try {
+        s3.close();
+      }
+      catch (Exception e) {
+        log.warn("Error closing S3 client during blob store shutdown", e);
+      }
     }
     metricsService.stop();
     blobStoreQuotaUsageChecker.stop();
@@ -387,13 +648,42 @@ public class S3BlobStore
   @Guarded(by = STARTED)
   @Timed
   public Blob copy(final BlobId blobId, final Map<String, String> headers) {
-    Blob sourceBlob = checkNotNull(get(blobId));
+    Blob sourceBlob = requireNonNull(get(blobId));
     String sourcePath = contentPath(sourceBlob.getId());
+    BlobId copyBlobId = createCopyBlobId(sourceBlob.getId());
+    String destinationPath = contentPath(copyBlobId);
+
+    // NEXUS-53503: when the computed destination key equals the source key (e.g. the source blob
+    // is already permanent so createCopyBlobId is a no-op), an S3 CopyObject with src == dest and
+    // no metadata change is rejected by S3 with InvalidRequestException ("copy an object to
+    // itself"). The OCI manifest write path triggers this by storing the same blob twice. In that
+    // case the content already exists at the destination key, so the physical byte copy is a
+    // no-op and must be skipped - but we still run create() so the blob attributes/properties and
+    // metrics are (re)written, which makeBlobPermanent and other callers rely on.
+    boolean selfCopy = sourcePath.equals(destinationPath);
+
     return create(headers, destination -> {
-      copier.copy(s3, getConfiguredBucket(), sourcePath, destination);
+      if (selfCopy) {
+        log.debug("Skipping S3 self-copy of content for blob {}: source and destination keys are "
+            + "identical ({}); bytes already present, only attributes will be rewritten", copyBlobId, destinationPath);
+      }
+      else {
+        copier.copy(s3, getConfiguredBucket(), sourcePath, destination);
+      }
       BlobMetrics metrics = sourceBlob.getMetrics();
       return new StreamMetrics(metrics.getContentSize(), metrics.getSha1Hash());
-    }, null);
+    }, copyBlobId);
+  }
+
+  private BlobId createCopyBlobId(final BlobId sourceBlobId) {
+    String id = sourceBlobId.asUniqueString();
+    // Strip temporary prefix if present - the copy should be a regular blob
+    String uuid = id.startsWith(TEMPORARY_BLOB_ID_PREFIX)
+        ? id.substring(TEMPORARY_BLOB_ID_PREFIX.length())
+        : id;
+    // Preserve the date from the source blob for consistency
+    OffsetDateTime blobCreatedRef = sourceBlobId.getBlobCreatedRef();
+    return new BlobId(uuid, blobCreatedRef);
   }
 
   @Override
@@ -410,7 +700,8 @@ public class S3BlobStore
   @Guarded(by = STARTED)
   @Timed
   public Blob writeBlobProperties(final BlobId blobId, final Map<String, String> headers) {
-    S3Blob blob = (S3Blob) checkNotNull(get(blobId));
+    checkWarmupStatus();
+    S3Blob blob = (S3Blob) requireNonNull(get(blobId));
     String blobPath = contentPath(blob.getId());
     String attributePath = attributePath(blobId);
     BlobMetrics metrics = blob.getMetrics();
@@ -453,7 +744,7 @@ public class S3BlobStore
       }
       else if (blobAttributes.isDeleted()) {
         log.debug("Attempt to delete already-deleted blob {}", blobId);
-        return false;
+        return true;
       }
 
       BlobId propRef = new BlobId(blobId.asUniqueString(), UTC.now());
@@ -525,7 +816,20 @@ public class S3BlobStore
   @Override
   protected void doCompact(@Nullable final BlobStoreUsageChecker inUseChecker, final Duration blobsOlderThan) {
     try {
-      doCompactWithDeletedBlobIndex(inUseChecker, blobsOlderThan);
+      S3PropertiesFile metadata = new S3PropertiesFile(s3, getConfiguredBucket(), metadataFilePath());
+      metadata.load();
+      boolean deletedBlobIndexRebuildRequired =
+          Boolean.parseBoolean(metadata.getProperty(REBUILD_DELETED_BLOB_INDEX_KEY, "false"));
+
+      if (deletedBlobIndexRebuildRequired) {
+        doCompactWithoutDeletedBlobIndex(inUseChecker);
+
+        metadata.remove(REBUILD_DELETED_BLOB_INDEX_KEY);
+        metadata.store();
+      }
+      else {
+        doCompactWithDeletedBlobIndex(inUseChecker, blobsOlderThan);
+      }
     }
     catch (BlobStoreException | TaskInterruptedException e) {
       throw e;
@@ -535,35 +839,291 @@ public class S3BlobStore
     }
   }
 
+  void doCompactWithoutDeletedBlobIndex(@Nullable final BlobStoreUsageChecker inUseChecker) throws IOException {
+    String blobStoreName = blobStoreConfiguration.getName();
+    log.info("Begin deleted blobs processing for blob store '{}' without deleted blob index", blobStoreName);
+
+    deletedBlobIndex.deleteAllRecords();
+
+    try (ProgressLogIntervalHelper progressLogger = new ProgressLogIntervalHelper(log, 60)) {
+      AtomicInteger count = new AtomicInteger();
+
+      String contentPrefix = getContentPrefix();
+      s3.listObjectsWithPrefix(contentPrefix)
+          .filter(object -> isBlobStoreContent(object.key()))
+          .filter(object -> object.key().endsWith(BLOB_FILE_ATTRIBUTES_SUFFIX))
+          .forEach(object -> {
+            CancelableHelper.checkCancellation();
+            try {
+              S3AttributesLocation location = new S3AttributesLocation(object);
+              BlobId blobId = getBlobIdFromAttributeFilePath(location);
+
+              if (blobId != null) {
+                S3BlobAttributes attributes = new S3BlobAttributes(s3, getConfiguredBucket(), object.key());
+                if (maybeAddBlobToDeletedIndex(attributes, inUseChecker, blobId)) {
+                  count.incrementAndGet();
+                }
+              }
+            }
+            catch (Exception e) {
+              log.warn("Failed to load attributes for object {}: {}", object.key(), e.getMessage());
+            }
+          });
+
+      progressLogger.info("Rebuilt deletion index with {} soft-deleted blobs", count.get());
+    }
+  }
+
+  /**
+   * Check if blob should be processed during rebuild of deletion index.
+   * Similar to FileBlobStore's compactByAttributes logic.
+   * Side effects: blob may be compacted and if not a record is created in deletedBlobIndex
+   *
+   * @param attributes the blob attributes
+   * @param inUseChecker the in-use checker
+   * @param blobId the blob ID
+   * @return true if the blob should be recorded in the deletion index
+   * @throws IOException if attributes cannot be loaded
+   */
+  private boolean maybeAddBlobToDeletedIndex(
+      final S3BlobAttributes attributes,
+      @Nullable final BlobStoreUsageChecker inUseChecker,
+      final BlobId blobId) throws IOException
+  {
+    if (!attributes.load() || !attributes.isDeleted()) {
+      return false;
+    }
+
+    BlobSupport blob = liveBlobs.getIfPresent(blobId);
+    if (blob == null || blob.isStale()) {
+      if (!maybeCompactBlob(inUseChecker, blobId)) {
+        deletedBlobIndex.createRecord(blobId);
+        return true;
+      }
+      return false;
+    }
+    else {
+      deletedBlobIndex.createRecord(blobId);
+      return true;
+    }
+  }
+
   void doCompactWithDeletedBlobIndex(
+      @Nullable final BlobStoreUsageChecker inUseChecker,
+      final Duration blobsOlderThan)
+  {
+    if (compactBatchEnabled) {
+      doCompactWithDeletedBlobIndexBatched(inUseChecker, blobsOlderThan);
+    }
+    else {
+      doCompactWithDeletedBlobIndexSequential(inUseChecker, blobsOlderThan);
+    }
+  }
+
+  /**
+   * Sequential per-blob compact; batched path is opt-in, enable via
+   * {@code nexus.s3.compact.batchEnabled=true}.
+   */
+  void doCompactWithDeletedBlobIndexSequential(
       @Nullable final BlobStoreUsageChecker inUseChecker,
       final Duration blobsOlderThan)
   {
     OffsetDateTime date = OffsetDateTime.now().minus(blobsOlderThan);
     String blobStoreName = blobStoreConfiguration.getName();
     log.info("Begin deleted blobs processing for blob store '{}' before {}", blobStoreName, date);
-    // only process each blob once (in-use blobs may be re-added to the index)
     try (ProgressLogIntervalHelper progressLogger = new ProgressLogIntervalHelper(log, 60)) {
       int numBlobs = deletedBlobIndex.count(date);
       AtomicInteger counter = new AtomicInteger();
       deletedBlobIndex.getRecordsBefore(date).forEach(blobId -> {
         CancelableHelper.checkCancellation();
-
         BlobSupport blob = liveBlobs.getIfPresent(blobId);
         log.debug("Next available record for compaction: {}", blobId);
         if (Objects.isNull(blob) || blob.isStale()) {
           log.debug("Compacting...");
-          maybeCompactBlob(inUseChecker, blobId);
-          deletedBlobIndex.deleteRecord(blobId);
+          try {
+            maybeCompactBlob(inUseChecker, blobId);
+            deletedBlobIndex.deleteRecord(blobId);
+          }
+          catch (TaskInterruptedException e) {
+            throw e;
+          }
+          catch (Exception e) {
+            log.warn("Failed to compact blob {} in blob store '{}': {}", blobId, blobStoreName, e.getMessage());
+            log.debug("Blob compaction failure details for {}", blobId, e);
+          }
         }
         else {
           log.debug("Still in use to deferring");
         }
-
         progressLogger.info("Blob store '{}' - Elapsed time: {}, processed: {}/{}", blobStoreName,
             progressLogger.getElapsed(), counter.incrementAndGet(), numBlobs);
       });
     }
+  }
+
+  void doCompactWithDeletedBlobIndexBatched(
+      @Nullable final BlobStoreUsageChecker inUseChecker,
+      final Duration blobsOlderThan)
+  {
+    OffsetDateTime date = OffsetDateTime.now().minus(blobsOlderThan);
+    String blobStoreName = blobStoreConfiguration.getName();
+    log.info("Begin deleted blobs processing for blob store '{}' before {} (batched, batchSize={}, workers={})",
+        blobStoreName, date, compactDeleteBatchSize, compactWorkerPoolSize);
+
+    // Dedicated bounded pool; CallerRunsPolicy gives Phase 1 backpressure and isolates asyncDelete from compact.
+    // Queue sized 4× worker count to absorb latency spikes before CallerRunsPolicy kicks in.
+    // Skewed input (many blobs sharing one hour-prefix) will serialize all those blobs in that group before
+    // the pool moves on — throughput degrades but hot-partition safety is preserved.
+    // Stop is not prompt: batches in flight complete before shutdownNow drains the pool, since the AWS SDK
+    // Apache HTTP client only honours thread interrupt at limited I/O points (same limitation as sequential path).
+    ThreadPoolExecutor localPool = new ThreadPoolExecutor(
+        compactWorkerPoolSize, compactWorkerPoolSize,
+        60L, TimeUnit.SECONDS,
+        new LinkedBlockingQueue<>(compactWorkerPoolSize * 4),
+        new NexusThreadFactory("s3-blobstore", "compact-batch"),
+        new ThreadPoolExecutor.CallerRunsPolicy());
+    String bucket = getConfiguredBucket();
+
+    // Declared here so the finally can Future.cancel(true) — worker threads don't inherit CancelableHelper's
+    // ThreadLocal.
+    List<Future<S3CompactBatcher.BlobKey>> classifications = new ArrayList<>();
+    List<Future<?>> deletes = new ArrayList<>();
+
+    try (ProgressLogIntervalHelper progressLogger = new ProgressLogIntervalHelper(log, 60)) {
+      int numBlobs = deletedBlobIndex.count(date);
+      AtomicInteger counter = new AtomicInteger();
+
+      // Materialize up-front so the JDBC cursor closes before the multi-minute parallel pipeline runs.
+      List<BlobId> blobIds;
+      try (Stream<BlobId> stream = deletedBlobIndex.getRecordsBefore(date)) {
+        blobIds = stream.collect(Collectors.toList());
+      }
+      // Phase 1: classify every eligible blob in parallel.
+      for (BlobId blobId : blobIds) {
+        CancelableHelper.checkCancellation();
+        BlobSupport blob = liveBlobs.getIfPresent(blobId);
+        if (Objects.isNull(blob) || blob.isStale()) {
+          classifications.add(localPool.submit(() -> {
+            CancelableHelper.checkCancellation();
+            return classifyForCompact(inUseChecker, blobId);
+          }));
+        }
+        progressLogger.info("Blob store '{}' - Elapsed time: {}, processed: {}/{}", blobStoreName,
+            progressLogger.getElapsed(), counter.incrementAndGet(), numBlobs);
+      }
+
+      // Phase 2: collect eligible blobs; drop nulls and failed classifications.
+      List<S3CompactBatcher.BlobKey> eligible = new ArrayList<>();
+      int classifyFailures = 0;
+      Throwable firstClassifyFailure = null;
+      for (Future<S3CompactBatcher.BlobKey> f : classifications) {
+        try {
+          S3CompactBatcher.BlobKey key = f.get();
+          if (key != null) {
+            eligible.add(key);
+          }
+        }
+        catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+          throw new TaskInterruptedException("Compact interrupted for blob store " + blobStoreName, true);
+        }
+        catch (ExecutionException e) {
+          Throwable cause = e.getCause() != null ? e.getCause() : e;
+          classifyFailures++;
+          if (firstClassifyFailure == null) {
+            firstClassifyFailure = cause;
+          }
+          log.debug("Compact: classifier failed for blob in '{}': {}", blobStoreName, cause.toString(), cause);
+        }
+      }
+      if (classifyFailures > 0) {
+        log.warn("Compact: '{}' classifier failed for {} blob(s); first cause: {}",
+            blobStoreName, classifyFailures,
+            firstClassifyFailure != null ? firstClassifyFailure.toString() : "unknown");
+      }
+      log.info("Compact: '{}' Phase 2 done — {} classified, {} eligible for delete",
+          blobStoreName, classifications.size(), eligible.size());
+
+      // Phase 3: group by S3 hour prefix, then batch-delete in parallel within each group.
+      // Sequential across groups reduces cross-partition SlowDown; within-group SlowDown retried by S3CompactBatcher.
+      Map<String, List<S3CompactBatcher.BlobKey>> byHourPrefix = new LinkedHashMap<>();
+      for (S3CompactBatcher.BlobKey bk : eligible) {
+        byHourPrefix.computeIfAbsent(S3CompactBatcher.hourPrefix(bk.content()), k -> new ArrayList<>()).add(bk);
+      }
+      int batchCount = (int) Math.ceil((double) eligible.size() / compactDeleteBatchSize);
+      log.info(
+          "Compact: '{}' Phase 3 starting — {} eligible blobs across ~{} batches (batchSize={}), {} hour-prefix group(s)",
+          blobStoreName, eligible.size(), batchCount, compactDeleteBatchSize, byHourPrefix.size());
+      log.debug("Compact: '{}' Phase 3 bucket: '{}'", blobStoreName, bucket);
+      for (Map.Entry<String, List<S3CompactBatcher.BlobKey>> prefixEntry : byHourPrefix.entrySet()) {
+        List<Future<?>> prefixFutures = new ArrayList<>();
+        for (List<S3CompactBatcher.BlobKey> chunk : Iterables.partition(prefixEntry.getValue(),
+            compactDeleteBatchSize)) {
+          CancelableHelper.checkCancellation();
+          List<S3CompactBatcher.BlobKey> snapshot = List.copyOf(chunk);
+          Future<?> f = localPool.submit(() -> S3CompactBatcher.flushBatch(s3, bucket, deletedBlobIndex, snapshot,
+              metricsService::recordDeletion, liveBlobs::invalidate));
+          prefixFutures.add(f);
+          deletes.add(f);
+        }
+        for (Future<?> f : prefixFutures) {
+          try {
+            f.get();
+          }
+          catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new TaskInterruptedException("Compact interrupted for blob store " + blobStoreName, true);
+          }
+          catch (ExecutionException e) {
+            // flushBatch wraps S3 + DB calls in try/catch, so an exception here is unexpected — log defensively.
+            Throwable cause = e.getCause();
+            log.warn("Compact: bulk-delete task threw unexpectedly for blob store '{}': {}",
+                blobStoreName, cause != null ? cause.toString() : e.getMessage(), cause);
+          }
+        }
+      }
+      log.info("Compact finished for blob store '{}': iterated={}, eligible={}, batches={}",
+          blobStoreName, counter.get(), eligible.size(), deletes.size());
+    }
+    finally {
+      // Interrupt workers directly — the cancellation ThreadLocal does not propagate to them.
+      classifications.forEach(f -> f.cancel(true));
+      deletes.forEach(f -> f.cancel(true));
+      localPool.shutdownNow();
+    }
+  }
+
+  /** Runs GET_ATTRIBUTES + UNDELETE checks; returns the key when safe to hard-delete, else {@code null}. */
+  private S3CompactBatcher.BlobKey classifyForCompact(
+      @Nullable final BlobStoreUsageChecker inUseChecker,
+      final BlobId blobId)
+  {
+    // Re-check liveBlobs at worker time; submit-time check can be minutes stale once Phase 1 is queued.
+    BlobSupport live = liveBlobs.getIfPresent(blobId);
+    if (live != null && !live.isStale()) {
+      return null;
+    }
+
+    Optional<S3BlobAttributes> attrs = ofNullable((S3BlobAttributes) getBlobAttributes(blobId));
+
+    if (attrs.isPresent()) {
+      boolean stillInUse = undelete(inUseChecker, blobId, attrs.get(), false);
+      if (stillInUse) {
+        return null;
+      }
+    }
+
+    String content = contentPath(blobId);
+    String attr = attributePath(blobId);
+    String softDel = attrs.flatMap(a -> a.getSoftDeletedLocation())
+        .map(loc -> attributePath(createBlobIdForTimePath(blobId, loc)))
+        .orElse(null);
+    // Captured from already-loaded attrs — flushBatch decrements the metric without a second S3 GET.
+    long contentSize = attrs
+        .map(a -> a.getMetrics() != null ? a.getMetrics().getContentSize() : 0L)
+        .orElse(0L);
+    // If attrs is missing (prior partial run), flushBatch gets NoSuchKey and treats it as success.
+    return new S3CompactBatcher.BlobKey(blobId, content, attr, softDel, contentSize);
   }
 
   private boolean maybeCompactBlob(@Nullable final BlobStoreUsageChecker inUseChecker, final BlobId blobId) {
@@ -626,6 +1186,12 @@ public class S3BlobStore
       S3BlobStoreConfigurationHelper.setConfiguredBucket(blobStoreConfiguration, getConfiguredBucket());
 
       deletedBlobIndex.init(this);
+
+      // Warm up S3 connection pool immediately after S3 client creation
+      // This prevents HTTP 500/503 errors on first repository access
+      log.info("Initializing S3 blob store '{}' with bucket: {}", getBlobStoreConfiguration().getName(),
+          getConfiguredBucket());
+      warmupS3ConnectionPool();
     }
     catch (S3Exception e) {
       throw buildException(e);
@@ -651,7 +1217,13 @@ public class S3BlobStore
         .bucket(getConfiguredBucket())
         .delete(delete)
         .build();
-    return s3.deleteObjects(request).deleted().size() == paths.length;
+    DeleteObjectsResponse response = s3.deleteObjects(request);
+    if (!response.errors().isEmpty()) {
+      response.errors()
+          .forEach(error -> log.warn("Failed to delete S3 object '{}': {} - {}", error.key(), error.code(),
+              error.message()));
+    }
+    return response.deleted().size() == paths.length;
   }
 
   private void deleteQuietly(final String path) {
@@ -751,34 +1323,45 @@ public class S3BlobStore
       final OffsetDateTime fromDateTime,
       final OffsetDateTime toDateTime)
   {
+    return getBlobIdUpdatedSinceStream(prefix, fromDateTime, toDateTime, null);
+  }
+
+  @Override
+  @Guarded(by = STARTED)
+  public Stream<BlobId> getBlobIdUpdatedSinceStream(
+      final String prefix,
+      final OffsetDateTime fromDateTime,
+      final OffsetDateTime toDateTime,
+      @Nullable final BlobScanConcurrency concurrency)
+  {
     String fullPrefix = getContentPrefix() + prefix;
 
     DateInterval interval = new DateInterval(fromDateTime, toDateTime);
-    Predicate<Blob> blobMatches = !VOLUME_PREFIX.equals(prefix)
-        ? this::isNonTempBlob
-        : ((Predicate<Blob>) this::isNonTempBlob).and(blob -> isBlobCreatedInRange(blob, interval));
 
-    return s3.listObjectsWithPrefix(fullPrefix)
-        // Restrict to bytes & properties files
-        .filter(object -> isBlobStoreContent(object.key()))
+    Stream<BlobId> candidates = uniqueBlobEntries(s3.listObjectsWithPrefix(fullPrefix), S3Object::key)
         // Create a location and parse it into a BlobId
         .map(S3AttributesLocation::new)
         .map(this::getBlobIdFromAttributeFilePath)
         .filter(Objects::nonNull)
         // Check that if the blobId has a date, its in the expected range
-        .filter(blobId -> blobIdInRange(blobId, interval))
-        // Read the blob attributes and ensure its not a temp blob
-        // vol- paths are also checked for creation date
-        .filter(blobId -> {
-          try {
-            return Optional.ofNullable(get(blobId, true))
-                .map(blobMatches::test)
-                .orElse(true);
-          }
-          catch (Exception e) {
-            return true;
-          }
-        });
+        .filter(blobId -> blobIdInRange(blobId, interval));
+
+    return excludeTemporaryAndOutOfRangeBlobs(candidates, prefix, interval, concurrency);
+  }
+
+  /**
+   * S3 {@code ListObjectsV2} returns keys in ascending UTF-8 binary order, and the paginator concatenates those pages
+   * in order, so a blob's {@code .bytes} and {@code .properties} arrive next to each other. Verified against the S3
+   * API contract and the request this store issues, which sets no delimiter and so lists a flat namespace.
+   *
+   * <p>
+   * Every other blob store type has to make the same check for itself before overriding this - the guarantee is not
+   * common to all object stores, and a hierarchical listing would order within a level only. Getting it wrong costs a
+   * redundant attribute read per blob rather than a wrong result, so the pairing it enables is best effort.
+   */
+  @Override
+  protected boolean listingIsOrderedByPath() {
+    return true;
   }
 
   @Override
@@ -819,7 +1402,6 @@ public class S3BlobStore
 
   @Nullable
   @Override
-  @Timed
   public BlobAttributes getBlobAttributes(final BlobId blobId) {
     try {
       return getBlobAttributesWithException(blobId);
@@ -830,7 +1412,6 @@ public class S3BlobStore
   }
 
   @Override
-  @Timed
   public BlobAttributes getBlobAttributes(final S3AttributesLocation attributesFilePath) throws IOException {
     try {
       S3BlobAttributes s3BlobAttributes = new S3BlobAttributes(
@@ -894,7 +1475,7 @@ public class S3BlobStore
   @Override
   @Timed
   public boolean exists(final BlobId blobId) {
-    checkNotNull(blobId);
+    requireNonNull(blobId);
     S3BlobAttributes blobAttributes = new S3BlobAttributes(s3, getConfiguredBucket(), attributePath(blobId));
     try (final Timer.Context existsContext = existsTimer.time()) {
       return blobAttributes.load();
@@ -908,7 +1489,7 @@ public class S3BlobStore
   @Override
   @Timed
   public boolean bytesExists(final BlobId blobId) {
-    checkNotNull(blobId);
+    requireNonNull(blobId);
     try (final Timer.Context existsContext = existsTimer.time()) {
       return s3.doesObjectExist(getConfiguredBucket(), contentPath(blobId));
     }
@@ -1017,10 +1598,10 @@ public class S3BlobStore
 
   @Nullable
   @Override
-  @Timed
   public BlobAttributes getBlobAttributesWithException(final BlobId blobId) throws BlobStoreException {
     try {
       S3BlobAttributes blobAttributes = new S3BlobAttributes(s3, getConfiguredBucket(), attributePath(blobId));
+      // NoSuchKeyException (404) is absorbed inside S3BlobAttributes.load(), which returns false; result is null.
       return blobAttributes.load() ? blobAttributes : null;
     }
     catch (Exception e) {

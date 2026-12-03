@@ -19,7 +19,6 @@ import java.sql.SQLException;
 import java.util.Optional;
 import java.util.UUID;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.crypto.internal.PbeCipherFactory;
 import org.sonatype.nexus.crypto.internal.PbeCipherFactory.PbeCipher;
 import org.sonatype.nexus.crypto.secrets.EncryptedSecret;
@@ -30,7 +29,7 @@ import org.sonatype.nexus.datastore.api.DataSessionSupplier;
 import org.sonatype.nexus.internal.security.secrets.tasks.ReEncryptTaskDescriptor;
 import org.sonatype.nexus.scheduling.TaskConfiguration;
 
-import org.jetbrains.annotations.NotNull;
+import javax.annotation.Nonnull;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.Mock;
@@ -46,9 +45,11 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.junit.runner.RunWith;
+import org.mockito.junit.MockitoJUnitRunner;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class ReEncryptPrincipalsTaskTest
-    extends TestSupport
 {
   private static final String SELECT = """
       SELECT principals, domain, username, access_key
@@ -280,7 +281,7 @@ public class ReEncryptPrincipalsTaskTest
     verify(pbeCipherFactory, times(1)).create(any(), eq("salt"), eq("iv"), eq(10000));
   }
 
-  private static @NotNull ResultSet getMockResultSet() throws SQLException {
+  private static @Nonnull ResultSet getMockResultSet() throws SQLException {
     ResultSet mockResultSet = mock(ResultSet.class);
     // only one page of results
     when(mockResultSet.isBeforeFirst()).thenReturn(true, false);

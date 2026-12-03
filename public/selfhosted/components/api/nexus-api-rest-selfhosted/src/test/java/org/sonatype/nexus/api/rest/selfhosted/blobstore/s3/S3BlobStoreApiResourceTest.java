@@ -15,13 +15,11 @@ package org.sonatype.nexus.api.rest.selfhosted.blobstore.s3;
 import java.util.HashMap;
 import java.util.Map;
 
-import javax.ws.rs.core.Response;
-
-import org.sonatype.goodies.testsupport.Test5Support;
 import org.sonatype.nexus.api.rest.common.blobstore.model.BlobStoreApiSoftQuota;
 import org.sonatype.nexus.api.rest.common.blobstore.s3.S3BlobStoreApiConfigurationMapper;
 import org.sonatype.nexus.api.rest.common.blobstore.s3.S3BlobStoreApiModelMapper;
 import org.sonatype.nexus.api.rest.common.blobstore.s3.S3BlobStoreApiUpdateValidation;
+import org.sonatype.nexus.api.rest.common.blobstore.s3.model.S3BlobStoreApiBucket;
 import org.sonatype.nexus.api.rest.common.blobstore.s3.model.S3BlobStoreApiBucketConfiguration;
 import org.sonatype.nexus.api.rest.common.blobstore.s3.model.S3BlobStoreApiBucketSecurity;
 import org.sonatype.nexus.api.rest.common.blobstore.s3.model.S3BlobStoreApiModel;
@@ -34,16 +32,19 @@ import org.sonatype.nexus.crypto.secrets.SecretsFactory;
 import org.sonatype.nexus.rapture.PasswordPlaceholder;
 import org.sonatype.nexus.testcommon.extensions.AuthenticationExtension;
 import org.sonatype.nexus.testcommon.extensions.AuthenticationExtension.WithUser;
+import org.sonatype.nexus.testcommon.validation.ValidationExtension;
+import org.sonatype.nexus.validation.ConstraintViolationFactory;
 
+import jakarta.ws.rs.core.Response;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
+import org.mockito.junit.jupiter.MockitoExtension;
 
-import static javax.ws.rs.core.Response.Status.CREATED;
-import static javax.ws.rs.core.Response.Status.NO_CONTENT;
+import static jakarta.ws.rs.core.Response.Status.CREATED;
+import static jakarta.ws.rs.core.Response.Status.NO_CONTENT;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
@@ -55,10 +56,11 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+@ExtendWith(MockitoExtension.class)
+@ExtendWith(ValidationExtension.class)
 @ExtendWith(AuthenticationExtension.class)
 @WithUser
 class S3BlobStoreApiResourceTest
-    extends Test5Support
 {
   private static final String BLOBSTORE_NAME = "test-blobstore";
 
@@ -84,23 +86,27 @@ class S3BlobStoreApiResourceTest
   @Mock
   private BlobStore blobstore;
 
-  @InjectMocks
+  @Mock
+  ConstraintViolationFactory constraintViolationFactory;
+
   private S3BlobStoreApiResource underTest;
 
   @BeforeEach
   void setup() {
     underTest = new S3BlobStoreApiResource(blobStoreManager, s3BlobStoreApiUpdateValidation, secretsFactory,
-        applicationVersion);
+        applicationVersion, constraintViolationFactory)
+    {
+    };
   }
 
   @Test
   void createBlobStore() throws Exception {
     when(blobStoreManager.newConfiguration()).thenReturn(blobStoreConfiguration);
-    S3BlobStoreApiModel request = simpleApiModel();
+    S3BlobStoreApiModel request = authApiModel(null, null);
     try (MockedStatic<S3BlobStoreApiModelMapper> modelMapper = mockStatic(S3BlobStoreApiModelMapper.class)) {
       modelMapper.when(
-              () -> S3BlobStoreApiModelMapper.map(any(BlobStoreConfiguration.class), any(S3BlobStoreApiModel.class), any(
-                  ApplicationVersion.class)))
+          () -> S3BlobStoreApiModelMapper.map(any(BlobStoreConfiguration.class), any(S3BlobStoreApiModel.class), any(
+              ApplicationVersion.class)))
           .thenReturn(blobStoreConfiguration);
 
       try (Response response = underTest.createBlobStore(request)) {
@@ -118,12 +124,12 @@ class S3BlobStoreApiResourceTest
 
     mockBlobstoreConfig();
     String passwordPlaceholder = PasswordPlaceholder.get();
-    S3BlobStoreApiModel request = spy(authApiModel(passwordPlaceholder, passwordPlaceholder));
+    S3BlobStoreApiModel request = authApiModel(passwordPlaceholder, passwordPlaceholder);
 
     try (MockedStatic<S3BlobStoreApiModelMapper> modelMapper = mockStatic(S3BlobStoreApiModelMapper.class)) {
       modelMapper.when(
-              () -> S3BlobStoreApiModelMapper.map(any(BlobStoreConfiguration.class), any(S3BlobStoreApiModel.class),
-                  any(ApplicationVersion.class)))
+          () -> S3BlobStoreApiModelMapper.map(any(BlobStoreConfiguration.class), any(S3BlobStoreApiModel.class),
+              any(ApplicationVersion.class)))
           .thenReturn(blobStoreConfiguration);
 
       underTest.updateBlobStore(request, BLOBSTORE_NAME);
@@ -147,8 +153,8 @@ class S3BlobStoreApiResourceTest
 
     try (MockedStatic<S3BlobStoreApiModelMapper> modelMapper = mockStatic(S3BlobStoreApiModelMapper.class)) {
       modelMapper.when(
-              () -> S3BlobStoreApiModelMapper.map(any(BlobStoreConfiguration.class), any(S3BlobStoreApiModel.class),
-                  any(ApplicationVersion.class)))
+          () -> S3BlobStoreApiModelMapper.map(any(BlobStoreConfiguration.class), any(S3BlobStoreApiModel.class),
+              any(ApplicationVersion.class)))
           .thenReturn(blobStoreConfiguration);
 
       underTest.updateBlobStore(request, BLOBSTORE_NAME);
@@ -172,7 +178,7 @@ class S3BlobStoreApiResourceTest
     try (MockedStatic<S3BlobStoreApiConfigurationMapper> configMapper = mockStatic(
         S3BlobStoreApiConfigurationMapper.class)) {
       configMapper.when(
-              () -> S3BlobStoreApiConfigurationMapper.map(any(BlobStoreConfiguration.class)))
+          () -> S3BlobStoreApiConfigurationMapper.map(any(BlobStoreConfiguration.class)))
           .thenReturn(authApiModel("secretAccess", "sessionToken"));
 
       S3BlobStoreApiModel response = underTest.getBlobStore(BLOBSTORE_NAME);
@@ -196,23 +202,18 @@ class S3BlobStoreApiResourceTest
     }
   }
 
-  private S3BlobStoreApiModel simpleApiModel() {
-
-    BlobStoreApiSoftQuota softQuota = mock(BlobStoreApiSoftQuota.class);
-    S3BlobStoreApiBucketConfiguration bucketConfiguration = mock(S3BlobStoreApiBucketConfiguration.class);
-
-    return new S3BlobStoreApiModel(BLOBSTORE_NAME, softQuota, bucketConfiguration);
-  }
-
-  private S3BlobStoreApiModel authApiModel(final String secretAccessKey, final String sessionToken) {
+  private static S3BlobStoreApiModel authApiModel(final String secretAccessKey, final String sessionToken) {
     BlobStoreApiSoftQuota softQuota = mock(BlobStoreApiSoftQuota.class);
 
     S3BlobStoreApiBucketSecurity bucketSecurity = new S3BlobStoreApiBucketSecurity("accessKey", secretAccessKey, "role",
         sessionToken);
-    S3BlobStoreApiBucketConfiguration bucketConfiguration = new S3BlobStoreApiBucketConfiguration(null, bucketSecurity,
-        null, null, null, null, null);
 
-    return new S3BlobStoreApiModel(BLOBSTORE_NAME, softQuota, bucketConfiguration);
+    S3BlobStoreApiBucket bucket = new S3BlobStoreApiBucket("us-east-1", "my-bucket", null);
+
+    S3BlobStoreApiBucketConfiguration bucketConfiguration =
+        new S3BlobStoreApiBucketConfiguration(bucket, bucketSecurity, null, null, null, null, null);
+
+    return new S3BlobStoreApiModel(BLOBSTORE_NAME, softQuota, bucketConfiguration, null);
   }
 
   private void mockBlobstoreConfig() {
@@ -227,7 +228,7 @@ class S3BlobStoreApiResourceTest
     when(secretsFactory.from(SESSION_TOKEN_SECRET_ID)).thenReturn(secretSessionToken);
   }
 
-  private Secret mockSecret(final String realValue) {
+  private static Secret mockSecret(final String realValue) {
     Secret secret = mock(Secret.class);
     when(secret.decrypt()).thenReturn(realValue.toCharArray());
 

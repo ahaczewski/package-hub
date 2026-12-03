@@ -14,13 +14,13 @@ package org.sonatype.nexus.httpclient.internal;
 
 import org.sonatype.nexus.httpclient.HttpClientManager;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.apache.http.client.HttpClient;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.springframework.beans.factory.FactoryBean;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * {@link HttpClient} (and {@link CloseableHttpClient}) provider via {@link HttpClientManager}.
@@ -33,9 +33,9 @@ public class HttpClientProvider
 {
   private final HttpClientManager httpClientManager;
 
-  @Inject
+  @Autowired
   public HttpClientProvider(final HttpClientManager httpClientManager) {
-    this.httpClientManager = checkNotNull(httpClientManager);
+    this.httpClientManager = requireNonNull(httpClientManager);
   }
 
   @Override

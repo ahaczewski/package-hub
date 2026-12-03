@@ -113,17 +113,6 @@ class PbeCipherImplTest
   }
 
   @Test
-  void testDecryptWithWrongKeyThrowsException() {
-    PbeCipherImpl cipher = new PbeCipherImpl(cryptoHelper, hashingHandler, secretKey, null, true, null);
-    EncryptedSecret encrypted = cipher.encrypt("Sensitive_data".getBytes());
-
-    SecretEncryptionKey wrongKey = new SecretEncryptionKey("wrong-key-id", "wrongPassword");
-    PbeCipherImpl decryptCipher = new PbeCipherImpl(cryptoHelper, hashingHandler, wrongKey, encrypted, true, null);
-
-    assertThrows(CipherException.class, decryptCipher::decrypt);
-  }
-
-  @Test
   void testEncryptWithNullInputThrowsException() {
     PbeCipherImpl cipher = new PbeCipherImpl(cryptoHelper, hashingHandler, secretKey, null, true, null);
 

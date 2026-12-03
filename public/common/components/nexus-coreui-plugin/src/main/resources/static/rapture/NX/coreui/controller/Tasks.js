@@ -102,7 +102,7 @@ Ext.define('NX.coreui.controller.Tasks', {
       },
       visible: function() {
         return NX.Permissions.check('nexus:tasks:read') &&
-            !NX.State.getValue('nexus.react.tasks.enabled', false);
+            !NX.State.getValue('nexus.react.tasks', false);
       },
     };
 
@@ -154,7 +154,9 @@ Ext.define('NX.coreui.controller.Tasks', {
   },
 
   onNavigate: function() {
-    if (NX.Bookmarks.getBookmark().getToken().includes('system/tasks')) {
+    var bookmark = NX.Bookmarks.getBookmark();
+    var token = bookmark && bookmark.getToken ? bookmark.getToken() : null;
+    if (token && token.includes('system/tasks')) {
       this.reselect();
     }
   },
@@ -213,13 +215,13 @@ Ext.define('NX.coreui.controller.Tasks', {
         me = this,
         summary = me.getSummary();
 
-    info[NX.I18n.get('Tasks_ID_Info')] = Ext.htmlEncode(model.getId());
-    info[NX.I18n.get('Tasks_Name_Info')] = Ext.htmlEncode(model.get('name'));
-    info[NX.I18n.get('Tasks_Type_Info')] = Ext.htmlEncode(model.get('typeName'));
-    info[NX.I18n.get('Tasks_Status_Info')] = Ext.htmlEncode(model.get('statusDescription'));
-    info[NX.I18n.get('Tasks_NextRun_Info')] = Ext.htmlEncode(model.get('nextRun'));
-    info[NX.I18n.get('Tasks_LastRun_Info')] = Ext.htmlEncode(model.get('lastRun'));
-    info[NX.I18n.get('Tasks_LastResult_Info')] = Ext.htmlEncode(model.get('lastRunResult'));
+    info[NX.I18n.get('Tasks_ID_Info')] = model.getId();
+    info[NX.I18n.get('Tasks_Name_Info')] = model.get('name');
+    info[NX.I18n.get('Tasks_Type_Info')] = model.get('typeName');
+    info[NX.I18n.get('Tasks_Status_Info')] = model.get('statusDescription');
+    info[NX.I18n.get('Tasks_NextRun_Info')] = model.get('nextRun');
+    info[NX.I18n.get('Tasks_LastRun_Info')] = model.get('lastRun');
+    info[NX.I18n.get('Tasks_LastResult_Info')] = model.get('lastRunResult');
 
     summary.showInfo(info);
   },
@@ -610,55 +612,26 @@ Ext.define('NX.coreui.controller.Tasks', {
     const me = this,
         store = me.getStore('ReconcilePlans');
 
-    if ("blobstore.executeReconciliationPlan" === model.get('typeId')) {
+    var typeId = model.get('typeId');
+    if ("blobstore.executeReconciliationPlan" === typeId || "blobstore.planReconciliation" === typeId) {
       store.on('load', me.updateReconciliationPlanInformation, me, { single: true });
       store.load();
     }
   },
 
   updateReconciliationPlanInformation: function(store, records) {
-    const planItems = (records[0] && records[0].data && records[0].data.items) || [];
+    const summary = records[0] ? records[0].data : {};
     const me = this;
 
-    var planCount = 0;
-    var blobstoreCount = 0;
-    var repositoryCount = 0;
-    var startDate, endDate;
-
-    for (var i = 0; i < planItems.length; i++) {
-      var planItem = planItems[i];
-      var conf = planItem.configuration;
-
-      if(Ext.Array.contains(['PLANNED', 'EXECUTE', 'EXECUTING', 'EXECUTED'], planItem.state)) {
-        planCount++;
-
-        if (conf && conf.planStartDate) {
-          const thisStartDate = new Date(conf.planStartDate);
-          if (!startDate || thisStartDate < startDate) {
-            startDate = thisStartDate;
-          }
-        }
-        if (conf && conf.planEndDate) {
-          const thisEndDate = new Date(conf.planEndDate);
-          if (!endDate || thisEndDate > endDate) {
-            endDate = thisEndDate;
-          }
-        }
-        if (planItem.repository && planItem.repository !== 'undefined') {
-          repositoryCount += 1;
-        }
-        if (planItem.blobStore && planItem.blobStore !== 'undefined') {
-          blobstoreCount += 1;
-        }
-      }
+    const reconcilePlanInfo = me.getContent().down("#reconcilePlanInformation");
+    if (reconcilePlanInfo) {
+      reconcilePlanInfo.setValues({
+        planCount: summary.planCount || 0,
+        blobStoreCount: summary.blobStoreCount || 0,
+        repositoryCount: summary.repositoryCount || 0,
+        startDate: summary.minStartDate || null,
+        endDate: summary.maxEndDate || null
+      });
     }
-
-    me.getContent().down("#reconcilePlanInformation").setValues({
-      planCount: planCount,
-      blobStoreCount: blobstoreCount,
-      repositoryCount: repositoryCount,
-      startDate: startDate,
-      endDate: endDate
-    });
   }
 });

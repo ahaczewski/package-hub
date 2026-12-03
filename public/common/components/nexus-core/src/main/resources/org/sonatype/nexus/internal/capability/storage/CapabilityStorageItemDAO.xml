@@ -13,7 +13,7 @@
     Eclipse Foundation. All other trademarks are the property of their respective owners.
 
 -->
-<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="org.sonatype.nexus.internal.capability.storage.CapabilityStorageItemDAO">
 
   <insert id="createSchema">
@@ -41,6 +41,10 @@
 
   <select id="browse" resultMap="CapabilityStorageItemData">
     SELECT * FROM capability_storage_item;
+  </select>
+
+  <select id="browseByType" resultMap="CapabilityStorageItemData">
+    SELECT * FROM capability_storage_item WHERE type = #{type};
   </select>
 
   <insert id="create" parameterType="CapabilityStorageItemData">

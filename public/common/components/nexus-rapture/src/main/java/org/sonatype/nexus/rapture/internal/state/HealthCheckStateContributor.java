@@ -16,18 +16,17 @@ import java.util.Collection;
 import java.util.Map;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.rapture.StateContributor;
 import org.sonatype.nexus.systemchecks.NodeSystemCheckResult;
 import org.sonatype.nexus.systemchecks.SystemCheckService;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -36,19 +35,19 @@ import org.springframework.stereotype.Component;
  * @since 3.16
  */
 @Component
-@Singleton
 public class HealthCheckStateContributor
-    extends ComponentSupport
     implements StateContributor
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   @VisibleForTesting
   protected static final String HC_FAILED_KEY = "health_checks_failed";
 
   private SystemCheckService systemCheckService;
 
-  @Inject
+  @Autowired
   public HealthCheckStateContributor(final SystemCheckService systemCheckService) {
-    this.systemCheckService = checkNotNull(systemCheckService);
+    this.systemCheckService = requireNonNull(systemCheckService);
   }
 
   @Nullable

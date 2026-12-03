@@ -14,11 +14,8 @@ package org.sonatype.nexus.plugins.defaultrole.internal;
 
 import java.util.List;
 import java.util.Map;
-
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.i18n.I18N;
-import org.sonatype.goodies.i18n.MessageBundle;
+import org.sonatype.nexus.common.i18n.I18N;
+import org.sonatype.nexus.common.i18n.MessageBundle;
 import org.sonatype.nexus.capability.CapabilityDescriptorSupport;
 import org.sonatype.nexus.capability.CapabilityType;
 import org.sonatype.nexus.common.upgrade.AvailabilityVersion;
@@ -39,7 +36,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 @AvailabilityVersion(from = "1.0")
 @Component
 @Qualifier(DefaultRoleCapabilityDescriptor.TYPE_ID)
-@Singleton
 public class DefaultRoleCapabilityDescriptor
     extends CapabilityDescriptorSupport<DefaultRoleCapabilityConfiguration>
 {
@@ -83,6 +79,16 @@ public class DefaultRoleCapabilityDescriptor
   @Override
   public String name() {
     return messages.name();
+  }
+
+  /**
+   * Activating this capability grants a role to every authenticated user, so creating/updating/enabling it must
+   * require realm-administration authority ({@code nexus:settings:update}) in addition to the capabilities
+   * permission (CVE-2026-14645 / NEXUS-54726).
+   */
+  @Override
+  public boolean requiresSettingsUpdatePermission() {
+    return true;
   }
 
   @Override

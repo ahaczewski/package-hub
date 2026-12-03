@@ -13,15 +13,14 @@
 package org.sonatype.nexus.content.maven.internal.recipe;
 
 import javax.annotation.Nonnull;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.content.maven.MavenArchetypeCatalogFacet;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.http.HttpResponses;
 import org.sonatype.nexus.repository.view.Context;
 import org.sonatype.nexus.repository.view.Handler;
 import org.sonatype.nexus.repository.view.Response;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import static org.sonatype.nexus.repository.http.HttpMethods.GET;
 import static org.sonatype.nexus.repository.http.HttpMethods.HEAD;
@@ -33,11 +32,11 @@ import org.springframework.stereotype.Component;
  * @since 3.25
  */
 @Component
-@Singleton
 public class MavenArchetypeCatalogHandler
-    extends ComponentSupport
     implements Handler
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   @Nonnull
   @Override
   public Response handle(

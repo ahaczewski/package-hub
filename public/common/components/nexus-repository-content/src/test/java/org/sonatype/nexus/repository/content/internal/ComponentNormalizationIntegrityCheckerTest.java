@@ -19,7 +19,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.common.entity.Continuation;
 import org.sonatype.nexus.datastore.mybatis.ContinuationArrayList;
@@ -39,20 +38,21 @@ import org.sonatype.nexus.upgrade.datastore.DatabaseMigrationUtility;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
+import org.mockito.junit.MockitoJUnitRunner;
 
 import static java.lang.String.format;
-import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.sonatype.nexus.datastore.api.DataStoreManager.DEFAULT_DATASTORE_NAME;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class ComponentNormalizationIntegrityCheckerTest
-    extends TestSupport
 {
   private static final String MAVEN2_FORMAT = "maven2";
 
@@ -149,10 +149,11 @@ public class ComponentNormalizationIntegrityCheckerTest
   }
 
   @Test
-  public void checkAndRepairFailsIfTableIsMissing() throws SQLException {
+  public void checkAndRepairSkipsIfTableIsMissing() throws SQLException {
     mockTableMissing();
 
-    assertThrows(SQLException.class, () -> checker.checkAndRepair(connection));
+    // Should complete without throwing - missing table is skipped gracefully
+    checker.checkAndRepair(connection);
   }
 
   @Test
@@ -190,14 +191,17 @@ public class ComponentNormalizationIntegrityCheckerTest
   private void mockTableExistsButColumnsNeedCreation() throws SQLException {
     when(databaseMigrationUtility.tableExists(connection, MAVEN2_TABLE.toUpperCase())).thenReturn(true);
     when(databaseMigrationUtility.tableExists(connection, RAW_TABLE.toUpperCase())).thenReturn(true);
-    when(databaseMigrationUtility.columnExists(connection, MAVEN2_TABLE, COLUMN_NAME)).thenReturn(false);
-    when(databaseMigrationUtility.columnExists(connection, RAW_TABLE, COLUMN_NAME)).thenReturn(false);
-    when(databaseMigrationUtility.indexExists(connection, MAVEN2_INDEX)).thenReturn(false);
-    when(databaseMigrationUtility.indexExists(connection, RAW_INDEX)).thenReturn(false);
+    when(databaseMigrationUtility.columnExists(connection, MAVEN2_TABLE.toUpperCase(), COLUMN_NAME)).thenReturn(false);
+    when(databaseMigrationUtility.columnExists(connection, RAW_TABLE.toUpperCase(), COLUMN_NAME)).thenReturn(false);
+    when(databaseMigrationUtility.indexExists(connection, MAVEN2_TABLE.toUpperCase(), MAVEN2_INDEX)).thenReturn(false);
+    when(databaseMigrationUtility.indexExists(connection, RAW_TABLE.toUpperCase(), RAW_INDEX)).thenReturn(false);
   }
 
   private void mockTableMissing() throws SQLException {
     when(databaseMigrationUtility.tableExists(connection, MAVEN2_TABLE.toUpperCase())).thenReturn(false);
+    when(databaseMigrationUtility.tableExists(connection, RAW_TABLE.toUpperCase())).thenReturn(false);
+    mockHasNormalizedData(mavenComponentStore);
+    mockHasNormalizedData(rawComponentStore);
   }
 
   private void mockTableAndColumnExists() throws SQLException {

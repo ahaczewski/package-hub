@@ -14,9 +14,7 @@ package org.sonatype.nexus.kv;
 
 import java.util.Optional;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.datastore.ConfigStoreSupport;
 import org.sonatype.nexus.datastore.api.DataSessionSupplier;
 import org.sonatype.nexus.internal.kv.NexusKeyValueDAO;
@@ -27,24 +25,23 @@ import com.google.common.collect.Iterables;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * MyBatis nexus_key_value access interface
  */
 @Component
 @Qualifier("mybatis")
-@Singleton
 public class GlobalKeyValueStore
     extends ConfigStoreSupport<NexusKeyValueDAO>
     implements KeyValueStore
 {
   private final ObjectMapper mapper;
 
-  @Inject
+  @Autowired
   public GlobalKeyValueStore(final DataSessionSupplier sessionSupplier, final ObjectMapper mapper) {
     super(sessionSupplier, NexusKeyValueDAO.class);
-    this.mapper = checkNotNull(mapper);
+    this.mapper = requireNonNull(mapper);
   }
 
   /**
@@ -136,6 +133,10 @@ public class GlobalKeyValueStore
   @Override
   @Transactional
   public boolean removeKey(final String key) {
-    return dao().remove(key);
+    boolean removed = dao().remove(key);
+    if (removed) {
+      super.postCommitEvent(() -> new KeyValueEvent(key, null));
+    }
+    return removed;
   }
 }

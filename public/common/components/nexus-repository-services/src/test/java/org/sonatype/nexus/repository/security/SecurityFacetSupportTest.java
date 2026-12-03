@@ -12,7 +12,6 @@
  */
 package org.sonatype.nexus.repository.security;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.repository.Format;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.http.HttpMethods;
@@ -29,9 +28,11 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.sonatype.nexus.security.BreadActions.READ;
+import org.junit.runner.RunWith;
+import org.mockito.junit.MockitoJUnitRunner;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class SecurityFacetSupportTest
-    extends TestSupport
 {
   private static final class TestSecurityFacetSupport
       extends SecurityFacetSupport
@@ -67,7 +68,9 @@ public class SecurityFacetSupportTest
     when(request.getPath()).thenReturn("/some/path.txt");
     when(request.getAction()).thenReturn(HttpMethods.GET);
 
-    when(repository.getFormat()).thenReturn(new Format("test") { });
+    when(repository.getFormat()).thenReturn(new Format("test")
+    {
+    });
     when(repository.getName()).thenReturn("SecurityFacetSupportTest");
 
     testSecurityFacetSupport = new TestSecurityFacetSupport(securityContributor,
@@ -78,7 +81,7 @@ public class SecurityFacetSupportTest
 
   @Test
   public void testEnsurePermitted_permitted() throws Exception {
-    when(contentPermissionChecker.isPermitted(eq("SecurityFacetSupportTest"), eq("test"), eq(READ), any()))
+    when(contentPermissionChecker.isPermitted(eq("SecurityFacetSupportTest"), eq("test"), eq(READ), any(), any()))
         .thenReturn(true);
     try {
       testSecurityFacetSupport.ensurePermitted(request);
@@ -90,7 +93,7 @@ public class SecurityFacetSupportTest
 
   @Test
   public void testEnsurePermitted_notPermitted() throws Exception {
-    when(contentPermissionChecker.isPermitted(eq("SecurityFacetSupportTest"), eq("test"), eq(READ), any()))
+    when(contentPermissionChecker.isPermitted(eq("SecurityFacetSupportTest"), eq("test"), eq(READ), any(), any()))
         .thenReturn(false);
 
     try {
@@ -98,9 +101,9 @@ public class SecurityFacetSupportTest
       fail("AuthorizationException should have been thrown");
     }
     catch (AuthorizationException e) {
-      //expected
+      // expected
     }
 
-    verify(contentPermissionChecker).isPermitted(eq("SecurityFacetSupportTest"), eq("test"), eq(READ), any());
+    verify(contentPermissionChecker).isPermitted(eq("SecurityFacetSupportTest"), eq("test"), eq(READ), any(), any());
   }
 }

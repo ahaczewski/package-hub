@@ -15,7 +15,7 @@ package org.sonatype.nexus.internal.capability.secrets.migration;
 import java.util.List;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import org.sonatype.nexus.capability.CapabilityReference;
 import org.sonatype.nexus.capability.CapabilityRegistry;
@@ -23,7 +23,7 @@ import org.sonatype.nexus.formfields.Encrypted;
 import org.sonatype.nexus.scheduling.CancelableHelper;
 import org.sonatype.nexus.security.secrets.SecretsMigrator;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
@@ -38,9 +38,9 @@ public class CapabilitySecretsMigrator
 {
   private final CapabilityRegistry capabilityRegistry;
 
-  @Inject
+  @Autowired
   public CapabilitySecretsMigrator(final CapabilityRegistry capabilityRegistry) {
-    this.capabilityRegistry = checkNotNull(capabilityRegistry);
+    this.capabilityRegistry = requireNonNull(capabilityRegistry);
   }
 
   @Override

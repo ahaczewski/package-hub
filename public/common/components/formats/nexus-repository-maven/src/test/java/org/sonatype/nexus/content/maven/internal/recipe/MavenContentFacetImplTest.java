@@ -12,15 +12,18 @@
  */
 package org.sonatype.nexus.content.maven.internal.recipe;
 
-import java.util.Collections;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.common.collect.NestedAttributesMap;
 import org.sonatype.nexus.common.event.EventManager;
+import org.sonatype.nexus.content.maven.store.Maven2ComponentData;
 import org.sonatype.nexus.content.maven.store.Maven2ComponentStore;
 import org.sonatype.nexus.repository.Repository;
+import org.sonatype.nexus.repository.content.Component;
 import org.sonatype.nexus.repository.content.facet.ContentFacetStores;
 import org.sonatype.nexus.repository.content.fluent.FluentAsset;
 import org.sonatype.nexus.repository.content.fluent.FluentAssetBuilder;
@@ -36,23 +39,37 @@ import org.sonatype.nexus.repository.maven.internal.Maven2MavenPathParser;
 import org.sonatype.nexus.repository.maven.internal.hosted.metadata.MetadataRebuilder;
 import org.sonatype.nexus.repository.maven.internal.validation.MavenMetadataContentValidator;
 import org.sonatype.nexus.repository.search.normalize.VersionNormalizerService;
+import org.sonatype.nexus.repository.types.HostedType;
+import org.sonatype.nexus.repository.types.ProxyType;
 import org.sonatype.nexus.repository.view.Content;
 import org.sonatype.nexus.repository.view.payloads.TempBlob;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Answers;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static java.util.stream.Collectors.toList;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.sonatype.nexus.repository.maven.internal.Attributes.P_BASE_VERSION;
 
+@ExtendWith(MockitoExtension.class)
 public class MavenContentFacetImplTest
-    extends TestSupport
 {
   private MavenContentFacetImpl underTest;
 
@@ -74,7 +91,7 @@ public class MavenContentFacetImplTest
   @Mock
   private FluentAssets fluentAssets;
 
-  @Mock
+  @Mock(answer = Answers.RETURNS_SELF)
   private FluentAssetBuilder fluentAssetBuilder;
 
   @Mock
@@ -86,7 +103,7 @@ public class MavenContentFacetImplTest
   @Mock
   private FluentComponents fluentComponents;
 
-  @Mock
+  @Mock(answer = Answers.RETURNS_SELF)
   private FluentComponentBuilder fluentComponentBuilder;
 
   @Mock
@@ -99,34 +116,35 @@ public class MavenContentFacetImplTest
   private Maven2ComponentStore maven2ComponentStore;
 
   @Mock
-  private ContentFacetStores contentFacetStores;
-
-  @Mock
   private VersionNormalizerService versionNormalizerService;
 
   @Mock
   private TempBlob tempBlob;
 
-  private MavenPathParser mavenPathParser;
+  @Mock
+  private org.sonatype.nexus.repository.content.maintenance.ContentDeletionService contentDeletionService;
 
-  @Before
+  private MavenPathParser mavenPathParser = new Maven2MavenPathParser();
+
+  @BeforeEach
   public void setup() throws Exception {
-    mavenPathParser = new Maven2MavenPathParser();
-    List<MavenPathParser> mavenPathParsers = Collections.singletonList(mavenPathParser);
-
     underTest = spy(new MavenContentFacetImpl(
         formatStoreManager,
-        mavenPathParsers,
+        mavenPathParser,
         metadataRebuilder,
         metadataValidator,
         eventManager,
+        contentDeletionService,
         true));
 
-    when(repository.getFormat()).thenReturn(new Maven2Format());
-
     underTest.attach(repository);
+    lenient().when(underTest.components()).thenReturn(fluentComponents);
+    lenient().when(underTest.assets()).thenReturn(fluentAssets);
+    lenient().doReturn(versionNormalizerService).when(underTest).versionNormalizerService();
 
-    when(underTest.assets()).thenReturn(fluentAssets);
+    when(formatStoreManager.componentStore(anyString())).thenReturn(maven2ComponentStore);
+    ContentFacetStores contentStores = new ContentFacetStores(mock(), "", formatStoreManager, "");
+    lenient().when(underTest.stores()).thenReturn(contentStores);
   }
 
   @Test
@@ -203,5 +221,142 @@ public class MavenContentFacetImplTest
     boolean result = underTest.delete(mavenPath);
 
     assertFalse(result);
+  }
+
+  @Test
+  public void testCopyComponent() throws Exception {
+    when(fluentComponents.name(anyString())).thenReturn(fluentComponentBuilder);
+    when(underTest.contentRepositoryId()).thenReturn(123);
+
+    Component source = mock();
+    when(source.namespace()).thenReturn("tomcat");
+    when(source.name()).thenReturn("catalina");
+    when(source.version()).thenReturn("5.0.28");
+    // maven doesn't use kind today future proof
+    when(source.kind()).thenReturn("plugin");
+
+    NestedAttributesMap attr = new NestedAttributesMap();
+    when(source.attributes()).thenReturn(attr);
+
+    FluentComponent created = mock();
+    when(created.normalizedVersion()).thenReturn("005.000.028");
+    when(created.attributes()).thenReturn(new NestedAttributesMap());
+    when(fluentComponentBuilder.getOrCreate()).thenReturn(created);
+
+    underTest.copy(source);
+
+    verify(fluentComponents).name("catalina");
+    verify(fluentComponentBuilder).namespace("tomcat");
+    verify(fluentComponentBuilder).version("5.0.28");
+    verify(fluentComponentBuilder).kind("plugin");
+
+    ArgumentCaptor<Maven2ComponentData> captor = ArgumentCaptor.forClass(Maven2ComponentData.class);
+    verify(maven2ComponentStore).updateBaseVersion(captor.capture());
+    assertThat(captor.getValue().normalizedVersion(), is("005.000.028"));
+  }
+
+  @Test
+  public void shouldFlagGabvForRebuildWhenGroupArtifactAndBaseVersionStillHaveComponents() {
+    when(repository.getType()).thenReturn(new HostedType());
+    when(underTest.contentRepositoryId()).thenReturn(123);
+    Component component = mockComponent("com.example", "artifact", "1.0-SNAPSHOT");
+    stubMetadataAssetLookupMissing();
+
+    when(maven2ComponentStore.existsInNamespace(123, "com.example")).thenReturn(true);
+    when(fluentComponents.existsByName("com.example", "artifact")).thenReturn(true);
+    when(maven2ComponentStore.existsInGabv(123, "com.example", "artifact", "1.0-SNAPSHOT")).thenReturn(true);
+
+    underTest.deleteMetadataOrFlagForRebuild(component);
+
+    assertThat(capturedMetadataCoordinatesToDelete(), is(List.of()));
+  }
+
+  @Test
+  public void shouldDeleteGabvMetadataAndFlagGaForRebuildWhenOnlyGroupAndArtifactStillHaveComponents() {
+    when(repository.getType()).thenReturn(new HostedType());
+    when(underTest.contentRepositoryId()).thenReturn(123);
+    Component component = mockComponent("com.example", "artifact", "1.0-SNAPSHOT");
+    stubMetadataAssetLookupMissing();
+
+    when(maven2ComponentStore.existsInNamespace(123, "com.example")).thenReturn(true);
+    when(fluentComponents.existsByName("com.example", "artifact")).thenReturn(true);
+    when(maven2ComponentStore.existsInGabv(123, "com.example", "artifact", "1.0-SNAPSHOT")).thenReturn(false);
+
+    underTest.deleteMetadataOrFlagForRebuild(component);
+
+    assertThat(capturedMetadataCoordinatesToDelete(), is(List.of(
+        List.of("com.example", "artifact", "1.0-SNAPSHOT"))));
+  }
+
+  @Test
+  public void shouldDeleteGaAndGabvMetadataAndFlagGroupForRebuildWhenOnlyGroupStillHasComponents() {
+    when(repository.getType()).thenReturn(new HostedType());
+    when(underTest.contentRepositoryId()).thenReturn(123);
+    Component component = mockComponent("com.example", "artifact", "1.0-SNAPSHOT");
+    stubMetadataAssetLookupMissing();
+
+    when(maven2ComponentStore.existsInNamespace(123, "com.example")).thenReturn(true);
+    when(fluentComponents.existsByName("com.example", "artifact")).thenReturn(false);
+
+    underTest.deleteMetadataOrFlagForRebuild(component);
+
+    assertThat(capturedMetadataCoordinatesToDelete(), is(List.of(
+        Arrays.asList("com.example", "artifact", "1.0-SNAPSHOT"),
+        Arrays.asList("com.example", "artifact", null))));
+    verify(maven2ComponentStore, never()).existsInGabv(anyInt(), anyString(), anyString(), anyString());
+  }
+
+  @Test
+  public void shouldDeleteAllLevelsOfMetadataWhenGroupHasNoComponentsLeft() {
+    when(repository.getType()).thenReturn(new HostedType());
+    when(underTest.contentRepositoryId()).thenReturn(123);
+    Component component = mockComponent("com.example", "artifact", "1.0-SNAPSHOT");
+    stubMetadataAssetLookupMissing();
+
+    when(maven2ComponentStore.existsInNamespace(123, "com.example")).thenReturn(false);
+
+    underTest.deleteMetadataOrFlagForRebuild(component);
+
+    assertThat(capturedMetadataCoordinatesToDelete(), is(List.of(
+        Arrays.asList("com.example", "artifact", "1.0-SNAPSHOT"),
+        Arrays.asList("com.example", "artifact", null),
+        Arrays.asList("com.example", null, null))));
+    verify(fluentComponents, never()).existsByName(anyString(), anyString());
+    verify(maven2ComponentStore, never()).existsInGabv(anyInt(), anyString(), anyString(), anyString());
+  }
+
+  @Test
+  public void shouldDoNothingForProxyRepositories() {
+    when(repository.getType()).thenReturn(new ProxyType());
+    Component component = mockComponent("com.example", "artifact", "1.0-SNAPSHOT");
+
+    Set<String> result = underTest.deleteMetadataOrFlagForRebuild(component);
+
+    assertTrue(result.isEmpty());
+    verify(maven2ComponentStore, never()).existsInNamespace(anyInt(), anyString());
+  }
+
+  private void stubMetadataAssetLookupMissing() {
+    lenient().when(fluentAssets.path(anyString())).thenReturn(fluentAssetBuilder);
+    lenient().when(fluentAssetBuilder.find()).thenReturn(Optional.empty());
+  }
+
+  @SuppressWarnings("unchecked")
+  private List<List<String>> capturedMetadataCoordinatesToDelete() {
+    ArgumentCaptor<List<String[]>> captor = ArgumentCaptor.forClass(List.class);
+    verify(metadataRebuilder).deleteMetadata(eq(repository), captor.capture());
+    return captor.getValue().stream().map(Arrays::asList).collect(toList());
+  }
+
+  private Component mockComponent(final String groupId, final String artifactId, final String baseVersion) {
+    Component component = mock();
+    lenient().when(component.namespace()).thenReturn(groupId);
+    lenient().when(component.name()).thenReturn(artifactId);
+
+    NestedAttributesMap formatAttributes = new NestedAttributesMap(Maven2Format.NAME, new HashMap<>());
+    formatAttributes.set(P_BASE_VERSION, baseVersion);
+    lenient().when(component.attributes(Maven2Format.NAME)).thenReturn(formatAttributes);
+
+    return component;
   }
 }

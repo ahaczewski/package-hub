@@ -19,7 +19,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.common.collect.NestedAttributesMap;
 import org.sonatype.nexus.common.entity.EntityUUID;
 import org.sonatype.nexus.content.maven.store.GAV;
@@ -48,7 +47,7 @@ import static org.sonatype.nexus.datastore.api.DataStoreManager.DEFAULT_DATASTOR
 import static org.sonatype.nexus.datastore.mybatis.CombUUID.combUUID;
 
 public class Maven2ComponentDAOTest
-    extends TestSupport
+
 {
   private ContentRepositoryData contentRepository;
 
@@ -86,7 +85,7 @@ public class Maven2ComponentDAOTest
   public void findComponent() {
     try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
       Maven2ComponentDAO dao = session.access(Maven2ComponentDAO.class);
-      Optional<Component> component = dao.readComponent(1);
+      Optional<Component> component = dao.readComponent(1, true);
       assertTrue(component.isPresent());
     }
   }
@@ -95,7 +94,7 @@ public class Maven2ComponentDAOTest
   public void findGavsWithSnaphots() {
     try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
       Maven2ComponentDAO dao = session.access(Maven2ComponentDAO.class);
-      Set<GAV> gavsWithSnaphots = dao.findGavsWithSnaphots(repositoryId, 2);
+      Set<GAV> gavsWithSnaphots = dao.findGavsWithSnaphots(repositoryId, 2, true);
       assertThat(gavsWithSnaphots.size(), is(1));
       GAV gav = gavsWithSnaphots.stream().findFirst().get();
       assertThat(gav.group, is("group"));
@@ -109,7 +108,7 @@ public class Maven2ComponentDAOTest
     try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
       Maven2ComponentDAO dao = session.access(Maven2ComponentDAO.class);
 
-      Set<GAV> gavsWithSnaphots = dao.findGavsWithSnaphots(repositoryId, 3);
+      Set<GAV> gavsWithSnaphots = dao.findGavsWithSnaphots(repositoryId, 3, true);
       assertThat(gavsWithSnaphots.size(), is(0));
     }
   }
@@ -119,7 +118,7 @@ public class Maven2ComponentDAOTest
     try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
       Maven2ComponentDAO dao = session.access(Maven2ComponentDAO.class);
       List<Maven2ComponentData> componentsForGav =
-          dao.findComponentsForGav(repositoryId, "artifact", "group", "1.0.0-SNAPSHOT", "1.0.0");
+          dao.findComponentsForGav(repositoryId, "artifact", "group", "1.0.0-SNAPSHOT", "1.0.0", true);
       assertThat(componentsForGav.size(), is(3));
       List<String> componentVersions =
           componentsForGav.stream().map(component -> component.version()).collect(Collectors.toList());
@@ -133,7 +132,7 @@ public class Maven2ComponentDAOTest
   public void selectSnapshotsAfterRelease() {
     try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
       Maven2ComponentDAO dao = session.access(Maven2ComponentDAO.class);
-      int[] componentIds = dao.selectSnapshotsAfterRelease(repositoryId, 0);
+      int[] componentIds = dao.selectSnapshotsAfterRelease(repositoryId, 0, true);
       assertThat(componentIds.length, is(3));
 
       List<Integer> ids = Arrays.stream(componentIds).boxed().collect(Collectors.toList());
@@ -147,8 +146,70 @@ public class Maven2ComponentDAOTest
   public void selectSnapshotsAfterReleaseInGracePeriod() {
     try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
       Maven2ComponentDAO dao = session.access(Maven2ComponentDAO.class);
-      int[] componentIds = dao.selectSnapshotsAfterRelease(repositoryId, 1);
+      int[] componentIds = dao.selectSnapshotsAfterRelease(repositoryId, 1, true);
       assertThat(componentIds.length, is(0));
+    }
+  }
+
+  @Test
+  public void existsInNamespaceAgreesWithCountForPresentNamespace() {
+    try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
+      Maven2ComponentDAO dao = session.access(Maven2ComponentDAO.class);
+      assertTrue(dao.existsInNamespace(repositoryId, "group", true));
+    }
+  }
+
+  @Test
+  public void existsInNamespaceAgreesWithCountForAbsentNamespace() {
+    try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
+      Maven2ComponentDAO dao = session.access(Maven2ComponentDAO.class);
+      assertThat(dao.existsInNamespace(repositoryId, "no-such-group", true), is(false));
+    }
+  }
+
+  @Test
+  public void existsInNamespaceIsFalseForOtherRepository() {
+    ContentRepositoryData otherRepository = new ContentRepositoryData();
+    otherRepository.setConfigRepositoryId(new EntityUUID(combUUID()));
+    otherRepository.setAttributes(newAttributes("repository"));
+    createContentRepository(otherRepository);
+
+    try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
+      Maven2ComponentDAO dao = session.access(Maven2ComponentDAO.class);
+      assertThat(dao.existsInNamespace(otherRepository.contentRepositoryId(), "group", true), is(false));
+    }
+  }
+
+  @Test
+  public void existsInGabvAgreesWithCountForPresentGabv() {
+    try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
+      Maven2ComponentDAO dao = session.access(Maven2ComponentDAO.class);
+      assertTrue(dao.existsInGabv(repositoryId, "group", "artifact", "1.0.0", true));
+      assertTrue(dao.existsInGabv(repositoryId, "group", "artifact", "1.0.0-SNAPSHOT", true));
+    }
+  }
+
+  @Test
+  public void existsInGabvAgreesWithCountForAbsentGabv() {
+    try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
+      Maven2ComponentDAO dao = session.access(Maven2ComponentDAO.class);
+      assertThat(dao.existsInGabv(repositoryId, "group", "artifact", "9.9.9-does-not-exist", true), is(false));
+      assertThat(dao.existsInGabv(repositoryId, "group", "no-such-artifact", "1.0.0", true), is(false));
+      assertThat(dao.existsInGabv(repositoryId, "no-such-group", "artifact", "1.0.0", true), is(false));
+    }
+  }
+
+  @Test
+  public void existsInGabvIsFalseForOtherRepository() {
+    ContentRepositoryData otherRepository = new ContentRepositoryData();
+    otherRepository.setConfigRepositoryId(new EntityUUID(combUUID()));
+    otherRepository.setAttributes(newAttributes("repository"));
+    createContentRepository(otherRepository);
+
+    try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
+      Maven2ComponentDAO dao = session.access(Maven2ComponentDAO.class);
+      assertThat(dao.existsInGabv(otherRepository.contentRepositoryId(), "group", "artifact", "1.0.0", true),
+          is(false));
     }
   }
 

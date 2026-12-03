@@ -27,7 +27,7 @@ import org.sonatype.nexus.blobstore.common.BlobStoreTaskSupport;
 import org.sonatype.nexus.blobstore.group.BlobStoreGroup;
 import org.sonatype.nexus.logging.task.TaskLogging;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.beans.factory.annotation.BeanFactoryAnnotationUtils;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
@@ -35,7 +35,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.blobstore.api.OperationType.DOWNLOAD;
 import static org.sonatype.nexus.blobstore.api.OperationType.UPLOAD;
 import static org.sonatype.nexus.logging.task.TaskLogType.NEXUS_LOG_ONLY;
@@ -52,15 +52,15 @@ public class BlobStoreMetricsMigrationTask
 
   private final ApplicationContext context;
 
-  @Inject
+  @Autowired
   public BlobStoreMetricsMigrationTask(
       final BlobStoreManager blobStoreManager,
       final BlobStoreMetricsStore metricsStore,
       final ApplicationContext context)
   {
     super(blobStoreManager);
-    this.metricsStore = checkNotNull(metricsStore);
-    this.context = checkNotNull(context);
+    this.metricsStore = requireNonNull(metricsStore);
+    this.context = requireNonNull(context);
   }
 
   @Override

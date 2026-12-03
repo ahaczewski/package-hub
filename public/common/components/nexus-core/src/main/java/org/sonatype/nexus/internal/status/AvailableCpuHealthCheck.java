@@ -12,8 +12,6 @@
  */
 package org.sonatype.nexus.internal.status;
 
-import jakarta.inject.Singleton;
-
 import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -29,14 +27,13 @@ import org.springframework.beans.factory.annotation.Qualifier;
  */
 @Component
 @Qualifier("Available CPUs")
-@Singleton
 public class AvailableCpuHealthCheck
     extends HealthCheckComponentSupport
 {
   /**
    * Minimum recommended CPU Count
    */
-  static final int MIN_RECOMMENDED_CPU_COUNT = 4;
+  static final int MIN_RECOMMENDED_CPU_COUNT = 2;
 
   private static final String HEALTHY_MESSAGE =
       "The host system is allocating a maximum of %d cores to the application.";

@@ -12,15 +12,17 @@
  */
 package org.sonatype.nexus.coreui;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import javax.validation.ValidationException;
+import jakarta.validation.ValidationException;
 
 import org.sonatype.nexus.common.event.EventManager;
 import org.sonatype.nexus.extdirect.DirectComponent;
@@ -29,6 +31,9 @@ import org.sonatype.nexus.extdirect.model.LimitedPagedResponse;
 import org.sonatype.nexus.extdirect.model.StoreLoadParameters;
 import org.sonatype.nexus.extdirect.model.StoreLoadParameters.Filter;
 import org.sonatype.nexus.extdirect.model.StoreLoadParameters.Sort;
+import org.sonatype.nexus.repository.Repository;
+import org.sonatype.nexus.repository.group.GroupFacet;
+import org.sonatype.nexus.repository.manager.RepositoryManager;
 import org.sonatype.nexus.repository.search.ComponentSearchResult;
 import org.sonatype.nexus.repository.search.SearchRequest;
 import org.sonatype.nexus.repository.search.SearchResponse;
@@ -38,6 +43,7 @@ import org.sonatype.nexus.repository.search.event.SearchEvent;
 import org.sonatype.nexus.repository.search.event.SearchEventSource;
 import org.sonatype.nexus.repository.search.query.SearchFilter;
 import org.sonatype.nexus.repository.search.query.SearchResultsGenerator;
+import org.sonatype.nexus.repository.security.ContentPermissionChecker;
 import org.sonatype.nexus.rest.ValidationErrorsException;
 
 import com.codahale.metrics.annotation.ExceptionMetered;
@@ -45,14 +51,15 @@ import com.codahale.metrics.annotation.Timed;
 import com.google.common.annotations.VisibleForTesting;
 import com.softwarementors.extjs.djn.config.annotations.DirectAction;
 import com.softwarementors.extjs.djn.config.annotations.DirectMethod;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.apache.shiro.authz.annotation.RequiresPermissions;
 import org.springframework.beans.factory.annotation.Value;
-
-import static com.google.common.base.Preconditions.checkNotNull;
-import static java.util.Collections.emptyList;
-import static java.util.stream.Collectors.toList;
-import static org.sonatype.nexus.repository.search.index.SearchConstants.FORMAT;
 import org.springframework.stereotype.Component;
+
+import static java.util.Objects.requireNonNull;
+import static java.util.Collections.emptyList;
+import static org.sonatype.nexus.repository.search.index.SearchConstants.FORMAT;
+import static org.sonatype.nexus.security.BreadActions.BROWSE;
 
 /**
  * Search {@link DirectComponent}.
@@ -60,30 +67,39 @@ import org.springframework.stereotype.Component;
  * @since 3.0
  */
 @Component
-@Singleton
 @DirectAction(action = "coreui_Search")
 public class SearchComponent
     extends DirectComponentSupport
 {
+  private static final String REPOSITORY_NAME_FILTER = "repository_name";
+
   private final SearchService searchService;
 
   private final EventManager eventManager;
 
   private final SearchResultsGenerator searchResultsGenerator;
 
+  private final RepositoryManager repositoryManager;
+
+  private final ContentPermissionChecker contentPermissionChecker;
+
   private int searchResultsLimit;
 
-  @Inject
+  @Autowired
   public SearchComponent(
       final SearchService searchService,
       @Value("${nexus.searchResultsLimit:1000}") final int searchResultsLimit,
       final SearchResultsGenerator searchResultsGenerator,
-      final EventManager eventManager)
+      final EventManager eventManager,
+      final RepositoryManager repositoryManager,
+      final ContentPermissionChecker contentPermissionChecker)
   {
-    this.searchService = checkNotNull(searchService);
+    this.searchService = requireNonNull(searchService);
     this.searchResultsLimit = searchResultsLimit;
-    this.searchResultsGenerator = checkNotNull(searchResultsGenerator);
-    this.eventManager = checkNotNull(eventManager);
+    this.searchResultsGenerator = requireNonNull(searchResultsGenerator);
+    this.eventManager = requireNonNull(eventManager);
+    this.repositoryManager = requireNonNull(repositoryManager);
+    this.contentPermissionChecker = requireNonNull(contentPermissionChecker);
   }
 
   /**
@@ -127,8 +143,17 @@ public class SearchComponent
     return Optional.ofNullable(filters)
         .map(List::stream)
         .orElseGet(Stream::empty)
-        .map(filter -> new SearchFilter(filter.getProperty(), filter.getValue()))
+        .map(filter -> new SearchFilter(filter.getProperty(),
+            stripSurroundingQuotes(filter.getProperty(), filter.getValue())))
         .collect(Collectors.toList());
+  }
+
+  private static String stripSurroundingQuotes(final String property, final String value) {
+    if (property.equalsIgnoreCase("keyword") && value != null && value.length() >= 2 && value.startsWith("\"")
+        && value.endsWith("\"")) {
+      return value.substring(1, value.length() - 1);
+    }
+    return value;
   }
 
   private LimitedPagedResponse<ComponentXO> componentSearch(
@@ -161,10 +186,24 @@ public class SearchComponent
 
     SearchResponse response = searchService.search(request);
 
-    List<ComponentXO> componentXOs = searchResultsGenerator.getSearchResultList(response)
-        .stream()
-        .map(SearchComponent::toComponent)
-        .collect(toList());
+    List<ComponentSearchResult> results = searchResultsGenerator.getSearchResultList(response);
+
+    if (filters.stream().noneMatch(filter -> filter.getProperty().equals(REPOSITORY_NAME_FILTER))) {
+      // No repository_name filter - use permission-based mapping
+      UnaryOperator<String> permissionMapper = createPermissionBasedMapper(results);
+
+      List<ComponentXO> componentXOs = results.stream()
+          .map(componentHit -> toComponent(componentHit, permissionMapper))
+          .toList();
+
+      return new LimitedPagedResponse<>(limit, response.getTotalHits(), componentXOs, false);
+    }
+
+    UnaryOperator<String> repositoryNameMapper = tryExtractRepositoryFromSearch(filters);
+
+    List<ComponentXO> componentXOs = results.stream()
+        .map(componentHit -> toComponent(componentHit, repositoryNameMapper))
+        .toList();
 
     return new LimitedPagedResponse<>(limit, response.getTotalHits(), componentXOs, false);
   }
@@ -179,14 +218,17 @@ public class SearchComponent
     this.searchResultsLimit = searchResultsLimit;
   }
 
-  private static ComponentXO toComponent(final ComponentSearchResult componentHit) {
+  private static ComponentXO toComponent(
+      final ComponentSearchResult componentHit,
+      final UnaryOperator<String> repositoryNameMapper)
+  {
     ComponentXO componentXO = new ComponentXO();
 
     componentXO.setGroup(componentHit.getGroup());
     componentXO.setName(componentHit.getName());
     componentXO.setVersion(componentHit.getVersion());
     componentXO.setId(componentHit.getId());
-    componentXO.setRepositoryName(componentHit.getRepositoryName());
+    componentXO.setRepositoryName(repositoryNameMapper.apply(componentHit.getRepositoryName()));
     componentXO.setFormat(componentHit.getFormat());
 
     if (componentHit.getLastModified() != null) {
@@ -196,11 +238,97 @@ public class SearchComponent
     return componentXO;
   }
 
+  /**
+   * Creates a mapper that maps repository names to the first repository where the user
+   * has browse permission. This is used for keyword-only searches where we need to
+   * determine if the user accessed content through group permissions.
+   */
+  private UnaryOperator<String> createPermissionBasedMapper(final List<ComponentSearchResult> results) {
+    // Build a map of repository name -> first permitting repository (group preferred)
+    Map<String, String> nameMap = new HashMap<>();
+
+    for (ComponentSearchResult result : results) {
+      String repoName = result.getRepositoryName();
+      if (!nameMap.containsKey(repoName)) {
+        String permittedRepo = findPermittedRepository(repoName, result.getFormat());
+        nameMap.put(repoName, permittedRepo);
+      }
+    }
+
+    return repositoryName -> nameMap.getOrDefault(repositoryName, repositoryName);
+  }
+
+  /**
+   * Find the repository name to display based on user permissions.
+   * If the user has direct browse permission on the repository, returns the repository name.
+   * If the user doesn't have direct permission, checks containing groups and returns
+   * the first group where the user has browse permission.
+   * Falls back to the original repository name if no permission found.
+   */
+  private String findPermittedRepository(final String repositoryName, final String format) {
+    Repository repository = repositoryManager.get(repositoryName);
+    if (repository == null) {
+      return repositoryName;
+    }
+
+    // Check if user has direct permission on the repository itself
+    if (contentPermissionChecker.isPermitted(repositoryName, format, BROWSE, null)) {
+      return repositoryName;
+    }
+
+    // No direct permission - check containing groups
+    List<String> containingGroups = new ArrayList<>(repositoryManager.findContainingGroups(repositoryName));
+    for (String group : containingGroups) {
+      if (repositoryManager.get(group) != null
+          && contentPermissionChecker.isPermitted(group, format, BROWSE, null)) {
+        return group;
+      }
+    }
+
+    // Fallback to original repository name
+    return repositoryName;
+  }
+
   private void fireSearchEvent(final Collection<SearchFilter> searchFilters) {
     eventManager.post(new SearchEvent(searchFilters, SearchEventSource.UI));
   }
 
   private static List<Sort> orEmpty(final List<Sort> sort) {
     return sort != null ? sort : emptyList();
+  }
+
+  private UnaryOperator<String> createRepositoryNameMapper(final List<SearchFilter> searchFilters) {
+    List<Repository> repositories = searchFilters
+        .stream()
+        .filter(filter -> filter.getProperty().equals(REPOSITORY_NAME_FILTER))
+        .findFirst()
+        .map(SearchFilter::getValue)
+        .stream()
+        .flatMap(filter -> Stream.of(filter.split(" ")))
+        .map(String::trim)
+        .filter(repositoryName -> !repositoryName.isEmpty())
+        .map(repositoryManager::get)
+        .filter(Objects::nonNull)
+        .toList();
+
+    Map<String, String> nameMap = repositories.stream()
+        .collect(Collectors.toMap(
+            Repository::getName,
+            Repository::getName,
+            (a, ignored) -> a,
+            HashMap::new));
+
+    // If any of the specified repositories are groups then add leaf members missing from the map referencing the group
+    for (Repository repository : repositories) {
+      repository.optionalFacet(GroupFacet.class)
+          .ifPresent(groupFacet -> groupFacet.leafMembers()
+              .forEach(member -> nameMap.putIfAbsent(member.getName(), repository.getName())));
+    }
+    return repositoryName -> nameMap.getOrDefault(repositoryName, repositoryName);
+  }
+
+  @VisibleForTesting
+  UnaryOperator<String> tryExtractRepositoryFromSearch(final List<SearchFilter> searchFilters) {
+    return createRepositoryNameMapper(searchFilters);
   }
 }

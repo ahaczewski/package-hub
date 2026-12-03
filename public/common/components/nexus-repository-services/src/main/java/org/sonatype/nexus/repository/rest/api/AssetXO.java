@@ -22,6 +22,7 @@ import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 
 import org.sonatype.nexus.repository.Repository;
+import org.sonatype.nexus.repository.cache.CacheAttributeUtils;
 import org.sonatype.nexus.repository.config.Configuration;
 import org.sonatype.nexus.repository.search.AssetSearchResult;
 
@@ -62,6 +63,20 @@ public class AssetXO
   private Date blobCreated;
 
   private String blobStoreName;
+
+  private Date blobUpdated;
+
+  private String blobRef;
+
+  private Date lastVerified;
+
+  /**
+   * Top-level docker registry URL (e.g. {@code localhost:8081/my-repo}) computed at read
+   * time from the repository's connector configuration. Only populated for docker assets;
+   * intentionally kept off {@code attributes.docker} so it does not appear in the
+   * Attributes panel — used solely for pull-snippet rendering.
+   */
+  private String registryUrl;
 
   @JsonIgnore
   private Map<String, Object> attributes;
@@ -182,6 +197,38 @@ public class AssetXO
     this.blobStoreName = blobStoreName;
   }
 
+  public Date getBlobUpdated() {
+    return blobUpdated;
+  }
+
+  public void setBlobUpdated(final Date blobUpdated) {
+    this.blobUpdated = blobUpdated;
+  }
+
+  public String getBlobRef() {
+    return blobRef;
+  }
+
+  public void setBlobRef(final String blobRef) {
+    this.blobRef = blobRef;
+  }
+
+  public Date getLastVerified() {
+    return lastVerified;
+  }
+
+  public void setLastVerified(final Date lastVerified) {
+    this.lastVerified = lastVerified;
+  }
+
+  public String getRegistryUrl() {
+    return registryUrl;
+  }
+
+  public void setRegistryUrl(final String registryUrl) {
+    this.registryUrl = registryUrl;
+  }
+
   public void setAttributes(final Map<String, Object> attributes) {
     this.attributes = attributes;
   }
@@ -203,13 +250,25 @@ public class AssetXO
     return Objects.hash(id);
   }
 
+  // Defaults uploaderVisible=true for backward compatibility with existing callers
   public static AssetXO from(
       AssetSearchResult asset,
       Repository repository,
       @Nullable Map<String, AssetXODescriptor> assetDescriptors)
   {
+    return from(asset, repository, assetDescriptors, true);
+  }
+
+  public static AssetXO from(
+      AssetSearchResult asset,
+      Repository repository,
+      @Nullable Map<String, AssetXODescriptor> assetDescriptors,
+      boolean uploaderVisible)
+  {
     Configuration repoConfiguration = repository.getConfiguration();
     String blobStoreName = String.valueOf(repoConfiguration.attributes("storage").get("blobStoreName"));
+    AssetXODescriptor descriptor =
+        Optional.ofNullable(assetDescriptors).map(ad -> ad.get(asset.getFormat())).orElse(null);
     return builder()
         .path(asset.getPath())
         .downloadUrl(repository.getUrl() + '/' + StringUtils.removeStart(asset.getPath(), "/"))
@@ -222,10 +281,14 @@ public class AssetXO
         .lastModified(asset.getLastModified())
         .lastDownloaded(asset.getLastDownloaded())
         .fileSize(asset.getFileSize())
-        .blobCreated(asset.getBlobCreated())
+        .blobCreated(asset.getCreated())
+        .blobUpdated(asset.getBinaryUpdated())
         .blobStoreName(blobStoreName)
-        .uploader(asset.getUploader())
-        .uploaderIp(asset.getUploaderIp())
+        .blobRef(asset.getBlobRef())
+        .lastVerified(CacheAttributeUtils.extractLastVerified(asset.getAttributes()))
+        .uploader(uploaderVisible ? asset.getUploader() : null)
+        .uploaderIp(uploaderVisible ? asset.getUploaderIp() : null)
+        .registryUrl(descriptor != null ? descriptor.computeRegistryUrl(repository) : null)
         .build();
   }
 
@@ -246,6 +309,7 @@ public class AssetXO
       exposedAttributes.putAll(formatAttributes.entrySet()
           .stream()
           .filter(e -> exposedAttributeKeys.contains(e.getKey()))
+          .filter(e -> e.getValue() != null)
           .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)));
     }
 
@@ -293,8 +357,12 @@ public class AssetXO
         ", uploaderIp='" + uploaderIp + '\'' +
         ", fileSize=" + fileSize +
         ", blobCreated=" + blobCreated +
+        ", blobUpdated=" + blobUpdated +
         ", blobStoreName='" + blobStoreName + '\'' +
+        ", blobRef='" + blobRef + '\'' +
+        ", lastVerified=" + lastVerified +
         ", attributes=" + attributes +
+        ", registryUrl='" + registryUrl + '\'' +
         '}';
   }
 
@@ -328,6 +396,14 @@ public class AssetXO
     private Date blobCreated;
 
     private String blobStoreName;
+
+    private Date blobUpdated;
+
+    private String blobRef;
+
+    private Date lastVerified;
+
+    private String registryUrl;
 
     private Map<String, Object> attributes;
 
@@ -401,6 +477,26 @@ public class AssetXO
       return this;
     }
 
+    public AssetXOBuilder blobUpdated(Date blobUpdated) {
+      this.blobUpdated = blobUpdated;
+      return this;
+    }
+
+    public AssetXOBuilder blobRef(String blobRef) {
+      this.blobRef = blobRef;
+      return this;
+    }
+
+    public AssetXOBuilder lastVerified(Date lastVerified) {
+      this.lastVerified = lastVerified;
+      return this;
+    }
+
+    public AssetXOBuilder registryUrl(String registryUrl) {
+      this.registryUrl = registryUrl;
+      return this;
+    }
+
     public AssetXOBuilder attributes(Map<String, Object> attributes) {
       this.attributes = attributes;
       return this;
@@ -421,7 +517,11 @@ public class AssetXO
       assetXO.setUploaderIp(this.uploaderIp);
       assetXO.setFileSize(this.fileSize);
       assetXO.setBlobCreated(this.blobCreated);
+      assetXO.setBlobUpdated(this.blobUpdated);
       assetXO.setBlobStoreName(this.blobStoreName);
+      assetXO.setBlobRef(this.blobRef);
+      assetXO.setLastVerified(this.lastVerified);
+      assetXO.setRegistryUrl(this.registryUrl);
       assetXO.setAttributes(this.attributes);
       return assetXO;
     }

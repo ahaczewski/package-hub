@@ -17,8 +17,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
-import javax.validation.constraints.NotNull;
-import javax.validation.groups.Default;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.groups.Default;
 
 import org.sonatype.nexus.repository.Facet;
 import org.sonatype.nexus.repository.FacetSupport;
@@ -51,8 +51,7 @@ import org.springframework.stereotype.Component;
 public class AptSigningFacet
     extends FacetSupport
 {
-  @VisibleForTesting
-  static final String CONFIG_KEY = "aptSigning";
+  public static final String CONFIG_KEY = "aptSigning";
 
   @VisibleForTesting
   static class Config
@@ -83,6 +82,15 @@ public class AptSigningFacet
   @Override
   protected void doDestroy() throws Exception {
     config = null;
+  }
+
+  /**
+   * Checks if signing is configured for this repository.
+   *
+   * @return true if a keypair is configured
+   */
+  public boolean isConfigured() {
+    return config != null && config.keypair != null && !config.keypair.isBlank();
   }
 
   public Content getPublicKey() throws IOException {

@@ -12,22 +12,20 @@
  */
 package org.sonatype.nexus.repository.rest.internal.resources;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import javax.ws.rs.Path;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.ws.rs.Path;
 
 import org.sonatype.nexus.repository.routing.RoutingRuleHelper;
 import org.sonatype.nexus.repository.routing.RoutingRuleStore;
 
-import io.swagger.annotations.Api;
+import io.swagger.v3.oas.annotations.Hidden;
 
 import static org.sonatype.nexus.repository.rest.internal.resources.RoutingRulesApiResourceBeta.RESOURCE_URI;
 import static org.sonatype.nexus.rest.APIConstants.BETA_API_PREFIX;
 import org.springframework.stereotype.Component;
 
-@Api(hidden = true)
+@Hidden
 @Component
-@Singleton
 @Path(RESOURCE_URI)
 @Deprecated
 public class RoutingRulesApiResourceBeta
@@ -35,7 +33,7 @@ public class RoutingRulesApiResourceBeta
 {
   static final String RESOURCE_URI = BETA_API_PREFIX + "/routing-rules";
 
-  @Inject
+  @Autowired
   public RoutingRulesApiResourceBeta(
       final RoutingRuleStore routingRuleStore,
       final RoutingRuleHelper routingRuleHelper)

@@ -12,17 +12,16 @@
  */
 package org.sonatype.nexus.internal.app;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.app.ManagedLifecycle.Phase;
 import org.sonatype.nexus.common.app.ManagedLifecycleManager;
 import org.sonatype.nexus.jmx.reflect.ManagedAttribute;
 import org.sonatype.nexus.jmx.reflect.ManagedObject;
 import org.sonatype.nexus.jmx.reflect.ManagedOperation;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -31,16 +30,16 @@ import org.springframework.stereotype.Component;
  * @since 3.16
  */
 @Component
-@Singleton
 @ManagedObject
 public class ManagedLifecycleBean
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final ManagedLifecycleManager lifecycleManager;
 
-  @Inject
+  @Autowired
   public ManagedLifecycleBean(final ManagedLifecycleManager lifecycleManager) {
-    this.lifecycleManager = checkNotNull(lifecycleManager);
+    this.lifecycleManager = requireNonNull(lifecycleManager);
   }
 
   @ManagedAttribute

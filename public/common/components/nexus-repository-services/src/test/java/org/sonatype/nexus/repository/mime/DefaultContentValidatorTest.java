@@ -15,7 +15,6 @@ package org.sonatype.nexus.repository.mime;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.common.io.InputStreamSupplier;
 import org.sonatype.nexus.mime.MimeRulesSource;
 import org.sonatype.nexus.mime.internal.DefaultMimeSupport;
@@ -29,7 +28,6 @@ import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.MatcherAssert.assertThat;
 
 public class DefaultContentValidatorTest
-    extends TestSupport
 {
   private DefaultContentValidator testSubject;
 
@@ -298,6 +296,51 @@ public class DefaultContentValidatorTest
         "protoc-3.22.0-linux-x86_64.exe",
         null);
     // Should not throw InvalidContentException and should return first expected type
+    assertThat(type, equalTo("application/x-executable"));
+  }
+
+  @Test
+  public void machoExecutableStrictWithMachO() throws IOException {
+    // Mach-O header for 64-bit ARM little-endian macOS executable (detected as application/x-mach-o-executable)
+    byte[] machoExecutable = {
+        (byte) 0xCF, (byte) 0xFA, (byte) 0xED, (byte) 0xFE, // magic: MH_CIGAM_64 (64-bit LE)
+        (byte) 0x0C, 0x00, 0x00, 0x01, // cputype: ARM64
+        0x00, 0x00, 0x00, 0x00, // cpusubtype
+        0x02, 0x00, 0x00, 0x00, // filetype: MH_EXECUTE
+        0x00, 0x00, 0x00, 0x00, // ncmds
+        0x00, 0x00, 0x00, 0x00 // sizeofcmds
+    };
+
+    // Test that macOS Mach-O ARM64 executables are allowed with .exe extension (NEXUS-51407)
+    String type = testSubject.determineContentType(
+        true,
+        supplier(machoExecutable),
+        MimeRulesSource.NOOP,
+        "protoc-4.33.5-osx-aarch_64.exe",
+        null);
+    // Should not throw InvalidContentException and should return first expected type
+    assertThat(type, equalTo("application/x-executable"));
+  }
+
+  @Test
+  public void machoUniversalBinaryStrictWithExe() throws IOException {
+    // Mach-O universal (fat) binary header (detected as application/x-mach-o-universal) (NEXUS-52799)
+    byte[] machoUniversal = {
+        (byte) 0xCA, (byte) 0xFE, (byte) 0xBA, (byte) 0xBE, // magic: FAT_MAGIC
+        0x00, 0x00, 0x00, 0x02, // nfat_arch: 2 architectures
+        0x00, 0x00, 0x00, 0x0C, // cputype: ARM64
+        0x00, 0x00, 0x00, 0x00, // cpusubtype
+        0x00, 0x00, 0x00, 0x00, // offset
+        0x00, 0x00, 0x00, 0x00, // size
+        0x00, 0x00, 0x00, 0x00 // align
+    };
+
+    String type = testSubject.determineContentType(
+        true,
+        supplier(machoUniversal),
+        MimeRulesSource.NOOP,
+        "protoc-gen-grpc-java-1.80.0-osx-aarch_64.exe",
+        null);
     assertThat(type, equalTo("application/x-executable"));
   }
 }

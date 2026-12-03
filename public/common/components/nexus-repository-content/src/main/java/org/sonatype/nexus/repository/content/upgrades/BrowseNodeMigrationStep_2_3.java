@@ -18,27 +18,26 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Optional;
 import java.util.StringJoiner;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.repository.RepositoryTaskSupport;
 import org.sonatype.nexus.repository.browse.node.RebuildBrowseNodesTaskDescriptor;
 import org.sonatype.nexus.scheduling.TaskConfiguration;
 import org.sonatype.nexus.scheduling.TaskScheduler;
 import org.sonatype.nexus.scheduling.UpgradeTaskScheduler;
 import org.sonatype.nexus.upgrade.datastore.DatabaseMigrationStep;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 @Component
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class BrowseNodeMigrationStep_2_3
-    extends ComponentSupport
     implements DatabaseMigrationStep
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final TaskScheduler taskScheduler;
 
   private final UpgradeTaskScheduler upgradeTaskScheduler;
@@ -49,13 +48,13 @@ public class BrowseNodeMigrationStep_2_3
       "FROM repository R, " + CONTENT_REPOSITORY_TABLE + " C " +
       "WHERE R.id = C.config_repository_id";
 
-  @Inject
+  @Autowired
   public BrowseNodeMigrationStep_2_3(
       final TaskScheduler taskScheduler,
       final UpgradeTaskScheduler upgradeTaskScheduler)
   {
-    this.taskScheduler = checkNotNull(taskScheduler);
-    this.upgradeTaskScheduler = checkNotNull(upgradeTaskScheduler);
+    this.taskScheduler = requireNonNull(taskScheduler);
+    this.upgradeTaskScheduler = requireNonNull(upgradeTaskScheduler);
   }
 
   @Override

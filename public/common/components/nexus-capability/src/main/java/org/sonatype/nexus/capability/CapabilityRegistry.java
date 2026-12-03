@@ -14,12 +14,11 @@ package org.sonatype.nexus.capability;
 
 import java.util.Collection;
 import java.util.Map;
+import java.util.function.Predicate;
 
 import javax.annotation.Nullable;
 
 import org.sonatype.nexus.crypto.secrets.Secret;
-
-import com.google.common.base.Predicate;
 
 /**
  * Registry of current configured capabilities.
@@ -137,6 +136,13 @@ public interface CapabilityRegistry
    * Update cached 'references' using extracted capabilities data from DB
    */
   void pullAndRefreshReferencesFromDB();
+
+  /**
+   * Update cached 'references' from DB for only the given capability {@code type}, so a caller on a hot path
+   * (e.g. authentication resolving its realm capability) can materialize a single peer-created capability
+   * without reading and reconciling the entire capability table.
+   */
+  void pullAndRefreshReferencesOfType(CapabilityType type);
 
   /**
    * Re-encrypt secrets of a given capability.

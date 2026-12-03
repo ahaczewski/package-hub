@@ -14,12 +14,7 @@ package org.sonatype.nexus.security.internal.rest;
 
 import java.util.Collection;
 import java.util.Collections;
-import javax.validation.Validation;
-import javax.validation.Validator;
-import javax.ws.rs.core.Response.Status;
 
-import org.sonatype.goodies.testsupport.Test5Support;
-import org.sonatype.goodies.testsupport.hamcrest.BeanMatchers;
 import org.sonatype.nexus.rest.WebApplicationMessageException;
 import org.sonatype.nexus.security.SecuritySystem;
 import org.sonatype.nexus.security.internal.RealmToSource;
@@ -34,18 +29,20 @@ import org.sonatype.nexus.security.user.UserStatus;
 import org.sonatype.nexus.testcommon.extensions.AuthenticationExtension;
 import org.sonatype.nexus.testcommon.extensions.AuthenticationExtension.WithUser;
 import org.sonatype.nexus.testcommon.validation.ValidationExtension;
-import org.sonatype.nexus.testcommon.validation.ValidationExtension.ValidationExecutor;
 
+import jakarta.ws.rs.core.Response.Status;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.beans.SamePropertyValuesAs.samePropertyValuesAs;
 import static org.junit.Assert.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -55,11 +52,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+@ExtendWith(MockitoExtension.class)
 @ExtendWith(ValidationExtension.class)
 @ExtendWith(AuthenticationExtension.class)
 @WithUser
 class UserApiResourceTest
-    extends Test5Support
 {
   public static final String USER_ID = "jsmith";
 
@@ -72,9 +69,6 @@ class UserApiResourceTest
   private static final String LDAP_REALM_NAME = "LdapRealm";
 
   private static final String NEXUS_AUTHENTICATING_REALM_NAME = "NexusAuthenticatingRealm";
-
-  @ValidationExecutor
-  private Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
   @Mock
   private SecuritySystem securitySystem;
@@ -116,7 +110,7 @@ class UserApiResourceTest
     Collection<ApiUser> users = underTest.getUsers("js", UserManager.DEFAULT_SOURCE);
 
     assertThat(users, hasSize(1));
-    assertThat(users, contains(BeanMatchers.similarTo(underTest.fromUser(createUser()))));
+    assertThat(users, contains(samePropertyValuesAs(underTest.fromUser(createUser()))));
 
     ArgumentCaptor<UserSearchCriteria> captor = ArgumentCaptor.forClass(UserSearchCriteria.class);
     verify(securitySystem).searchUsers(captor.capture());
@@ -140,6 +134,51 @@ class UserApiResourceTest
     assertThat(criteria.getUserId(), is("js"));
     assertNull(criteria.getSource());
     assertThat(criteria.getLimit(), is(100));
+  }
+
+  @Test
+  void testGetUsers_samlSourceLimit() {
+    when(securitySystem.searchUsers(any())).thenReturn(Collections.singleton(createUser()));
+
+    underTest.getUsers("js", UserManager.SAML_SOURCE);
+
+    ArgumentCaptor<UserSearchCriteria> captor = ArgumentCaptor.forClass(UserSearchCriteria.class);
+    verify(securitySystem).searchUsers(captor.capture());
+
+    UserSearchCriteria criteria = captor.getValue();
+    assertThat(criteria.getUserId(), is("js"));
+    assertThat(criteria.getSource(), is(UserManager.SAML_SOURCE));
+    assertThat(criteria.getLimit(), is(1000));
+  }
+
+  @Test
+  void testGetUsers_ldapSourceLimit() {
+    when(securitySystem.searchUsers(any())).thenReturn(Collections.singleton(createUser()));
+
+    underTest.getUsers("js", "LDAP");
+
+    ArgumentCaptor<UserSearchCriteria> captor = ArgumentCaptor.forClass(UserSearchCriteria.class);
+    verify(securitySystem).searchUsers(captor.capture());
+
+    UserSearchCriteria criteria = captor.getValue();
+    assertThat(criteria.getUserId(), is("js"));
+    assertThat(criteria.getSource(), is("LDAP"));
+    assertThat(criteria.getLimit(), is(100));
+  }
+
+  @Test
+  void testGetUsers_defaultSourceNoLimit() {
+    when(securitySystem.searchUsers(any())).thenReturn(Collections.singleton(createUser()));
+
+    underTest.getUsers("js", UserManager.DEFAULT_SOURCE);
+
+    ArgumentCaptor<UserSearchCriteria> captor = ArgumentCaptor.forClass(UserSearchCriteria.class);
+    verify(securitySystem).searchUsers(captor.capture());
+
+    UserSearchCriteria criteria = captor.getValue();
+    assertThat(criteria.getUserId(), is("js"));
+    assertThat(criteria.getSource(), is(UserManager.DEFAULT_SOURCE));
+    assertNull(criteria.getLimit());
   }
 
   /*
@@ -215,7 +254,7 @@ class UserApiResourceTest
     when(securitySystem.isValidRealm(NEXUS_AUTHENTICATING_REALM_NAME)).thenReturn(true);
     when(securitySystem.getUser(USER_ID,
         RealmToSource.getSource(NEXUS_AUTHENTICATING_REALM_NAME))).thenReturn(
-        createUserWithSource(NEXUS_AUTHENTICATING_REALM_NAME));
+            createUserWithSource(NEXUS_AUTHENTICATING_REALM_NAME));
     underTest.deleteUser(USER_ID, NEXUS_AUTHENTICATING_REALM_NAME);
 
     verify(securitySystem).deleteUser(USER_ID, "default");

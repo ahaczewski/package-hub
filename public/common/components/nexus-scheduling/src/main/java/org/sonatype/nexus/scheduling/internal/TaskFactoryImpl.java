@@ -15,10 +15,10 @@ package org.sonatype.nexus.scheduling.internal;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import javax.annotation.Nullable;
-import javax.annotation.Priority;
 
 import org.sonatype.nexus.common.app.ManagedLifecycle;
 import org.sonatype.nexus.common.db.DatabaseCheck;
@@ -30,18 +30,15 @@ import org.sonatype.nexus.scheduling.TaskFactory;
 import org.sonatype.nexus.scheduling.TaskInfo;
 
 import com.google.common.annotations.VisibleForTesting;
-import com.google.common.collect.Maps;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.ApplicationContext;
-import org.springframework.context.annotation.Scope;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.app.ManagedLifecycle.Phase.TASKS;
 
 /**
@@ -54,10 +51,8 @@ import static org.sonatype.nexus.common.app.ManagedLifecycle.Phase.TASKS;
  * @since 3.0
  */
 @ManagedLifecycle(phase = TASKS)
-@Priority(Integer.MAX_VALUE)
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @Component
-@Scope(ConfigurableBeanFactory.SCOPE_SINGLETON)
 public class TaskFactoryImpl
     extends StateGuardLifecycleSupport
     implements TaskFactory
@@ -71,7 +66,7 @@ public class TaskFactoryImpl
   /**
    * Map of descriptor-id to descriptor instance.
    */
-  private final Map<String, TaskDefinition> taskDefinitions = Maps.newConcurrentMap();
+  private final Map<String, TaskDefinition> taskDefinitions = new ConcurrentHashMap<>();
 
   /**
    * Flag to indicate if taskDefinitions has been fully initialized.
@@ -80,15 +75,15 @@ public class TaskFactoryImpl
    */
   private volatile boolean initialized = false;
 
-  @Inject
+  @Autowired
   public TaskFactoryImpl(
       final DatabaseCheck databaseCheck,
       final List<TaskDescriptor> descriptors,
       final ApplicationContext context)
   {
-    this.databaseCheck = checkNotNull(databaseCheck);
-    this.descriptors = checkNotNull(descriptors);
-    this.context = checkNotNull(context);
+    this.databaseCheck = requireNonNull(databaseCheck);
+    this.descriptors = requireNonNull(descriptors);
+    this.context = requireNonNull(context);
   }
 
   @Override
@@ -109,8 +104,8 @@ public class TaskFactoryImpl
         final TaskDescriptor descriptor,
         final ObjectProvider<? extends Task> beanEntry)
     {
-      this.descriptor = checkNotNull(descriptor);
-      this.beanEntry = checkNotNull(beanEntry);
+      this.descriptor = requireNonNull(descriptor);
+      this.beanEntry = requireNonNull(beanEntry);
     }
   }
 
@@ -202,7 +197,7 @@ public class TaskFactoryImpl
 
   @Override
   public Task create(final TaskConfiguration config, final TaskInfo taskInfo) {
-    checkNotNull(config);
+    requireNonNull(config);
     log.debug("Creating task instance: {}", config);
 
     // ensure configuration is sane

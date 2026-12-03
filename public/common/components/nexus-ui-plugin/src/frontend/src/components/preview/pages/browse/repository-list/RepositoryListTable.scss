@@ -1,0 +1,57 @@
+/*
+ * Sonatype Nexus (TM) Open Source Version
+ * Copyright (c) 2008-present Sonatype, Inc.
+ * All rights reserved. Includes the third-party code listed at http://links.sonatype.com/products/nexus/oss/attributions.
+ *
+ * This program and the accompanying materials are made available under the terms of the Eclipse Public License Version 1.0,
+ * which accompanies this distribution and is available at http://www.eclipse.org/legal/epl-v10.html.
+ *
+ * Sonatype Nexus (TM) Professional Version is available from Sonatype, Inc. "Sonatype" and "Sonatype Nexus" are trademarks
+ * of Sonatype, Inc. Apache Maven is a trademark of the Apache Software Foundation. M2eclipse is a trademark of the
+ * Eclipse Foundation. All other trademarks are the property of their respective owners.
+ */
+
+/**
+ * Repository List Table Styles
+ *
+ * Rows highlight on hover; the repository name is the navigation target.
+ */
+
+.repository-list-table {
+  width: 100%;
+
+  &__row {
+    transition: background-color var(--transition-fast);
+
+    &--hoverable:hover {
+      background-color: var(--color-surface-hover);
+    }
+  }
+
+  // A filter refetch keeps the current results on screen; they are only dimmed to signal
+  // that a newer set is on its way, so the table never collapses.
+  &--refreshing tbody {
+    opacity: 0.6;
+    transition: opacity var(--transition-fast);
+  }
+
+  .table-cell-centered {
+    text-align: center;
+  }
+}
+
+// Dark mode
+:root[data-theme="dark"] {
+  .repository-list-table {
+    &__row--hoverable:hover {
+      background-color: var(--color-surface-hover);
+    }
+  }
+}
+
+// The dim itself is informational and stays; only the fade to it is motion.
+@media (prefers-reduced-motion: reduce) {
+  .repository-list-table--refreshing tbody {
+    transition: none;
+  }
+}

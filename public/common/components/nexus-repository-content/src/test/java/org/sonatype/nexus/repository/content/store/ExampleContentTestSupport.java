@@ -26,7 +26,6 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.IntStream;
 
-import org.sonatype.goodies.testsupport.Test5Support;
 import org.sonatype.nexus.blobstore.api.BlobRef;
 import org.sonatype.nexus.common.collect.NestedAttributesMap;
 import org.sonatype.nexus.common.entity.EntityUUID;
@@ -50,16 +49,17 @@ import org.sonatype.nexus.testdb.DataSessionConfiguration;
 import org.sonatype.nexus.testdb.DatabaseExtension;
 import org.sonatype.nexus.testdb.TestDataSessionSupplier;
 
-import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.hamcrest.Description;
 import org.hamcrest.Matcher;
 import org.hamcrest.TypeSafeDiagnosingMatcher;
 import org.hamcrest.collection.IsIterableContainingInOrder;
-import org.jetbrains.annotations.NotNull;
+import javax.annotation.Nonnull;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.util.Arrays.asList;
 import static java.util.Collections.unmodifiableList;
 import static java.util.stream.Collectors.toList;
@@ -73,8 +73,9 @@ import static org.sonatype.nexus.datastore.mybatis.CombUUID.combUUID;
  */
 @ExtendWith(DatabaseExtension.class)
 public abstract class ExampleContentTestSupport
-    extends Test5Support
 {
+  protected final Logger logger = LoggerFactory.getLogger(getClass());
+
   @DataSessionConfiguration(daos = {TestContentRepositoryDAO.class, TestComponentDAO.class, TestAssetBlobDAO.class,
       TestAssetDAO.class, ConfigurationDAO.class},
       typeHandlers = {BlobRefTypeHandler.class, ExternalMetadataTypeHandler.class})
@@ -142,7 +143,7 @@ public abstract class ExampleContentTestSupport
       String buf = "com.abcdef" + "-" + i;
       uniqueNamespaces.add(buf);
     }
-    namespaces = ImmutableList.copyOf(uniqueNamespaces);
+    namespaces = List.copyOf(uniqueNamespaces);
   }
 
   protected void generateNames(final int maxNames) {
@@ -151,7 +152,7 @@ public abstract class ExampleContentTestSupport
       // example will be "abcdefgh-0", "abcdefgh-1", "abcdefgh-2", ...
       uniqueNames.add("abcdef" + "-" + i);
     }
-    names = ImmutableList.copyOf(uniqueNames);
+    names = List.copyOf(uniqueNames);
   }
 
   protected void generateVersions(final int maxVersions) {
@@ -160,7 +161,7 @@ public abstract class ExampleContentTestSupport
       // example will be "12.34.0", "12.34.1", "12.34.2", ...
       uniqueVersions.add("1.0." + i);
     }
-    versions = ImmutableList.copyOf(uniqueVersions);
+    versions = List.copyOf(uniqueVersions);
   }
 
   protected void generatePaths(final int maxPaths) {
@@ -168,7 +169,7 @@ public abstract class ExampleContentTestSupport
     for (int i = 0; i < maxPaths; i++) {
       uniquePaths.add("/folder/subfolder-" + i);
     }
-    paths = ImmutableList.copyOf(uniquePaths);
+    paths = List.copyOf(uniquePaths);
   }
 
   protected void generateConfiguration() {
@@ -178,7 +179,7 @@ public abstract class ExampleContentTestSupport
     }
   }
 
-  @NotNull
+  @Nonnull
   private ConfigurationData getConfigurationData() {
     ConfigurationData configurationData = new ConfigurationData();
     Map<String, Object> key = Collections.singletonMap("key", "value");
@@ -460,8 +461,8 @@ public abstract class ExampleContentTestSupport
 
     @SafeVarargs
     public FieldMatcher(final T expected, final Function<T, ?>... extractors) {
-      this.expected = checkNotNull(expected);
-      this.extractors = asList(checkNotNull(extractors));
+      this.expected = requireNonNull(expected);
+      this.extractors = asList(requireNonNull(extractors));
     }
 
     @Override

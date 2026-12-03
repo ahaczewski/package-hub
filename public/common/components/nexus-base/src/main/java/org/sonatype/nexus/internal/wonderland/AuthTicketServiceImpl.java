@@ -15,17 +15,16 @@ package org.sonatype.nexus.internal.wonderland;
 import java.util.Optional;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.wonderland.AuthTicketService;
 import org.sonatype.nexus.wonderland.AuthTicketCache;
 
 import org.apache.shiro.SecurityUtils;
 import org.apache.shiro.subject.Subject;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -34,22 +33,22 @@ import org.springframework.stereotype.Component;
  * @since 2.7
  */
 @Component
-@Singleton
 public class AuthTicketServiceImpl
-    extends ComponentSupport
     implements AuthTicketService
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final AuthTicketGenerator authTicketGenerator;
 
   private final AuthTicketCache authTicketCache;
 
-  @Inject
+  @Autowired
   public AuthTicketServiceImpl(
       final AuthTicketGenerator authTicketGenerator,
       final AuthTicketCache authTicketCache)
   {
-    this.authTicketGenerator = checkNotNull(authTicketGenerator);
-    this.authTicketCache = checkNotNull(authTicketCache);
+    this.authTicketGenerator = requireNonNull(authTicketGenerator);
+    this.authTicketCache = requireNonNull(authTicketCache);
   }
 
   @Override
@@ -73,7 +72,7 @@ public class AuthTicketServiceImpl
 
   @Override
   public boolean redeemTicket(final String user, final String ticket, final String realmName) {
-    checkNotNull(ticket);
+    requireNonNull(ticket);
     return authTicketCache.remove(user, ticket, realmName);
   }
 

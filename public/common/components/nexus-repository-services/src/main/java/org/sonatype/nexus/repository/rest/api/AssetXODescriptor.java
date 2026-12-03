@@ -13,8 +13,10 @@
 package org.sonatype.nexus.repository.rest.api;
 
 import java.util.Set;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
+
+import javax.annotation.Nullable;
+
+import org.sonatype.nexus.repository.Repository;
 
 import org.springframework.stereotype.Component;
 
@@ -25,8 +27,27 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @FunctionalInterface
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public interface AssetXODescriptor
 {
   Set<String> listExposedAttributeKeys();
+
+  /**
+   * Whether the UI should restrict format attributes to {@link #listExposedAttributeKeys()}.
+   *
+   * Defaults to {@code false} so the UI shows every stored format attribute, matching the behaviour of formats that
+   * have no descriptor at all. The allow-list returned by {@link #listExposedAttributeKeys()} remains authoritative
+   * for the REST API regardless of this value.
+   */
+  default boolean filterUiAttributes() {
+    return false;
+  }
+
+  default Object transformAttributeValue(final String key, final Object value) {
+    return value;
+  }
+
+  @Nullable
+  default String computeRegistryUrl(final Repository repository) {
+    return null;
+  }
 }

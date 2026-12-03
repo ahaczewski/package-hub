@@ -13,17 +13,16 @@
 package org.sonatype.nexus.api.rest.selfhosted.blobstore.file;
 
 import java.util.Optional;
-import jakarta.inject.Inject;
-import javax.validation.Valid;
-import javax.ws.rs.Consumes;
-import javax.ws.rs.GET;
-import javax.ws.rs.POST;
-import javax.ws.rs.PUT;
-import javax.ws.rs.Path;
-import javax.ws.rs.PathParam;
-import javax.ws.rs.Produces;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.Valid;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.api.rest.common.blobstore.BlobStoreResourceUtil;
 import org.sonatype.nexus.api.rest.common.blobstore.file.model.FileBlobStoreApiCreateRequest;
 import org.sonatype.nexus.api.rest.common.blobstore.file.model.FileBlobStoreApiModel;
@@ -40,10 +39,12 @@ import org.sonatype.nexus.validation.Validate;
 
 import org.apache.shiro.authz.annotation.RequiresAuthentication;
 import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
-import static javax.ws.rs.core.MediaType.APPLICATION_JSON;
-import static javax.ws.rs.core.Response.Status.BAD_REQUEST;
+import static java.util.Objects.requireNonNull;
+import static jakarta.ws.rs.core.MediaType.APPLICATION_JSON;
+import static jakarta.ws.rs.core.Response.Status.BAD_REQUEST;
 
 /**
  * @since 3.19
@@ -51,14 +52,15 @@ import static javax.ws.rs.core.Response.Status.BAD_REQUEST;
 @Produces(APPLICATION_JSON)
 @Consumes(APPLICATION_JSON)
 public class FileBlobStoreResource
-    extends ComponentSupport
     implements Resource, FileBlobStoreResourceDoc
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private BlobStoreManager blobStoreManager;
 
-  @Inject
+  @Autowired
   public FileBlobStoreResource(final BlobStoreManager blobStoreManager) {
-    this.blobStoreManager = checkNotNull(blobStoreManager);
+    this.blobStoreManager = requireNonNull(blobStoreManager);
   }
 
   @Override

@@ -15,10 +15,10 @@ package org.apache.shiro.nexus;
 import java.util.Optional;
 import java.util.Set;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.inject.Provider;
 
-import org.sonatype.goodies.common.Time;
+import org.sonatype.nexus.common.time.Time;
 import org.sonatype.nexus.cache.CacheHelper;
 import org.sonatype.nexus.common.event.EventManager;
 import org.sonatype.nexus.security.UserIdMdcHelper;
@@ -36,7 +36,7 @@ import org.apache.shiro.web.mgt.DefaultWebSecurityManager;
 import org.apache.shiro.web.mgt.WebSecurityManager;
 import org.springframework.beans.factory.annotation.Value;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.util.Collections.emptySet;
 import static org.sonatype.nexus.common.app.ManagedLifecycleManager.isShuttingDown;
 
@@ -50,13 +50,13 @@ public class NexusWebSecurityManager
 {
   private final Provider<EventManager> eventManager;
 
-  @Inject
+  @Autowired
   public NexusWebSecurityManager(
       final Provider<EventManager> eventManager,
       final Provider<CacheHelper> cacheHelper,
       @Value("${nexus.shiro.cache.defaultTimeToLive:2m}") final Provider<Time> defaultTimeToLive)
   {
-    this.eventManager = checkNotNull(eventManager);
+    this.eventManager = requireNonNull(eventManager);
     setCacheManager(new ShiroJCacheManagerAdapter(cacheHelper, defaultTimeToLive));
     // explicitly disable rememberMe
     this.setRememberMeManager(null);

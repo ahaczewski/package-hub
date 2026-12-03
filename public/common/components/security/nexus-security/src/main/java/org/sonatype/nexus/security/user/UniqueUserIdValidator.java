@@ -12,13 +12,13 @@
  */
 package org.sonatype.nexus.security.user;
 
-import jakarta.inject.Inject;
-import javax.validation.ConstraintValidatorContext;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.ConstraintValidatorContext;
 
 import org.sonatype.nexus.security.SecuritySystem;
 import org.sonatype.nexus.validation.ConstraintValidatorSupport;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
@@ -35,13 +35,16 @@ public class UniqueUserIdValidator
 {
   private final UserManager userManager;
 
-  @Inject
+  @Autowired
   public UniqueUserIdValidator(final SecuritySystem securitySystem) throws NoSuchUserManagerException {
-    this.userManager = checkNotNull(securitySystem).getUserManager(UserManager.DEFAULT_SOURCE);
+    this.userManager = requireNonNull(securitySystem).getUserManager(UserManager.DEFAULT_SOURCE);
   }
 
   @Override
   public boolean isValid(final String value, final ConstraintValidatorContext context) {
+    if (value == null) {
+      return true;
+    }
     log.trace("Validating unique user-id: {}", value);
     try {
       userManager.getUser(value);

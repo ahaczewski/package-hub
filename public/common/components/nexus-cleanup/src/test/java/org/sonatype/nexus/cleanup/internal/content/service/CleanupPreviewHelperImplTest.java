@@ -20,7 +20,6 @@ import java.util.Date;
 import java.util.List;
 import java.util.stream.Stream;
 
-import org.sonatype.goodies.testsupport.Test5Support;
 import org.sonatype.nexus.cleanup.content.search.CleanupBrowseServiceFactory;
 import org.sonatype.nexus.cleanup.content.search.CleanupComponentBrowse;
 import org.sonatype.nexus.cleanup.internal.storage.CleanupPolicyData;
@@ -37,6 +36,7 @@ import org.sonatype.nexus.repository.content.facet.ContentFacetStores;
 import org.sonatype.nexus.repository.content.facet.ContentFacetSupport;
 import org.sonatype.nexus.repository.content.fluent.FluentComponent;
 import org.sonatype.nexus.repository.content.fluent.internal.FluentComponentImpl;
+import org.sonatype.nexus.repository.content.store.AssetBlobData;
 import org.sonatype.nexus.repository.content.store.AssetData;
 import org.sonatype.nexus.repository.content.store.AssetStore;
 import org.sonatype.nexus.repository.content.store.ComponentData;
@@ -48,8 +48,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
-import org.mockito.InjectMocks;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.allOf;
@@ -62,8 +63,9 @@ import static org.mockito.Mockito.*;
 
 import static org.sonatype.nexus.cleanup.config.CleanupPolicyConstants.*;
 
+@ExtendWith(MockitoExtension.class)
 class CleanupPreviewHelperImplTest
-    extends Test5Support
+
 {
 
   private static final OffsetDateTime NOW = OffsetDateTime.now();
@@ -80,7 +82,6 @@ class CleanupPreviewHelperImplTest
   @Mock
   private CleanupComponentBrowse cleanupComponentBrowse;
 
-  @InjectMocks
   private CleanupPreviewHelperImpl underTest;
 
   @Captor
@@ -89,7 +90,8 @@ class CleanupPreviewHelperImplTest
   @BeforeEach
   void setup() {
     when(cleanupPolicyStorage.newCleanupPolicy()).thenReturn(new CleanupPolicyData());
-    when(browseServiceFactory.getPreviewService()).thenReturn(cleanupComponentBrowse);
+    when(browseServiceFactory.getPreviewService(any(Format.class))).thenReturn(cleanupComponentBrowse);
+    underTest = new CleanupPreviewHelperImpl(cleanupPolicyStorage, previewTimeout, browseServiceFactory, false);
   }
 
   @Test
@@ -109,7 +111,7 @@ class CleanupPreviewHelperImplTest
 
     verify(previewTimeout).toMillis();
     verify(cleanupPolicyStorage).newCleanupPolicy();
-    verify(browseServiceFactory).getPreviewService();
+    verify(browseServiceFactory).getPreviewService(any(Format.class));
     verify(cleanupComponentBrowse).browseByPage(cleanPolicyCaptor.capture(), eq(repository), eq(queryOptions));
 
     assertCleanupPolicy(cleanPolicyCaptor.getValue());
@@ -128,12 +130,17 @@ class CleanupPreviewHelperImplTest
     when(contentFacetSupport.stores()).thenReturn(contentFacetStores);
     when(contentFacetStores.assetStore()).thenReturn(assetStore);
 
+    AssetBlobData assetBlob = new AssetBlobData();
+    assetBlob.setAssetBlobId(1);
+    assetBlob.setBlobCreated(NOW);
+
     AssetData asset = new AssetData();
     asset.setPath("/assetPath");
     asset.setBlobStoreName("blobStoreName");
     asset.setAssetBlobSize(100L);
     asset.setLastDownloaded(NOW);
     asset.setCreated(NOW);
+    asset.setAssetBlob(assetBlob);
 
     when(assetStore.browseComponentAssets(any(Component.class))).thenReturn(Collections.singleton(asset));
 
@@ -150,11 +157,67 @@ class CleanupPreviewHelperImplTest
         underTest.getSearchResultsStream(cleanupPolicyPreviewXO, repository, createQueryOptions());
 
     verify(cleanupPolicyStorage).newCleanupPolicy();
-    verify(browseServiceFactory).getPreviewService();
+    verify(browseServiceFactory).getPreviewService(any(Format.class));
     verify(cleanupComponentBrowse).browseIncludingAssets(cleanPolicyCaptor.capture(), eq(repository));
 
     assertCleanupPolicy(cleanPolicyCaptor.getValue());
     assertComponentResultXO(componentXOStream, true);
+  }
+
+  @Test
+  void testGetSearchResultsStream_withNullBlob() {
+    Collection<Component> componentCollection = getComponentCollection();
+    ContentFacetSupport contentFacetSupport = mock(ContentFacetSupport.class);
+    ContentFacetStores contentFacetStores = mock(ContentFacetStores.class);
+    AssetStore assetStore = mock(AssetStore.class);
+
+    when(contentFacetSupport.stores()).thenReturn(contentFacetStores);
+    when(contentFacetStores.assetStore()).thenReturn(assetStore);
+
+    AssetData asset = new AssetData();
+    asset.setPath("/assetPath");
+    asset.setBlobStoreName("blobStoreName");
+    asset.setAssetBlobSize(100L);
+    asset.setLastDownloaded(NOW);
+    asset.setCreated(NOW);
+    asset.setAssetBlob(null);
+
+    when(assetStore.browseComponentAssets(any(Component.class))).thenReturn(Collections.singleton(asset));
+
+    Stream<FluentComponent> fluentComponentStream = componentCollection.stream()
+        .map(component -> new FluentComponentImpl(contentFacetSupport, component));
+
+    when(cleanupComponentBrowse.browseIncludingAssets(any(CleanupPolicy.class), any(Repository.class)))
+        .thenReturn(fluentComponentStream);
+
+    CleanupPolicyPreviewXO cleanupPolicyPreviewXO = createCleanupPolicyPreviewXO();
+    Repository repository = createRepository();
+
+    Stream<ComponentXO> componentXOStream =
+        underTest.getSearchResultsStream(cleanupPolicyPreviewXO, repository, createQueryOptions());
+
+    verify(cleanupPolicyStorage).newCleanupPolicy();
+    verify(browseServiceFactory).getPreviewService(any(Format.class));
+    verify(cleanupComponentBrowse).browseIncludingAssets(cleanPolicyCaptor.capture(), eq(repository));
+
+    assertCleanupPolicy(cleanPolicyCaptor.getValue());
+
+    List<ComponentXO> componentsResult = componentXOStream.toList();
+    assertThat(componentsResult, hasSize(2));
+
+    componentsResult.forEach(componentXO -> {
+      List<AssetXO> assets = componentXO.getAssets();
+      assertThat(assets, hasSize(1));
+
+      AssetXO assetXO = assets.get(0);
+      assertThat(assetXO.getPath(), is("/assetPath"));
+      assertThat(assetXO.getBlobStoreName(), is("blobStoreName"));
+      assertThat(assetXO.getFileSize(), is(100L));
+
+      Date nowDate = Date.from(NOW.toInstant());
+      assertThat(assetXO.getLastDownloaded(), is(nowDate));
+      assertThat(assetXO.getBlobCreated(), is((Date) null));
+    });
   }
 
   private static void assertComponentResultXO(final Stream<ComponentXO> componentXOStream, final boolean withAssets) {

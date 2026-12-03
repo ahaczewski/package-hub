@@ -15,9 +15,8 @@ package org.sonatype.nexus.cleanup.internal.content.method;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.cleanup.internal.method.CleanupMethod;
 import org.sonatype.nexus.common.db.DatabaseCheck;
 import org.sonatype.nexus.common.entity.Continuations;
@@ -30,10 +29,10 @@ import org.sonatype.nexus.repository.task.DeletionProgress;
 import org.sonatype.nexus.scheduling.TaskInterruptedException;
 
 import com.google.common.collect.Iterators;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -42,16 +41,16 @@ import org.springframework.stereotype.Component;
  * @since 3.29
  */
 @Component
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class DeleteCleanupMethod
-    extends ComponentSupport
     implements CleanupMethod
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final DatabaseCheck databaseCheck;
 
-  @Inject
+  @Autowired
   public DeleteCleanupMethod(final DatabaseCheck databaseCheck) {
-    this.databaseCheck = checkNotNull(databaseCheck);
+    this.databaseCheck = requireNonNull(databaseCheck);
   }
 
   @Override
@@ -89,7 +88,23 @@ public class DeleteCleanupMethod
       deleteBrowseNodes(components);
     }
 
+    logAssetsBeingDeleted(components);
+
     progress.addComponentCount(maintenance.deleteComponents(components.stream()));
+  }
+
+  private void logAssetsBeingDeleted(final List<FluentComponent> components) {
+    if (log.isDebugEnabled()) {
+      components.forEach(component -> component.assets().forEach(asset -> {
+        String repositoryName = asset.repository().getName();
+        String assetPath = asset.path();
+
+        asset.blob().ifPresent(blob -> {
+          log.debug("Deleting asset - repository: {}, path: {}, blobRef: {}, size: {} bytes",
+              repositoryName, assetPath, blob.blobRef(), blob.blobSize());
+        });
+      }));
+    }
   }
 
   private void deleteBrowseNodes(final List<FluentComponent> components) {

@@ -15,8 +15,6 @@ package org.sonatype.nexus.content.maven.internal.browse;
 import java.util.ArrayList;
 import java.util.List;
 
-import jakarta.inject.Singleton;
-
 import org.sonatype.nexus.repository.browse.node.BrowsePath;
 import org.sonatype.nexus.repository.content.Asset;
 import org.sonatype.nexus.repository.content.Component;
@@ -25,7 +23,7 @@ import org.sonatype.nexus.repository.maven.internal.Maven2Format;
 
 import com.google.common.base.Splitter;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.text.Strings2.isBlank;
 import static org.sonatype.nexus.repository.browse.node.BrowsePathBuilder.appendPath;
 import static org.sonatype.nexus.repository.browse.node.BrowsePathBuilder.fromPaths;
@@ -59,7 +57,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
  *
  * @since 3.26
  */
-@Singleton
 @org.springframework.stereotype.Component
 @Qualifier(Maven2Format.NAME)
 public class Maven2BrowseNodeGenerator
@@ -69,7 +66,7 @@ public class Maven2BrowseNodeGenerator
 
   @Override
   public List<BrowsePath> computeAssetPaths(final Asset asset) {
-    checkNotNull(asset);
+    requireNonNull(asset);
 
     return asset.component().map(component -> {
 
@@ -86,7 +83,7 @@ public class Maven2BrowseNodeGenerator
    */
   @Override
   public List<BrowsePath> computeComponentPaths(final Asset asset) {
-    checkNotNull(asset);
+    requireNonNull(asset);
 
     Component component = asset.component().get(); // NOSONAR: caller guarantees this
 

@@ -17,7 +17,7 @@
 /*global Ext, NX*/
 
 /**
- * Configuration specific to pypi proxy repos
+ * Configuration specific to pypi proxy repos.
  */
 Ext.define('NX.coreui.view.repository.facet.PyPiProxyFacet', {
   extend: 'Ext.form.FieldContainer',
@@ -25,10 +25,6 @@ Ext.define('NX.coreui.view.repository.facet.PyPiProxyFacet', {
   requires: [
     'NX.I18n'
   ],
-
-  defaults: {
-    itemCls: 'required-field'
-  },
 
   /**
    * @override
@@ -43,22 +39,19 @@ Ext.define('NX.coreui.view.repository.facet.PyPiProxyFacet', {
         title: NX.I18n.get('Repository_Facet_Pypi_Title'),
         items: [
           {
-            xtype: 'checkbox',
-            name: 'attributes.pypi.removeQuarantinedVersions',
-            value: false,
-            disabled: true,
-            fieldLabel: NX.I18n.get('Repository_Facet_Pypi_RemoveQuarantined_Label'),
-            helpText: NX.I18n.get('Repository_Facet_Pypi_RemoveQuarantined_HelpText')
-          },
-          {
-            xtype: 'panel',
-            name: 'pypiProxyFirewallWarning',
-            itemId: 'warning',
-            ui: 'nx-drilldown-message',
-            cls: 'nx-drilldown-warning',
-            iconCls: NX.Icons.cls('drilldown-warning', 'x16'),
-            title: NX.I18n.format('Repository_Facet_Pypi_RemoveQuarantined_Warning_Default'),
-            hidden: false
+            xtype: 'textfield',
+            name: 'attributes.pypi.indexPath',
+            itemId: 'pypiIndexPath',
+            fieldLabel: NX.I18n.get('Repository_Facet_Pypi_IndexPath_FieldLabel'),
+            helpText: NX.I18n.get('Repository_Facet_Pypi_IndexPath_HelpText'),
+            allowBlank: true,
+            value: '/simple',
+            validator: function(value) {
+              if (value === '/simple' || value === '') {
+                return true;
+              }
+              return NX.I18n.get('Repository_Facet_Pypi_IndexPath_ValidationError');
+            }
           }
         ]
       }

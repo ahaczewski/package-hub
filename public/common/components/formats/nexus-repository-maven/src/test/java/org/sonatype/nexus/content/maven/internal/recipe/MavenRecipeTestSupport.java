@@ -12,9 +12,10 @@
  */
 package org.sonatype.nexus.content.maven.internal.recipe;
 
+import java.util.List;
+
 import jakarta.inject.Provider;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.content.maven.MavenArchetypeCatalogFacet;
 import org.sonatype.nexus.content.maven.MavenContentFacet;
 import org.sonatype.nexus.repository.content.browse.BrowseFacet;
@@ -39,15 +40,19 @@ import org.sonatype.nexus.repository.view.handlers.HandlerContributor;
 import org.sonatype.nexus.repository.view.handlers.LastDownloadedHandler;
 import org.sonatype.nexus.repository.view.handlers.TimingHandler;
 
-import com.google.common.collect.ImmutableList;
+import org.junit.Rule;
 import org.mockito.Mock;
+import org.mockito.junit.MockitoJUnit;
+import org.mockito.junit.MockitoRule;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 public abstract class MavenRecipeTestSupport
-    extends TestSupport
 {
+  @Rule
+  public MockitoRule mockitoRule = MockitoJUnit.rule().silent();
+
   @Mock
   private SecurityHandler securityHandler;
 
@@ -145,7 +150,7 @@ public abstract class MavenRecipeTestSupport
   protected <T extends MavenRecipeSupport> void mockHandlers(T underTest) {
     underTest.setBrowseUnsupportedHandler(browseUnsupportedHandler);
     when(browseUnsupportedHandler.getRoute()).thenReturn(
-        new Route(mock(Matcher.class), ImmutableList.of(securityHandler, browseUnsupportedHandler)));
+        new Route(mock(Matcher.class), List.of(securityHandler, browseUnsupportedHandler)));
     underTest.setContentHeadersHandler(contentHeadersHandler);
     underTest.setPartialFetchHandler(partialFetchHandler);
     underTest.setTimingHandler(timingHandler);

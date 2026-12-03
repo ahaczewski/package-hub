@@ -14,12 +14,11 @@ package org.sonatype.nexus.security.internal;
 
 import java.util.ConcurrentModificationException;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.Description;
 import org.sonatype.nexus.common.app.FeatureFlags;
 import org.sonatype.nexus.crypto.secrets.EncryptedSecret;
+import org.sonatype.nexus.datastore.api.DataAccessException;
 import org.sonatype.nexus.security.NexusSimpleAuthenticationInfo;
 import org.sonatype.nexus.security.RealmCaseMapping;
 import org.sonatype.nexus.security.authc.NexusAuthenticationException;
@@ -56,7 +55,6 @@ import static org.sonatype.nexus.security.internal.DefaultRealmConstants.DESCRIP
  *
  * This realm ONLY handles authentication.
  */
-@Singleton
 @Component
 @Qualifier(DEFAULT_REALM_NAME)
 @Description(DESCRIPTION)
@@ -78,7 +76,7 @@ public class AuthenticatingRealmImpl
 
   private final Integer configuredIterations;
 
-  @Inject
+  @Autowired
   public AuthenticatingRealmImpl(
       final SecurityConfigurationManager configuration,
       final PasswordService passwordService,
@@ -109,6 +107,10 @@ public class AuthenticatingRealmImpl
     }
     catch (UserNotFoundException e) {
       throw new UnknownAccountException("User '" + upToken.getUsername() + "' cannot be retrieved.", e);
+    }
+    catch (DataAccessException e) {
+      logger.warn("Infrastructure failure when reading user '{}': database unavailable", upToken.getUsername(), e);
+      throw e;
     }
 
     if (user.getPassword() == null) {

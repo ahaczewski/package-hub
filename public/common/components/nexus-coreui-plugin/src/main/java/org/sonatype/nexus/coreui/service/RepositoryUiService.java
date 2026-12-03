@@ -13,8 +13,10 @@
 package org.sonatype.nexus.coreui.service;
 
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -22,16 +24,16 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
 import javax.annotation.Nullable;
-import javax.validation.Valid;
-import javax.validation.constraints.NotEmpty;
-import javax.validation.constraints.NotNull;
-import javax.validation.groups.Default;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.groups.Default;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.common.app.BaseUrlHolder;
 import org.sonatype.nexus.common.app.GlobalComponentLookupHelper;
@@ -48,6 +50,7 @@ import org.sonatype.nexus.rapture.StateContributor;
 import org.sonatype.nexus.repository.BadRequestException;
 import org.sonatype.nexus.repository.Facet;
 import org.sonatype.nexus.repository.Format;
+import org.sonatype.nexus.common.stateguard.InvalidStateException;
 import org.sonatype.nexus.repository.MissingFacetException;
 import org.sonatype.nexus.repository.Recipe;
 import org.sonatype.nexus.repository.Repository;
@@ -56,10 +59,18 @@ import org.sonatype.nexus.repository.config.Configuration;
 import org.sonatype.nexus.repository.config.ConfigurationStore;
 import org.sonatype.nexus.repository.httpclient.HttpClientFacet;
 import org.sonatype.nexus.repository.httpclient.RemoteConnectionStatus;
+import org.sonatype.nexus.repository.httpclient.RemoteConnectionStatusType;
+import org.sonatype.nexus.httpclient.config.AuthenticationConfiguration;
 import org.sonatype.nexus.repository.manager.RepositoryManager;
+import org.sonatype.nexus.repository.manager.internal.BaseRepositoryManager;
+import org.sonatype.nexus.repository.manager.internal.FailedRepositoryTracker;
+import org.sonatype.nexus.repository.manager.internal.HttpAuthenticationSecretEncoder;
+import org.sonatype.nexus.repository.rest.api.RepositoryMetricsDTO;
 import org.sonatype.nexus.repository.rest.api.RepositoryMetricsService;
+import org.sonatype.nexus.repository.rest.api.cdn.CdnDefaultsService;
 import org.sonatype.nexus.repository.search.index.RebuildIndexTask;
 import org.sonatype.nexus.repository.search.index.RebuildIndexTaskDescriptor;
+import org.sonatype.nexus.repository.security.GroupMemberAuthorizationChecker;
 import org.sonatype.nexus.repository.security.RepositoryAdminPermission;
 import org.sonatype.nexus.repository.security.RepositoryPermissionChecker;
 import org.sonatype.nexus.repository.security.RepositorySelector;
@@ -74,23 +85,27 @@ import org.sonatype.nexus.validation.group.Create;
 import org.sonatype.nexus.validation.group.Update;
 
 import com.google.common.annotations.VisibleForTesting;
-import com.google.common.collect.Sets;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.shiro.authz.AuthorizationException;
 import org.apache.shiro.authz.annotation.RequiresAuthentication;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.coreui.internal.RepositoryCleanupAttributesUtil.initializeCleanupAttributes;
 
 @Component
-@Singleton
 public class RepositoryUiService
-    extends ComponentSupport
     implements StateContributor
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
+  private static final String PROXY_REMOTE_URL_CHANGED =
+      "Remote URL has changed. " +
+          "Authentication credentials have been reset and must be re-entered.";
+
   private final RepositoryCacheInvalidationService repositoryCacheInvalidationService;
 
   private final RepositoryManager repositoryManager;
@@ -111,10 +126,31 @@ public class RepositoryUiService
 
   private final RepositoryPermissionChecker repositoryPermissionChecker;
 
+  private final FailedRepositoryTracker failedRepositoryTracker;
+
+  private final HttpAuthenticationSecretEncoder httpAuthenticationSecretEncoder;
+
+  /**
+   * CDN default applier for the classic-UI (ExtDirect) create path. Optional — the
+   * bean is only registered on Enterprise editions. When the bean is absent the create path
+   * preserves whatever value the RepositoryXO provided (typically nothing on non-Enterprise,
+   * since the classic form only renders the checkbox when {@code ExtJS.isEnterpriseEdition()}
+   * returns true).
+   */
+  @Nullable
+  private CdnDefaultsService cdnDefaultsService;
+
+  @Autowired(required = false)
+  public void setCdnDefaultsService(@Nullable final CdnDefaultsService cdnDefaultsService) {
+    this.cdnDefaultsService = cdnDefaultsService;
+  }
+
+  private final GroupMemberAuthorizationChecker groupMemberAuthorizationChecker;
+
   public static final String INVALID_BLOBSTORENAME_EXCEPTION_MESSAGE =
       "Only letters, digits, underscores(_), hyphens(-), and dots(.) are allowed and may not start with underscore or dot.";
 
-  @Inject
+  @Autowired
   public RepositoryUiService(
       final RepositoryCacheInvalidationService repositoryCacheInvalidationService,
       final RepositoryManager repositoryManager,
@@ -125,23 +161,36 @@ public class RepositoryUiService
       final TaskScheduler taskScheduler,
       final GlobalComponentLookupHelper typeLookup,
       final List<Format> formats,
-      final RepositoryPermissionChecker repositoryPermissionChecker)
+      final RepositoryPermissionChecker repositoryPermissionChecker,
+      final FailedRepositoryTracker failedRepositoryTracker,
+      final HttpAuthenticationSecretEncoder httpAuthenticationSecretEncoder,
+      final GroupMemberAuthorizationChecker groupMemberAuthorizationChecker)
   {
-    this.repositoryCacheInvalidationService = checkNotNull(repositoryCacheInvalidationService);
-    this.repositoryManager = checkNotNull(repositoryManager);
+    this.repositoryCacheInvalidationService = requireNonNull(repositoryCacheInvalidationService);
+    this.repositoryManager = requireNonNull(repositoryManager);
     this.repositoryMetricsService = Optional.ofNullable(repositoryMetricsService);
-    this.configurationStore = checkNotNull(configurationStore);
-    this.securityHelper = checkNotNull(securityHelper);
-    this.recipes = new HashMap<>(QualifierUtil.buildQualifierBeanMap(checkNotNull(recipesList)));
-    this.taskScheduler = checkNotNull(taskScheduler);
-    this.typeLookup = checkNotNull(typeLookup);
-    this.formats = checkNotNull(formats);
-    this.repositoryPermissionChecker = checkNotNull(repositoryPermissionChecker);
+    this.configurationStore = requireNonNull(configurationStore);
+    this.securityHelper = requireNonNull(securityHelper);
+    this.recipes = new HashMap<>(QualifierUtil.buildQualifierBeanMap(requireNonNull(recipesList)));
+    this.taskScheduler = requireNonNull(taskScheduler);
+    this.typeLookup = requireNonNull(typeLookup);
+    this.formats = requireNonNull(formats);
+    this.repositoryPermissionChecker = requireNonNull(repositoryPermissionChecker);
+    this.failedRepositoryTracker = requireNonNull(failedRepositoryTracker);
+    this.httpAuthenticationSecretEncoder = requireNonNull(httpAuthenticationSecretEncoder);
+    this.groupMemberAuthorizationChecker = requireNonNull(groupMemberAuthorizationChecker);
   }
 
   public List<RepositoryXO> read() {
+    // Fetch all repository size metrics in a single bulk query, then look them up per repository.
+    // Previously this called RepositoryMetricsService.get(name) once per repository (an N+1 query),
+    // which made the classic UI repository list slow with large numbers of repositories (NEXUS-53722).
+    Map<String, RepositoryMetricsDTO> metricsByName = repositoryMetricsService
+        .map(RepositoryMetricsService::listByName)
+        .orElseGet(Collections::emptyMap);
+
     return StreamSupport.stream(browse().spliterator(), false)
-        .map(this::asRepository)
+        .map(configuration -> asRepository(configuration, metricsByName.get(configuration.getRepositoryName())))
         .collect(Collectors.toList());
   }
 
@@ -255,8 +304,15 @@ public class RepositoryUiService
   @RequiresAuthentication
   @Validate(groups = {Create.class, Default.class})
   public RepositoryXO create(final @NotNull @Valid RepositoryXO repositoryXO) throws Exception {
-    securityHelper.ensurePermitted(new RepositoryAdminPermission(repositoryXO.getFormat(), repositoryXO.getName(),
-        Collections.singletonList(BreadActions.ADD)));
+    Recipe recipe = recipes.get(repositoryXO.getRecipe());
+    if (recipe == null) {
+      throw new BadRequestException("Recipe not found: " + repositoryXO.getRecipe());
+    }
+    securityHelper.ensurePermitted(new RepositoryAdminPermission(recipe.getFormat().getValue(),
+        repositoryXO.getName(), Collections.singletonList(BreadActions.ADD)));
+
+    // Authorize any newly added group members before persisting them (NEXUS-53747, CWE-862)
+    rejectUnauthorizedGroupMembers(repositoryXO);
 
     initializeCleanupAttributes(repositoryXO);
 
@@ -273,13 +329,33 @@ public class RepositoryUiService
 
     config.setAttributes(repositoryXO.getAttributes());
 
+    // NEXUS-54396: apply Global Distribution capability default when the client omitted
+    // storage.globalDistribution. Mirrors AbstractRepositoriesApiResource.applyGlobalDistributionDefault
+    // so both the classic-UI ExtDirect path and the REST path land on the same value.
+    if (cdnDefaultsService != null) {
+      cdnDefaultsService.applyDefaultIfAbsent(config);
+    }
+
     return asRepository(repositoryManager.create(config));
   }
 
   @RequiresAuthentication
   @Validate(groups = {Update.class, Default.class})
   public RepositoryXO update(final @NotNull @Valid RepositoryXO repositoryXO) throws Exception {
-    Repository repository = safelyGetRepository(repositoryXO.getName(), BreadActions.EDIT);
+    String name = repositoryXO.getName();
+
+    // Check if repository exists but failed to load (NEXUS-51389)
+    if (failedRepositoryTracker.hasFailed(name)) {
+      return updateFailedRepository(repositoryXO);
+    }
+
+    Repository repository = safelyGetRepository(name, BreadActions.EDIT);
+
+    // Validate remoteUrl change for delegated admins (NEXUS-51839)
+    validateRemoteUrlChange(repository, repositoryXO.getAttributes());
+
+    // Authorize any newly added group members before persisting them (NEXUS-53747, CWE-862)
+    rejectUnauthorizedGroupMembers(repositoryXO);
 
     // Replace stored password and bearerTokenId if placeholders are used
     Optional.of(repositoryXO)
@@ -292,6 +368,9 @@ public class RepositoryUiService
           restoreSecretIfPlaceholder(repository, authentication, "bearerTokenId");
         });
 
+    // Restore the stored signing passphrase when the masked placeholder is posted back (CWE-522).
+    restoreSigningPassphrases(repository, repositoryXO.getAttributes());
+
     initializeCleanupAttributes(repositoryXO);
 
     Configuration updatedConfiguration = repository.getConfiguration().copy();
@@ -302,9 +381,94 @@ public class RepositoryUiService
     return asRepository(repositoryManager.update(updatedConfiguration));
   }
 
+  /**
+   * Rejects the write when the caller is adding group members it cannot read or browse. Shared with the REST API so
+   * every write path enforces the same authorization (NEXUS-53747, CWE-862). Members already stored on the group are
+   * grandfathered; non-group repositories carry no member names and pass through.
+   */
+  private void rejectUnauthorizedGroupMembers(final RepositoryXO repositoryXO) {
+    List<String> unauthorizedMembers = groupMemberAuthorizationChecker
+        .findUnauthorizedNewMembers(repositoryXO.getName(), groupMemberNames(repositoryXO.getAttributes()));
+    if (!unauthorizedMembers.isEmpty()) {
+      // Deliberately generic: naming the specific members would let an unprivileged caller probe which repositories
+      // exist and which they cannot read (information oracle, NEXUS-53747).
+      throw new BadRequestException("Not authorized to add one or more of the requested member repositories.");
+    }
+  }
+
+  @SuppressWarnings("unchecked")
+  private static Collection<String> groupMemberNames(final Map<String, Map<String, Object>> attributes) {
+    if (attributes == null || attributes.get("group") == null) {
+      return Collections.emptyList();
+    }
+    Object memberNames = attributes.get("group").get("memberNames");
+    return memberNames instanceof Collection ? (Collection<String>) memberNames : Collections.emptyList();
+  }
+
+  /**
+   * Updates a repository that failed to load by updating its configuration directly
+   * and attempting to retry loading it.
+   */
+  private RepositoryXO updateFailedRepository(final RepositoryXO repositoryXO) throws Exception {
+    String name = repositoryXO.getName();
+    log.warn("Updating failed repository '{}' directly via configuration store", name);
+
+    // Get configuration from store
+    Configuration configuration = configurationStore.list()
+        .stream()
+        .filter(c -> c.getRepositoryName().equalsIgnoreCase(name))
+        .findFirst()
+        .orElseThrow(() -> new BadRequestException("Repository configuration not found: " + name));
+
+    // Check permissions using configuration-based permission
+    Recipe recipe = recipes.get(configuration.getRecipeName());
+    if (recipe == null) {
+      throw new BadRequestException("Recipe not found for repository: " + name);
+    }
+    securityHelper.ensurePermitted(new RepositoryAdminPermission(
+        recipe.getFormat().getValue(), name, Collections.singletonList(BreadActions.EDIT)));
+
+    // Authorize any newly added group members before persisting them (NEXUS-53747, CWE-862). update() short-circuits
+    // to this method for failed repositories before its own check runs, so the failed-repository path must enforce it.
+    rejectUnauthorizedGroupMembers(repositoryXO);
+
+    initializeCleanupAttributes(repositoryXO);
+
+    // Update configuration
+    Configuration updatedConfiguration = configuration.copy();
+    updatedConfiguration.setOnline(repositoryXO.getOnline());
+    updatedConfiguration.setRoutingRuleId(toDetachedEntityId(repositoryXO.getRoutingRuleId()));
+    updatedConfiguration.setAttributes(repositoryXO.getAttributes());
+
+    // Encode authentication secrets before saving (normally done by RepositoryManager.update)
+    httpAuthenticationSecretEncoder.encodeHttpAuthPassword(
+        configuration.getAttributes(), updatedConfiguration.getAttributes());
+
+    configurationStore.update(updatedConfiguration);
+
+    // Try to load the repository now that configuration is updated
+    if (repositoryManager instanceof BaseRepositoryManager) {
+      Optional<Repository> retried = ((BaseRepositoryManager<?>) repositoryManager).retryFailedRepository(name);
+      if (retried.isPresent()) {
+        log.info("Repository '{}' recovered after configuration update", name);
+        return asRepository(retried.get());
+      }
+    }
+
+    // Still failed - return config-based representation
+    log.warn("Repository '{}' still cannot load after configuration update", name);
+    return asRepository(updatedConfiguration);
+  }
+
   private static final String BEARER_TOKEN = "bearerToken";
 
   private static final String BEARER_TOKEN_ID = "bearerTokenId";
+
+  // GPG signing configuration sections that carry a write-only passphrase (CWE-522).
+  private static final List<String> SIGNING_ATTRIBUTE_KEYS =
+      List.of("aptSigning", "yumSigning", "terraformSigning", "alpineSigning");
+
+  private static final String PASSPHRASE_KEY = "passphrase";
 
   /**
    * Restores a secret value from the stored repository configuration if the provided value is a placeholder.
@@ -328,8 +492,7 @@ public class RepositoryUiService
           .map(httpclient -> httpclient.get("authentication"))
           .map(Map.class::cast);
 
-      storedAuth
-          .map(auth -> auth.get(secretKey))
+      storedAuth.map(auth -> auth.get(secretKey))
           .ifPresentOrElse(
               storedValue -> authentication.put(secretKey, storedValue),
               () -> {
@@ -339,6 +502,33 @@ public class RepositoryUiService
                       .ifPresent(oldValue -> authentication.put(secretKey, oldValue));
                 }
               });
+    }
+  }
+
+  /**
+   * Restores each stored signing passphrase when the incoming attributes carry the masked placeholder,
+   * so masking the value in {@link #filterAttributes} does not clobber the stored secret on save.
+   */
+  @SuppressWarnings("unchecked")
+  private static void restoreSigningPassphrases(
+      final Repository repository,
+      final Map<String, Map<String, Object>> incomingAttributes)
+  {
+    if (incomingAttributes == null) {
+      return;
+    }
+    Map<String, Map<String, Object>> storedAttributes = repository.getConfiguration().getAttributes();
+    for (String signingKey : SIGNING_ATTRIBUTE_KEYS) {
+      Map<String, Object> incomingSigning = incomingAttributes.get(signingKey);
+      if (incomingSigning == null || !PasswordPlaceholder.is((String) incomingSigning.get(PASSPHRASE_KEY))) {
+        continue;
+      }
+      Optional.ofNullable(storedAttributes)
+          .map(attr -> attr.get(signingKey))
+          .map(stored -> stored.get(PASSPHRASE_KEY))
+          .ifPresentOrElse(
+              storedValue -> incomingSigning.put(PASSPHRASE_KEY, storedValue),
+              () -> incomingSigning.remove(PASSPHRASE_KEY));
     }
   }
 
@@ -397,28 +587,21 @@ public class RepositoryUiService
     return xo;
   }
 
-  private Repository safelyGetRepository(final String name, final String action) {
-    final Repository repository = repositoryManager.get(name);
-    if (repository == null) {
-      throw new BadRequestException("User is not authorized to " + action + " " + name +
-          " or repository does not exist.");
-    }
-    try {
-      securityHelper.ensurePermitted(adminPermission(repository, action));
-    }
-    catch (AuthorizationException e) {
-      throw new BadRequestException("User is not authorized to " + action + " " + name +
-          " or repository does not exist.");
-    }
-    return repository;
+  private RepositoryXO asRepository(final Configuration input) {
+    // Single-repository path (e.g. updateFailedRepository). read() uses the bulk-metrics overload
+    // below to avoid an N+1 query across all repositories (NEXUS-53722).
+    RepositoryMetricsDTO metrics = repositoryMetricsService
+        .flatMap(service -> service.get(input.getRepositoryName()))
+        .orElse(null);
+    return asRepository(input, metrics);
   }
 
-  private RepositoryXO asRepository(final Configuration input) {
+  private RepositoryXO asRepository(final Configuration input, @Nullable final RepositoryMetricsDTO metrics) {
     RepositoryXO xo = new RepositoryXO();
     xo.setName(input.getRepositoryName());
     xo.setType(getType(input));
     xo.setFormat(getFormat(input));
-    xo.setSize(getSize(input));
+    xo.setSize(metrics != null ? metrics.getSize() : null);
     xo.setOnline(input.isOnline());
     xo.setRecipe(input.getRecipeName());
     xo.setStatus(buildStatus(input));
@@ -450,7 +633,72 @@ public class RepositoryUiService
           replaceSecretWithPlaceholder(authentication, BEARER_TOKEN_ID);
           putPlaceholderForOldBearerTokenKey(authentication);
         });
+
+    // NEXUS-51703 — Mask AWS ECR auth secrets in Docker proxy responses to the
+    // ExtJS Direct API. The REST adapter already does this (see DockerApiRepositoryAdapter),
+    // but the legacy Direct path goes through this filter. Without masking here, the
+    // ExtJS UI receives the raw SecretsService handles for secretAccessKey/sessionToken
+    // and the full plaintext accessKeyId, both of which are inspectable in the browser.
+    Optional.ofNullable(attributes)
+        .map(attr -> attr.get("dockerProxy"))
+        .map(dockerProxy -> dockerProxy.get("ecrAuth"))
+        .map(Map.class::cast)
+        .ifPresent(ecrAuth -> {
+          replaceSecretWithPlaceholder(ecrAuth, "secretAccessKey");
+          replaceSecretWithPlaceholder(ecrAuth, "sessionToken");
+          maskAccessKeyIdInPlace(ecrAuth);
+        });
+
+    // Mask write-only GPG signing passphrases; read() only requires repository-admin READ (CWE-522).
+    SIGNING_ATTRIBUTE_KEYS.forEach(signingKey -> Optional.ofNullable(attributes)
+        .map(attr -> attr.get(signingKey))
+        .map(Map.class::cast)
+        .ifPresent(signing -> replaceSecretWithPlaceholder(signing, PASSPHRASE_KEY)));
+
+    // Normalize contentDisposition null to INLINE for repositories without content disposition
+    normalizeContentDisposition(attributes, "maven");
+    normalizeContentDisposition(attributes, "raw");
+
     return attributes;
+  }
+
+  /**
+   * Replaces the {@code accessKeyId} value in an ECR auth attribute map with a last-4 mask
+   * (e.g. {@code "************MPLE"}). Mirrors the masking applied by the public REST adapter
+   * so the ExtJS UI never receives the full plaintext access key. Values shorter than 4 chars
+   * (or null) are removed entirely to avoid leaking length.
+   */
+  @SuppressWarnings("unchecked")
+  private static void maskAccessKeyIdInPlace(final Map<String, Object> ecrAuth) {
+    Object value = ecrAuth.get("accessKeyId");
+    if (!(value instanceof String) || ((String) value).length() < 4) {
+      ecrAuth.remove("accessKeyId");
+      return;
+    }
+    String s = (String) value;
+    int hidden = s.length() - 4;
+    ecrAuth.put("accessKeyId", "*".repeat(hidden) + s.substring(hidden));
+  }
+
+  private static void normalizeContentDisposition(
+      final Map<String, Map<String, Object>> attributes,
+      final String format)
+  {
+    if (attributes == null) {
+      return;
+    }
+
+    Map<String, Object> formatAttrs = attributes.get(format);
+    if (formatAttrs == null) {
+      // format attributes don't exist -> create them with INLINE
+      formatAttrs = new HashMap<>();
+      formatAttrs.put("contentDisposition", "INLINE");
+      attributes.put(format, formatAttrs);
+    }
+    else if (!formatAttrs.containsKey("contentDisposition") || formatAttrs.get("contentDisposition") == null) {
+      // no key or key exists with null value -> set INLINE
+      formatAttrs.put("contentDisposition", "INLINE");
+    }
   }
 
   private static void putPlaceholderForOldBearerTokenKey(final Map<String, Object> authentication) {
@@ -499,6 +747,10 @@ public class RepositoryUiService
       catch (MissingFacetException e) {
         // no http client facet (usually on proxies), no remote status
       }
+      catch (InvalidStateException e) {
+        // repository is not in STARTED state (e.g., being deleted), skip status query
+        log.debug("Cannot get status for repository {} - invalid state: {}", repository.getName(), e.getMessage());
+      }
     }
     return statusXO;
   }
@@ -506,18 +758,34 @@ public class RepositoryUiService
   private RepositoryStatusXO buildStatus(final Configuration configuration) {
     RepositoryStatusXO statusXO = new RepositoryStatusXO();
     statusXO.setRepositoryName(configuration.getRepositoryName());
+
+    // Check if repository failed to load (NEXUS-51389)
+    Optional<FailedRepositoryTracker.RepositoryFailure> failure =
+        failedRepositoryTracker.getFailure(configuration.getRepositoryName());
+    if (failure.isPresent()) {
+      statusXO.setOnline(false);
+      statusXO.setDescription(RemoteConnectionStatusType.FAILED.getDescription());
+      statusXO.setReason(failure.get().getReason());
+      return statusXO;
+    }
+
     statusXO.setOnline(configuration.isOnline());
 
     Recipe recipe = recipes.get(configuration.getRecipeName());
+
+    // Guard against missing recipe
+    if (recipe == null) {
+      log.debug("Recipe not found for repository {}, skipping status enrichment",
+          configuration.getRepositoryName());
+      return statusXO;
+    }
+
     // TODO - should we try to aggregate status from group members?
     if (recipe.getType() instanceof ProxyType) {
       try {
-        boolean loaded = StreamSupport.stream(repositoryManager.browse().spliterator(), false)
-            .anyMatch(repo -> configuration.getRepositoryName().equals(repo.getName()));
-        if (loaded) {
-          RemoteConnectionStatus remoteStatus = repositoryManager.get(configuration.getRepositoryName())
-              .facet(HttpClientFacet.class)
-              .getStatus();
+        Repository repository = repositoryManager.get(configuration.getRepositoryName());
+        if (repository != null) {
+          RemoteConnectionStatus remoteStatus = repository.facet(HttpClientFacet.class).getStatus();
           statusXO.setDescription(remoteStatus.getDescription());
           if (remoteStatus.getReason() != null) {
             statusXO.setReason(remoteStatus.getReason());
@@ -526,6 +794,11 @@ public class RepositoryUiService
       }
       catch (MissingFacetException e) {
         // no http client facet (usually on proxies), no remote status
+      }
+      catch (InvalidStateException e) {
+        // repository is not in STARTED state (e.g., being deleted), skip status query
+        log.debug("Cannot get status for repository {} - invalid state: {}",
+            configuration.getRepositoryName(), e.getMessage());
       }
     }
     return statusXO;
@@ -537,10 +810,15 @@ public class RepositoryUiService
         configuration -> recipes.get(configuration.getRecipeName()).getFormat().getValue();
 
     List<Configuration> configurations = configurationStore.list();
+
+    // Filter out configurations whose recipe is not registered (NEXUS-53342)
+    configurations = configurations.stream()
+        .filter(configuration -> recipes.containsKey(configuration.getRecipeName()))
+        .collect(Collectors.toList());
     if (parameters != null) {
       String format = parameters.getFilter("format");
       if (format != null && format.indexOf(",") > -1) {
-        Set<String> formats = Sets.newHashSet(format.split(","));
+        Set<String> formats = new HashSet<>(Arrays.asList(format.split(",")));
 
         configurations = configurations.stream()
             .filter(configuration -> formats.contains(configToFormat.apply(configuration)))
@@ -578,6 +856,22 @@ public class RepositoryUiService
     return configurations;
   }
 
+  private Repository safelyGetRepository(final String name, final String action) {
+    final Repository repository = repositoryManager.get(name);
+    if (repository == null) {
+      throw new BadRequestException("User is not authorized to " + action + " " + name +
+          " or repository does not exist.");
+    }
+    try {
+      securityHelper.ensurePermitted(adminPermission(repository, action));
+    }
+    catch (AuthorizationException e) {
+      throw new BadRequestException("User is not authorized to " + action + " " + name +
+          " or repository does not exist.");
+    }
+    return repository;
+  }
+
   private Function<Repository, Boolean> repositoryHasAnyFacet(final List<Class<Facet>> facetTypes) {
     return repository -> {
       for (Class<Facet> facetType : facetTypes) {
@@ -593,6 +887,24 @@ public class RepositoryUiService
     };
   }
 
+  /**
+   * Matches a plain Java binary class name (dotted identifiers only). Anything with a scheme,
+   * slash, colon, or other URI shape — e.g. {@code jar:file:/proc/self/fd/..} — is rejected so it
+   * can never reach {@link org.sonatype.nexus.common.app.GlobalComponentLookupHelper#type} and the
+   * underlying {@code ClassLoader.loadClass}. NEXUS-54946.
+   */
+  private static final Pattern SAFE_FACET_CLASS_NAME =
+      Pattern.compile("^[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)*$");
+
+  private boolean isSafeFacetClassName(final String candidate) {
+    // Null guard is defensive: the upstream isNotBlank filter already excludes null/blank.
+    if (candidate == null || !SAFE_FACET_CLASS_NAME.matcher(candidate).matches()) {
+      log.warn("Rejecting facet type reference that is not a Java binary class name: {}", candidate);
+      return false;
+    }
+    return true;
+  }
+
   private List<Class<Facet>> toFacetList(final String facets) {
     if (facets == null) {
       return Collections.emptyList();
@@ -600,7 +912,9 @@ public class RepositoryUiService
     return Arrays.asList(facets.split(","))
         .stream()
         .filter(StringUtils::isNotBlank)
+        .filter(this::isSafeFacetClassName)
         .map(typeLookup::type)
+        .filter(Objects::nonNull)
         .map(clazz -> (Class<Facet>) clazz)
         .collect(Collectors.toList());
   }
@@ -617,18 +931,12 @@ public class RepositoryUiService
 
   private String getFormat(final Configuration configuration) {
     Recipe recipe = recipes.get(configuration.getRecipeName());
-    return recipe.getFormat().getValue();
+    return recipe != null ? recipe.getFormat().getValue() : null;
   }
 
   private String getType(final Configuration configuration) {
     Recipe recipe = recipes.get(configuration.getRecipeName());
-    return recipe.getType().getValue();
-  }
-
-  private Long getSize(final Configuration configuration) {
-    return repositoryMetricsService
-        .flatMap(s -> s.get(configuration.getRepositoryName()).map(repoMetrics -> repoMetrics.totalSize))
-        .orElse(null);
+    return recipe != null ? recipe.getType().getValue() : null;
   }
 
   /**
@@ -682,5 +990,76 @@ public class RepositoryUiService
 
   public void addRecipe(final String format, final Recipe recipe) {
     recipes.put(format, recipe);
+  }
+
+  private void validateRemoteUrlChange(
+      final Repository repository,
+      final Map<String, Map<String, Object>> newAttributes) throws ReflectiveOperationException
+  {
+    if (!isRemoteUrlChanged(repository.getConfiguration().getAttributes(), newAttributes)) {
+      return;
+    }
+
+    Map<String, Object> authentication = Optional.ofNullable(newAttributes)
+        .map(attr -> attr.get("httpclient"))
+        .filter(Map.class::isInstance)
+        .map(Map.class::cast)
+        .map(httpclient -> httpclient.get("authentication"))
+        .filter(Map.class::isInstance)
+        .map(Map.class::cast)
+        .orElse(null);
+
+    if (authentication != null && hasAuthenticationPlaceholder(authentication)) {
+      throw new BadRequestException(PROXY_REMOTE_URL_CHANGED);
+    }
+  }
+
+  private static boolean hasAuthenticationPlaceholder(
+      final Map<String, Object> authentication) throws ReflectiveOperationException
+  {
+    String type = (String) authentication.get("type");
+    if (type == null) {
+      return false;
+    }
+
+    Class<? extends AuthenticationConfiguration> configClass = AuthenticationConfiguration.TYPES.get(type);
+    if (configClass == null) {
+      return false;
+    }
+
+    AuthenticationConfiguration config = configClass.getDeclaredConstructor().newInstance();
+    for (String fieldName : config.getSecretFieldNames()) {
+      String value = (String) authentication.get(fieldName);
+      if (PasswordPlaceholder.is(value)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  @VisibleForTesting
+  static boolean isRemoteUrlChanged(
+      final Map<String, Map<String, Object>> oldAttributes,
+      final Map<String, Map<String, Object>> newAttributes)
+  {
+    String oldUrl = extractRemoteUrl(oldAttributes);
+    String newUrl = extractRemoteUrl(newAttributes);
+
+    if (oldUrl == null || newUrl == null) {
+      return false;
+    }
+
+    return !oldUrl.equals(newUrl);
+  }
+
+  private static String extractRemoteUrl(final Map<String, Map<String, Object>> attributes) {
+    return Optional.ofNullable(attributes)
+        .map(attr -> attr.get("proxy"))
+        .filter(Map.class::isInstance)
+        .map(Map.class::cast)
+        .map(proxy -> proxy.get("remoteUrl"))
+        .filter(String.class::isInstance)
+        .map(String.class::cast)
+        .orElse(null);
   }
 }

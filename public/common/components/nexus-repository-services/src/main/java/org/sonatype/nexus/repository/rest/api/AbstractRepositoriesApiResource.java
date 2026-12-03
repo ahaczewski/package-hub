@@ -18,30 +18,14 @@ import java.util.Optional;
 import java.util.StringJoiner;
 import java.util.function.Function;
 
-import jakarta.inject.Inject;
-import javax.validation.ConstraintViolationException;
-import javax.validation.Valid;
-import javax.validation.constraints.NotNull;
-import javax.validation.groups.Default;
-import javax.ws.rs.BeanParam;
-import javax.ws.rs.Consumes;
-import javax.ws.rs.GET;
-import javax.ws.rs.POST;
-import javax.ws.rs.PUT;
-import javax.ws.rs.Path;
-import javax.ws.rs.PathParam;
-import javax.ws.rs.Produces;
-import javax.ws.rs.core.Response;
-import javax.ws.rs.core.Response.Status;
-
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.blobstore.api.BlobStoreManager;
-import org.sonatype.nexus.repository.HighAvailabilitySupportChecker;
 import org.sonatype.nexus.common.QualifierUtil;
+import org.sonatype.nexus.repository.HighAvailabilitySupportChecker;
 import org.sonatype.nexus.repository.Recipe;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.config.Configuration;
 import org.sonatype.nexus.repository.manager.RepositoryManager;
+import org.sonatype.nexus.repository.rest.api.cdn.CdnDefaultsService;
 import org.sonatype.nexus.repository.rest.api.model.AbstractApiRepository;
 import org.sonatype.nexus.repository.rest.api.model.AbstractRepositoryApiRequest;
 import org.sonatype.nexus.rest.Resource;
@@ -50,18 +34,36 @@ import org.sonatype.nexus.rest.WebApplicationMessageException;
 import org.sonatype.nexus.validation.Validate;
 import org.sonatype.nexus.validation.group.Create;
 
-import io.swagger.annotations.ApiOperation;
-import io.swagger.annotations.ApiParam;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import jakarta.annotation.Nullable;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.groups.Default;
+import jakarta.ws.rs.BeanParam;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.Response.Status;
 import org.apache.shiro.authc.AuthenticationException;
 import org.apache.shiro.authz.AuthorizationException;
 import org.apache.shiro.authz.annotation.RequiresAuthentication;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 
-import static com.google.common.base.Preconditions.checkNotNull;
-import static javax.ws.rs.core.MediaType.APPLICATION_JSON;
-import static javax.ws.rs.core.Response.Status.BAD_REQUEST;
-import static javax.ws.rs.core.Response.Status.METHOD_NOT_ALLOWED;
-import static javax.ws.rs.core.Response.Status.NOT_FOUND;
+import static java.util.Objects.requireNonNull;
+import static jakarta.ws.rs.core.MediaType.APPLICATION_JSON;
+import static jakarta.ws.rs.core.Response.Status.BAD_REQUEST;
+import static jakarta.ws.rs.core.Response.Status.METHOD_NOT_ALLOWED;
+import static jakarta.ws.rs.core.Response.Status.NOT_FOUND;
 import static org.sonatype.nexus.rest.ApiDocConstants.BLOBSTORE_CHANGE_NOT_ALLOWED;
 import static org.sonatype.nexus.rest.ApiDocConstants.BLOBSTORE_NOT_FOUND;
 
@@ -71,9 +73,10 @@ import static org.sonatype.nexus.rest.ApiDocConstants.BLOBSTORE_NOT_FOUND;
 @Produces(APPLICATION_JSON)
 @Consumes(APPLICATION_JSON)
 public abstract class AbstractRepositoriesApiResource<T extends AbstractRepositoryApiRequest>
-    extends ComponentSupport
     implements Resource
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private AuthorizingRepositoryManager authorizingRepositoryManager;
 
   protected RepositoryManager repositoryManager;
@@ -90,46 +93,54 @@ public abstract class AbstractRepositoriesApiResource<T extends AbstractReposito
 
   private boolean blobStoreValidation = true;
 
-  @Inject
+  @Nullable
+  protected CdnDefaultsService cdnDefaultsService;
+
+  @Autowired
   public void setHighAvailabilitySupportChecker(final HighAvailabilitySupportChecker highAvailabilitySupportChecker) {
     this.highAvailabilitySupportChecker = highAvailabilitySupportChecker;
   }
 
-  @Inject
+  @Autowired
   public void setAuthorizingRepositoryManager(final AuthorizingRepositoryManager authorizingRepositoryManager) {
-    this.authorizingRepositoryManager = checkNotNull(authorizingRepositoryManager);
+    this.authorizingRepositoryManager = requireNonNull(authorizingRepositoryManager);
   }
 
-  @Inject
+  @Autowired
   public void setRepositoryManager(final RepositoryManager repositoryManager) {
-    this.repositoryManager = checkNotNull(repositoryManager);
+    this.repositoryManager = requireNonNull(repositoryManager);
   }
 
-  @Inject
+  @Autowired
   public void setBlobStoreManager(final BlobStoreManager blobStoreManager) {
     this.blobStoreManager = blobStoreManager;
   }
 
-  @Inject
+  @Autowired
   public void setConvertersByFormat(final List<ApiRepositoryAdapter> convertersByFormatList) {
-    this.convertersByFormat = QualifierUtil.buildQualifierBeanMap(checkNotNull(convertersByFormatList));
+    this.convertersByFormat = QualifierUtil.buildQualifierBeanMap(requireNonNull(convertersByFormatList));
   }
 
-  @Inject
+  @Autowired
   public void setDefaultAdapter(final ApiRepositoryAdapter defaultAdapter) {
-    this.defaultAdapter = checkNotNull(defaultAdapter);
+    this.defaultAdapter = requireNonNull(defaultAdapter);
   }
 
-  @Inject
+  @Autowired
   public void setRecipesByFormat(final List<Recipe> recipesByFormatList) {
-    this.recipesByFormat = QualifierUtil.buildQualifierBeanMap(checkNotNull(recipesByFormatList));
+    this.recipesByFormat = QualifierUtil.buildQualifierBeanMap(requireNonNull(recipesByFormatList));
   }
 
-  @Inject
+  @Autowired
   public void setBlobStoreValidation(
       @Value("${nexus.api.validateBlobStore:true}") final boolean blobStoreValidation)
   {
     this.blobStoreValidation = blobStoreValidation;
+  }
+
+  @Autowired(required = false)
+  public void setCdnDefaultsService(@Nullable final CdnDefaultsService cdnDefaultsService) {
+    this.cdnDefaultsService = cdnDefaultsService;
   }
 
   /**
@@ -145,8 +156,10 @@ public abstract class AbstractRepositoriesApiResource<T extends AbstractReposito
   @Validate(groups = {Create.class, Default.class})
   public Response createRepository(@NotNull @Valid final T request) {
     verifyAPIEnabled(request.getFormat());
+    validateRequest(request);
     try {
       Configuration configuration = adapt(request);
+      applyGlobalDistributionDefault(configuration);
       validateRequest(configuration, configuration.getRepositoryName());
       authorizingRepositoryManager.create(configuration);
       return Response.status(Status.CREATED).build();
@@ -174,6 +187,7 @@ public abstract class AbstractRepositoriesApiResource<T extends AbstractReposito
       @NotNull @Valid final T request,
       @PathParam("repositoryName") final String repositoryName)
   {
+    validateRequest(request);
     try {
       Configuration newConfiguration = adapt(request);
       validateRequest(newConfiguration, repositoryName);
@@ -202,25 +216,29 @@ public abstract class AbstractRepositoriesApiResource<T extends AbstractReposito
   @Path("/{repositoryName}")
   @RequiresAuthentication
   @Validate
-  @ApiOperation("Get repository")
+  @Operation(summary = "Get repository")
   public AbstractApiRepository getRepository(
-      @ApiParam(hidden = true) @BeanParam final FormatAndType formatAndType,
+      @Parameter(hidden = true) @BeanParam final FormatAndType formatAndType,
       @PathParam("repositoryName") final String repositoryName)
   {
     return authorizingRepositoryManager.getRepositoryWithAdmin(repositoryName)
         .filter(r -> r.getType().getValue().equals(formatAndType.type()) &&
             r.getFormat().getValue().equals(formatAndType.format()))
-        .map(r -> convertersByFormat.getOrDefault(r.getFormat().toString(), defaultAdapter).adapt(r))
+        .map(r -> convertersByFormat.getOrDefault(r.getFormat().toString(), defaultAdapter).adaptDecorated(r))
         .orElseThrow(() -> new WebApplicationMessageException(NOT_FOUND, "\"Repository not found\"", APPLICATION_JSON));
   }
 
   /**
    * By default, the API is enabled in High Availability, otherwise it should be overridden by a format.
-   * 
+   *
    * @return {@code true} in case of API is enabled or {@code false} otherwise.
    */
   public boolean isApiEnabled() {
     return true;
+  }
+
+  protected void validateRequest(final T request) {
+    // no default
   }
 
   private void validateRequest(final Configuration newConfig, final String repositoryName) {
@@ -273,6 +291,13 @@ public abstract class AbstractRepositoriesApiResource<T extends AbstractReposito
     if (recipe != null && !recipe.isFeatureEnabled()) {
       throw new ValidationErrorsException("This format is not currently enabled");
     }
+  }
+
+  void applyGlobalDistributionDefault(final Configuration configuration) {
+    if (cdnDefaultsService == null) {
+      return;
+    }
+    cdnDefaultsService.applyDefaultIfAbsent(configuration);
   }
 
 }

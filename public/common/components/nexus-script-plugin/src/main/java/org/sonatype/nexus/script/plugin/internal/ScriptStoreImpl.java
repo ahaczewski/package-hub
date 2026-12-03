@@ -14,17 +14,17 @@ package org.sonatype.nexus.script.plugin.internal;
 
 import java.util.List;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.datastore.ConfigStoreSupport;
 import org.sonatype.nexus.datastore.api.DataSessionSupplier;
 import org.sonatype.nexus.script.Script;
 import org.sonatype.nexus.transaction.Transactional;
 
-import com.google.common.collect.ImmutableList;
 import org.springframework.stereotype.Component;
+
 import org.springframework.beans.factory.annotation.Qualifier;
+
+import static org.sonatype.nexus.common.collect.MoreCollections.toImmutableList;
 
 /**
  * MyBatis {@link ScriptStore} implementation.
@@ -33,12 +33,11 @@ import org.springframework.beans.factory.annotation.Qualifier;
  */
 @Component
 @Qualifier("mybatis")
-@Singleton
 public class ScriptStoreImpl
     extends ConfigStoreSupport<ScriptDAO>
     implements ScriptStore
 {
-  @Inject
+  @Autowired
   public ScriptStoreImpl(final DataSessionSupplier sessionSupplier) {
     super(sessionSupplier);
   }
@@ -51,7 +50,7 @@ public class ScriptStoreImpl
   @Transactional
   @Override
   public List<Script> list() {
-    return ImmutableList.copyOf(dao().browse());
+    return toImmutableList(dao().browse());
   }
 
   @Transactional

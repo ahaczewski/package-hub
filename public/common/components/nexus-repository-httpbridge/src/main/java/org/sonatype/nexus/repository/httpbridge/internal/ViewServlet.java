@@ -16,12 +16,6 @@ import java.io.IOException;
 import java.util.Enumeration;
 
 import javax.annotation.Nullable;
-import javax.servlet.ServletConfig;
-import javax.servlet.ServletException;
-import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
 
 import org.sonatype.nexus.common.app.BaseUrlHolder;
 import org.sonatype.nexus.repository.BadRequestException;
@@ -43,18 +37,24 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Throwables;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.net.HttpHeaders;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import jakarta.servlet.ServletConfig;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.annotation.WebServlet;
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.shiro.authz.AuthorizationException;
 import org.apache.shiro.web.util.WebUtils;
-import org.eclipse.jetty.io.EofException;
+import org.eclipse.jetty.http.BadMessageException;
 import org.jboss.logging.MDC;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
+import static org.sonatype.nexus.bootstrap.jetty.JettyQuietFailures.isQuiet;
 
 /**
  * Repository view servlet.
@@ -63,7 +63,6 @@ import static com.google.common.base.Preconditions.checkNotNull;
  */
 @WebServlet(urlPatterns = ViewServlet.MOUNT_POINT)
 @Component
-@Singleton
 public class ViewServlet
     extends HttpServlet
 {
@@ -88,7 +87,7 @@ public class ViewServlet
 
   private final DescriptionRenderer descriptionRenderer;
 
-  @Inject
+  @Autowired
   public ViewServlet(
       final RepositoryManager repositoryManager,
       final HttpResponseSenderSelector httpResponseSenderSelector,
@@ -96,10 +95,10 @@ public class ViewServlet
       final DescriptionRenderer descriptionRenderer)
   {
 
-    this.repositoryManager = checkNotNull(repositoryManager);
-    this.httpResponseSenderSelector = checkNotNull(httpResponseSenderSelector);
-    this.descriptionHelper = checkNotNull(descriptionHelper);
-    this.descriptionRenderer = checkNotNull(descriptionRenderer);
+    this.repositoryManager = requireNonNull(repositoryManager);
+    this.httpResponseSenderSelector = requireNonNull(httpResponseSenderSelector);
+    this.descriptionHelper = requireNonNull(descriptionHelper);
+    this.descriptionRenderer = requireNonNull(descriptionRenderer);
   }
 
   @Override
@@ -137,9 +136,13 @@ public class ViewServlet
       log.warn("Bad request. Reason: {}", e.getMessage());
       send(null, HttpResponses.badRequest(e.getMessage()), httpResponse);
     }
+    catch (BadMessageException e) { // NOSONAR
+      log.trace("Bad request (malformed content): {} {}", httpRequest.getMethod(), uri, e);
+      send(null, HttpResponses.badRequest(e.getReason()), httpResponse);
+    }
     catch (Exception e) {
-      if (e instanceof EofException) {
-        log.info("Client terminated connection", log.isDebugEnabled() ? e : null);
+      if (isQuiet(e)) {
+        log.debug("Caught jetty QuietException", e);
       }
       else if (!(e instanceof AuthorizationException)) {
         log.warn("Failure servicing: {} {}", httpRequest.getMethod(), uri, e);
@@ -188,7 +191,8 @@ public class ViewServlet
   /**
    * Build view request from {@link HttpServletRequest}.
    */
-  private Request buildRequest(final HttpServletRequest httpRequest, final String path) {
+  @VisibleForTesting
+  Request buildRequest(final HttpServletRequest httpRequest, final String path) {
     Request.Builder builder = new Request.Builder()
         .headers(new HttpHeadersAdapter(httpRequest))
         .action(httpRequest.getMethod())
@@ -205,6 +209,12 @@ public class ViewServlet
     while (attributes.hasMoreElements()) {
       String name = attributes.nextElement();
       builder.attribute(name, httpRequest.getAttribute(name));
+    }
+
+    // set after attribute copy so the servlet-derived value always wins over any upstream filter attribute
+    String rawQueryString = httpRequest.getQueryString();
+    if (rawQueryString != null) {
+      builder.attribute(Request.RAW_QUERY_STRING_ATTR, rawQueryString);
     }
 
     return builder.build();

@@ -22,7 +22,6 @@ import javax.annotation.Nullable;
 import org.sonatype.nexus.cleanup.storage.config.CleanupPolicyAssetNamePattern;
 import org.sonatype.nexus.common.text.Strings2;
 
-import static com.google.common.collect.Maps.newHashMap;
 import static java.lang.Boolean.parseBoolean;
 import static java.lang.Integer.parseInt;
 import static java.lang.String.valueOf;
@@ -78,12 +77,12 @@ public class CleanupPolicyCriteria
         getIntegerFromCriteriaMap(criteriaMap, LAST_DOWNLOADED_KEY),
         getReleaseType(criteriaMap),
         criteriaMap.get(REGEX_KEY),
-        getIntegerFromCriteriaMap(criteriaMap, RETAIN_KEY),
+        getCountFromCriteriaMap(criteriaMap, RETAIN_KEY),
         criteriaMap.get(RETAIN_SORT_BY_KEY));
   }
 
   public static Map<String, String> toMap(final CleanupPolicyCriteria criteria) {
-    HashMap<String, String> criteriaMap = newHashMap();
+    HashMap<String, String> criteriaMap = new HashMap<>();
 
     if (nonNull(criteria.lastBlobUpdated)) {
       String value = valueOf(criteria.lastBlobUpdated * DAY_IN_SECONDS);
@@ -122,6 +121,17 @@ public class CleanupPolicyCriteria
 
     if (Strings2.notBlank(value)) {
       return parseInt(value) / (int) DAY_IN_SECONDS;
+    }
+
+    return null;
+  }
+
+  @Nullable
+  private static Integer getCountFromCriteriaMap(final Map<String, String> criteriaMap, final String key) {
+    String value = criteriaMap.get(key);
+
+    if (Strings2.notBlank(value)) {
+      return parseInt(value); // retain is a component count, not a duration -- do not scale
     }
 
     return null;

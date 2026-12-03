@@ -16,9 +16,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
 import org.sonatype.nexus.audit.AuditData;
 import org.sonatype.nexus.audit.AuditorSupport;
 import org.sonatype.nexus.common.QualifierUtil;
@@ -35,17 +32,21 @@ import org.sonatype.nexus.repository.manager.RepositoryCreatedEvent;
 import org.sonatype.nexus.repository.manager.RepositoryDeletedEvent;
 import org.sonatype.nexus.repository.manager.RepositoryLoadedEvent;
 import org.sonatype.nexus.repository.manager.RepositoryRestoredEvent;
+import org.sonatype.nexus.repository.manager.RepositoryTrashRestoredEvent;
 import org.sonatype.nexus.repository.manager.RepositoryUpdatedEvent;
 import org.sonatype.nexus.repository.rest.api.ApiRepositoryAdapter;
 import org.sonatype.nexus.repository.rest.api.model.AbstractApiRepository;
 
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectWriter;
+import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.google.common.eventbus.AllowConcurrentEvents;
 import com.google.common.eventbus.Subscribe;
-import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Component;
+
+import static java.util.Objects.requireNonNull;
 
 /**
  * Repository auditor.
@@ -53,30 +54,38 @@ import org.springframework.beans.factory.annotation.Qualifier;
  * @since 3.1
  */
 @Component
-@Singleton
 public class RepositoryAuditor
     extends AuditorSupport
     implements EventAware
 {
+  private static final TypeReference<Map<String, Object>> TYPE_REF = new TypeReference<Map<String, Object>>()
+  {
+  };
+
   public static final String DOMAIN = "repository";
 
-  private ObjectMapper mapper = new ObjectMapper();
+  private final JsonMapper mapper;
 
   private final Map<String, ApiRepositoryAdapter> convertersByFormat;
 
   private final ApiRepositoryAdapter defaultAdapter;
 
-  @Inject
+  @Autowired
   public RepositoryAuditor(
       final List<ApiRepositoryAdapter> convertersByFormatList,
-      @Qualifier("default") final ApiRepositoryAdapter defaultAdapter)
+      @Qualifier("default") final ApiRepositoryAdapter defaultAdapter,
+      final JsonMapper mapper)
   {
     this.convertersByFormat = QualifierUtil.buildQualifierBeanMap(convertersByFormatList);
     this.defaultAdapter = defaultAdapter;
+    this.mapper = requireNonNull(mapper);
 
     registerType(RepositoryCacheInvalidationEvent.class, "cacheInvalidated");
     registerType(RepositoryCreatedEvent.class, CREATED_TYPE);
     registerType(RepositoryRestoredEvent.class, "restored");
+    // Trash restore extends RepositoryCreatedEvent; audit it as "restored" (not "created") since type() keys on the
+    // exact class (NEXUS-55410).
+    registerType(RepositoryTrashRestoredEvent.class, "restored");
     registerType(RepositoryUpdatedEvent.class, UPDATED_TYPE);
     registerType(RepositoryDestroyedEvent.class, "destroyed");
     registerType(RepositoryDeletedEvent.class, DELETED_TYPE);
@@ -139,9 +148,7 @@ public class RepositoryAuditor
 
       String json = writer.writeValueAsString(apiObject);
 
-      return mapper.readerFor(new TypeReference<Map<String, Object>>()
-      {
-      }).readValue(json);
+      return mapper.readerFor(TYPE_REF).readValue(json);
     }
     catch (Exception e) {
       log.error("Failed to convert repo object falling back to simple", e);

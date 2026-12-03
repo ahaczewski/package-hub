@@ -14,16 +14,16 @@ package org.sonatype.nexus.siesta;
 
 import java.io.IOException;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import javax.servlet.ServletConfig;
-import javax.servlet.ServletException;
-import javax.servlet.annotation.WebInitParam;
-import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
-import javax.ws.rs.ext.RuntimeDelegate;
+import org.springframework.beans.factory.annotation.Autowired;
+// NEXUS-46395: javax.servlet → jakarta.servlet for RESTEasy 7 / Jakarta EE 10.
+import jakarta.servlet.ServletConfig;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.annotation.WebInitParam;
+import jakarta.servlet.annotation.WebServlet;
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.ext.RuntimeDelegate;
 
 import org.sonatype.nexus.rest.Component;
 
@@ -31,7 +31,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Siesta servlet.
@@ -41,7 +41,6 @@ import static com.google.common.base.Preconditions.checkNotNull;
  * @since 3.0
  */
 @org.springframework.stereotype.Component
-@Singleton
 @WebServlet(urlPatterns = SiestaServlet.REST_SERVICE_MP + "/*",
     initParams = @WebInitParam(name = "resteasy.servlet.mapping.prefix", value = SiestaServlet.REST_SERVICE_MP))
 public class SiestaServlet
@@ -53,9 +52,9 @@ public class SiestaServlet
 
   private final ComponentContainer componentContainer;
 
-  @Inject
+  @Autowired
   public SiestaServlet(final ComponentContainer componentContainer) {
-    this.componentContainer = checkNotNull(componentContainer);
+    this.componentContainer = requireNonNull(componentContainer);
 
     log.debug("Component container: {}", componentContainer);
   }
@@ -77,8 +76,8 @@ public class SiestaServlet
       final HttpServletRequest request,
       final HttpServletResponse response) throws ServletException, IOException
   {
-    checkNotNull(request);
-    checkNotNull(response);
+    requireNonNull(request);
+    requireNonNull(response);
 
     // Log the request URI+URL muck
     String uri = request.getRequestURI();

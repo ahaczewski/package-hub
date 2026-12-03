@@ -18,9 +18,9 @@ import java.util.List;
 import javax.management.MBeanOperationInfo;
 import javax.management.MBeanParameterInfo;
 
-import com.google.common.collect.ImmutableList;
+import java.util.ArrayList;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * MBean operation (method) key.
@@ -34,19 +34,19 @@ public class OperationKey
   private final List<String> types;
 
   public OperationKey(final String name, final String[] types) {
-    this.name = checkNotNull(name);
-    checkNotNull(types);
-    this.types = ImmutableList.copyOf(types);
+    this.name = requireNonNull(name);
+    requireNonNull(types);
+    this.types = List.of(types);
   }
 
   public OperationKey(final MBeanOperationInfo info) {
-    checkNotNull(info);
+    requireNonNull(info);
     this.name = info.getName();
-    ImmutableList.Builder<String> builder = ImmutableList.builder();
+    List<String> typeList = new ArrayList<>();
     for (MBeanParameterInfo pinfo : info.getSignature()) {
-      builder.add(pinfo.getType());
+      typeList.add(pinfo.getType());
     }
-    this.types = builder.build();
+    this.types = List.copyOf(typeList);
   }
 
   public String getName() {

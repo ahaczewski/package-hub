@@ -20,7 +20,7 @@
   <parent>
     <groupId>org.sonatype.nexus.common.buildsupport</groupId>
     <artifactId>nexus-common-buildsupport-parent</artifactId>
-    <version>3.89.0-09</version>
+    <version>3.98.1-01</version>
   </parent>
 
   <artifactId>nexus-common-buildsupport-other</artifactId>
@@ -28,19 +28,18 @@
   <packaging>pom</packaging>
 
   <properties>
-    <!--
-       Updates to AWS or Azure SDKs should also examine their expected netty dependencies, and potentially adjust
-       the netty BOM import
-    -->
-    <aws-java-sdk.version>2.33.5</aws-java-sdk.version>
-    <woodstox-core.version>6.5.0</woodstox-core.version>
-    <!--
-      IMPORTANT: When upgrading azure-storage-blob.version check if the security override
-      of azure-core-http-netty can be removed from dependencyManagement below.
-     -->
-    <azure-storage-blob.version>12.31.2</azure-storage-blob.version>
-    <azure-identity.version>1.18.0</azure-identity.version>
-    <azure-json.version>1.5.0</azure-json.version>
+    <!-- aws-java-sdk.version is defined in the root nexus-parent pom.xml (shared with the private
+         common buildsupport BOM). See that property's comment for the CVE-2026-68498 / NEXUS-55381
+         context and the netty-BOM caveat. -->
+    <woodstox-core.version>6.7.0</woodstox-core.version>
+    <!-- NEXUS-46395: jakarta-mail.version is now unused. The runtime Mail implementation is
+         com.sun.mail:jakarta.mail:2.0.2 (pulled in by commons-email2-jakarta), pinned
+         explicitly below to address NEXUS-50522 (CVE-2025-7962). The Eclipse Angus pin
+         that previously consumed this version was removed because nothing on the dep
+         tree pulled in org.eclipse.angus:jakarta.mail - leaving the pin in place would
+         have been dead code. Property kept defined-but-unused for one more release in
+         case downstream developer scripts grep for it. -->
+    <jakarta-mail.version>2.0.3</jakarta-mail.version>
   </properties>
 
   <dependencyManagement>
@@ -48,7 +47,7 @@
       <dependency>
         <groupId>com.google.guava</groupId>
         <artifactId>guava</artifactId>
-        <version>32.1.2-jre</version>
+        <version>33.7.2-jre</version>
         <exclusions>
           <exclusion>
             <groupId>org.checkerframework</groupId>
@@ -70,6 +69,10 @@
             <groupId>com.google.guava</groupId>
             <artifactId>listenablefuture</artifactId>
           </exclusion>
+          <exclusion>
+            <groupId>org.jspecify</groupId>
+            <artifactId>jspecify</artifactId>
+          </exclusion>
         </exclusions>
       </dependency>
 
@@ -79,23 +82,12 @@
         <version>3.0.2</version>
       </dependency>
 
-      <dependency>
-        <groupId>javax.annotation</groupId>
-        <artifactId>javax.annotation-api</artifactId>
-        <version>1.2</version>
-      </dependency>
-
-      <dependency>
-        <groupId>javax.enterprise</groupId>
-        <artifactId>cdi-api</artifactId>
-        <version>1.2</version>
-      </dependency>
-
-      <dependency>
-        <groupId>javax.inject</groupId>
-        <artifactId>javax.inject</artifactId>
-        <version>1</version>
-      </dependency>
+      <!-- NEXUS-46395: dropped vestigial javax.annotation-api / javax.enterprise:cdi-api /
+           javax.inject:javax.inject / javax.interceptor-api version pins. None of these
+           coordinates appear on any compile or test classpath after the EE10 migration, and
+           the distribution-level enforcer bans (javax.{servlet,inject,ws.rs,validation,
+           enterprise,el,interceptor,transaction,xml.bind}:*) prevent transitive
+           reintroduction. -->
 
       <dependency>
         <groupId>jakarta.inject</groupId>
@@ -112,19 +104,13 @@
       <dependency>
         <groupId>org.apache.velocity</groupId>
         <artifactId>velocity-engine-core</artifactId>
-        <version>2.3</version>
+        <version>2.4</version>
       </dependency>
 
       <dependency>
         <groupId>joda-time</groupId>
         <artifactId>joda-time</artifactId>
         <version>2.10.14</version>
-      </dependency>
-
-      <dependency>
-        <groupId>org.hdrhistogram</groupId>
-        <artifactId>HdrHistogram</artifactId>
-        <version>2.2.1</version>
       </dependency>
 
       <dependency>
@@ -136,7 +122,7 @@
       <dependency>
         <groupId>org.codehaus.mojo</groupId>
         <artifactId>animal-sniffer-annotations</artifactId>
-        <version>1.21</version>
+        <version>1.24</version>
       </dependency>
 
       <dependency>
@@ -145,22 +131,40 @@
         <version>1.21</version>
       </dependency>
 
+      <!-- NEXUS-46395: Jakarta Validation 3.x for Jakarta EE 10+ / RESTEasy 7. The 2.0.x
+           series is the Jakarta EE 8 line and is incompatible with RESTEasy 7's
+           ResteasyViolationException.
+           NEXUS-55858: 3.1.x is required by Hibernate Validator 9 (see below). -->
       <dependency>
         <groupId>jakarta.validation</groupId>
         <artifactId>jakarta.validation-api</artifactId>
-        <version>2.0.2</version>
+        <version>3.1.1</version>
       </dependency>
 
+      <!-- NEXUS-46395: org.glassfish:jakarta.el:3.0.4 is misnamed — despite its
+           artifactId, the classes inside are still in the javax.el.* package. It
+           does NOT provide jakarta.el.ELManager, which Hibernate Validator 8 needs at
+           runtime. The correct Jakarta EL 5.0 reference implementation is
+           org.glassfish.expressly:expressly (the renamed/relocated Eclipse Expressly
+           project), which depends on jakarta.el:jakarta.el-api:5.0.x transitively.
+           Without this, *every* test that calls Validation.buildDefaultValidatorFactory()
+           throws HV000183 "Unable to initialize 'jakarta.el.ExpressionFactory'". -->
       <dependency>
-        <groupId>org.glassfish</groupId>
-        <artifactId>jakarta.el</artifactId>
-        <version>3.0.4</version>
+        <groupId>org.glassfish.expressly</groupId>
+        <artifactId>expressly</artifactId>
+        <version>5.0.0</version>
       </dependency>
 
+      <!-- NEXUS-46395: Hibernate Validator 8.x is the Jakarta Validation 3.0 implementation
+           (Hibernate Validator 6.x targets Jakarta Validation 2.0).
+           NEXUS-55858: 9.0.2.Final (Jakarta Validation 3.1) is the first release without
+           CVE-2026-93879; every 8.x release is affected.
+           NEXUS-55805: bumped to 9.1.5.Final to clear the Security-High policy violation
+           flagged on 9.0.2.Final. -->
       <dependency>
-        <groupId>org.hibernate</groupId>
+        <groupId>org.hibernate.validator</groupId>
         <artifactId>hibernate-validator</artifactId>
-        <version>6.2.0.Final</version>
+        <version>9.1.5.Final</version>
       </dependency>
 
       <dependency>
@@ -183,24 +187,8 @@
         </exclusions>
       </dependency>
 
-      <dependency>
-        <groupId>org.sonatype.sisu</groupId>
-        <artifactId>sisu-odata4j</artifactId>
-        <version>0.0.7</version>
-      </dependency>
-
-      <dependency>
-        <groupId>com.vividsolutions</groupId>
-        <artifactId>jts</artifactId>
-        <version>1.13</version>
-      </dependency>
-
-      <dependency>
-        <groupId>javax.interceptor</groupId>
-        <artifactId>javax.interceptor-api</artifactId>
-        <version>1.2</version>
-      </dependency>
-
+      <!-- javax.transaction-api retained for nexus-repository-services test scope only;
+           the distribution-level enforcer ban prevents this from leaking into runtime. -->
       <dependency>
         <groupId>javax.transaction</groupId>
         <artifactId>javax.transaction-api</artifactId>
@@ -222,7 +210,13 @@
       <dependency>
         <groupId>org.codehaus.plexus</groupId>
         <artifactId>plexus-utils</artifactId>
-        <version>3.5.1</version>
+        <version>4.0.3</version>
+      </dependency>
+
+      <dependency>
+        <groupId>org.codehaus.plexus</groupId>
+        <artifactId>plexus-xml</artifactId>
+        <version>4.1.1</version>
       </dependency>
 
       <dependency>
@@ -231,10 +225,17 @@
         <version>1.1.1</version>
       </dependency>
 
+      <!-- NEXUS-46395: ehcache 3.9.x is compiled against javax.xml.bind.*, which was
+           removed from the JDK in Java 11 and is not part of Jakarta EE 10. ehcache
+           3.10+ ships a separate "jakarta" classifier whose XML config code uses
+           jakarta.xml.bind.*. Without the classifier the bytecode still references
+           javax.xml.bind.ValidationEventHandler, which fails to load at runtime
+           (NoClassDefFoundError) on Java 25. -->
       <dependency>
         <groupId>org.ehcache</groupId>
         <artifactId>ehcache</artifactId>
-        <version>3.9.3</version>
+        <version>3.10.8</version>
+        <classifier>jakarta</classifier>
       </dependency>
 
       <dependency>
@@ -244,67 +245,75 @@
       </dependency>
 
       <dependency>
-        <groupId>org.freemarker</groupId>
-        <artifactId>freemarker</artifactId>
-        <version>2.3.32</version>
-      </dependency>
-
-      <dependency>
         <groupId>org.mozilla</groupId>
         <artifactId>rhino</artifactId>
-        <version>1.7.13</version>
+        <version>1.7.15.1</version>
       </dependency>
 
-      <dependency>
-        <groupId>com.atlassian.crowd.client</groupId>
-        <artifactId>atlassian-crowd-rest-client</artifactId>
-        <version>1.1</version>
-        <exclusions>
-          <!-- We provide an http client 4 implementation -->
-          <exclusion>
-            <groupId>commons-httpclient</groupId>
-            <artifactId>commons-httpclient</artifactId>
-          </exclusion>
-          <!-- Exclude dependencies which are provided by NX core. -->
-          <exclusion>
-            <groupId>commons-lang</groupId>
-            <artifactId>commons-lang</artifactId>
-          </exclusion>
-          <exclusion>
-            <groupId>commons-codec</groupId>
-            <artifactId>commons-codec</artifactId>
-          </exclusion>
-        </exclusions>
-      </dependency>
-
-      <dependency>
-        <groupId>org.redline-rpm</groupId>
-        <artifactId>redline</artifactId>
-        <version>1.2.5</version>
-        <exclusions>
-          <exclusion>
-            <groupId>org.apache.ant</groupId>
-            <artifactId>ant</artifactId>
-          </exclusion>
-          <exclusion>
-            <groupId>org.bouncycastle</groupId>
-            <artifactId>bcpg-jdk15on</artifactId>
-          </exclusion>
-        </exclusions>
-      </dependency>
-
-      <dependency>
-        <groupId>com.google.jimfs</groupId>
-        <artifactId>jimfs</artifactId>
-        <version>1.1</version>
-      </dependency>
-
+      <!--
+        NEXUS-55072: Upgrade netty-bom to 4.2.18.Final to resolve the Security-High
+        advisories flagged against 4.2.17.Final across all four IQ applications:
+        - sonatype-2026-008023 (CVSS 8.2), -008020 and -008024 (CVSS 7.5) in codec-http2
+        - sonatype-2026-008016, -008017, -008019, -008020, -008021, -008022 (CVSS 7.5) in codec-http3
+        - sonatype-2026-008031 (CVSS 7.5) in codec-classes-quic
+        Sonatype Guide reports 4.2.18.Final as policy compliant with no known
+        vulnerabilities; it also clears the Security-Medium findings in codec-http.
+        NEXUS-54504: Upgrade netty-bom to 4.2.17.Final to resolve the netty-handler
+        hostname verification bypass on the OpenSSL client path (Java 25+), the SNI
+        routing bypass via fragmented ClientHello, CVE-2026-59902 (transport-sctp)
+        and CVE-2026-59903 (codec-http CORS Vary).
+        NEXUS-54004: Upgrade netty-bom to 4.2.16.Final to resolve CVE-2026-56819
+        (netty-codec-http2 memory leak in the HTTP/2 decompressor - CWE-401,
+        CVSS 7.5, GHSA-93wv-jw9v-4972).
+        NEXUS-53122: Upgrade netty-bom to 4.2.15.Final to resolve CVE-2026-42587
+        (codec-http/http2 decompression limit bypass - CVSS 8.7). The earlier
+        4.2.14.Final upgrade addressed the following CVEs but not 42587:
+        - CVE-2026-42577 (epoll transport DoS - CVSS 8.7)
+        - CVE-2026-42578 (handler-proxy HTTP header injection - CVSS 7.5)
+        - CVE-2026-42579 (codec-dns domain name validation - CVSS 7.5)
+        - CVE-2026-42580, 42581, 42584, 42585, 41417 (codec-http request smuggling - CVSS 5.3-8.7)
+        - CVE-2026-42583 (codec-compression memory allocation DoS - CVSS 7.5)
+      -->
       <dependency>
         <groupId>io.netty</groupId>
         <artifactId>netty-bom</artifactId>
-        <version>4.2.9.Final</version>
+        <version>4.2.18.Final</version>
         <type>pom</type>
         <scope>import</scope>
+      </dependency>
+
+      <!--
+        Keep reactor-bom at 2025.0.7 or later so reactor-netty stays at 1.3.7+. Earlier
+        release trains ship reactor-netty 1.3.6, which carries four Security-Medium CVEs and
+        reaches the distribution transitively through
+        nexus-blobstore-azure-cloud -> azure-core-http-netty:
+        - CVE-2026-47874 (reactor-netty-http, CVSS 6.9) unbounded pipelined-request queue in
+          HttpTrafficHandler.doPipeline - memory-exhaustion DoS
+        - CVE-2026-47845 (reactor-netty-http, CVSS 6.3) HAProxy protocol loses the real client
+          IP after the first request on a reused connection - IP ACL / rate-limit bypass
+        - CVE-2026-47848 (reactor-netty-http, CVSS 6.0) WebSocket handshake skips cross-origin
+          redirect header stripping - Authorization / Cookie leak
+        - CVE-2026-47843 (reactor-netty-core, CVSS 6.3) NameResolverProvider equals/hashCode
+          omit hostsFileEntriesResolver - DNS resolver reused across differing client configs
+        2025.0.7 also carries reactor-core 3.8.7. The root pom pins reactor-core explicitly
+        and that pin wins over this import, so the two must stay in step: any future bump here
+        must not drop reactor-core below the version pinned in the root pom.
+      -->
+      <dependency>
+        <groupId>io.projectreactor</groupId>
+        <artifactId>reactor-bom</artifactId>
+        <version>2025.0.7</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+
+      <!-- NEXUS-55141: manage the SDK's shaded jackson-core explicitly. It is never declared
+           directly, only pulled in behind the artifacts below, so without an entry here its
+           version floor is left to nearest-wins mediation (see property above). -->
+      <dependency>
+        <groupId>software.amazon.awssdk</groupId>
+        <artifactId>third-party-jackson-core</artifactId>
+        <version>${aws-java-sdk.version}</version>
       </dependency>
 
       <dependency>
@@ -333,25 +342,19 @@
 
       <dependency>
         <groupId>software.amazon.awssdk</groupId>
-        <artifactId>jmespath-java</artifactId>
-        <version>2.0.0-preview-2</version>
-      </dependency>
-
-      <dependency>
-        <groupId>software.amazon.awssdk</groupId>
         <artifactId>cloudwatch</artifactId>
         <version>${aws-java-sdk.version}</version>
       </dependency>
 
       <dependency>
         <groupId>software.amazon.awssdk</groupId>
-        <artifactId>cloudwatchmetrics</artifactId>
-        <version>2.0.0-preview-2</version>
+        <artifactId>dynamodb</artifactId>
+        <version>${aws-java-sdk.version}</version>
       </dependency>
 
       <dependency>
         <groupId>software.amazon.awssdk</groupId>
-        <artifactId>dynamodb</artifactId>
+        <artifactId>cloudfront</artifactId>
         <version>${aws-java-sdk.version}</version>
       </dependency>
 
@@ -374,54 +377,60 @@
       </dependency>
 
       <dependency>
-        <groupId>org.apache.santuario</groupId>
-        <artifactId>xmlsec</artifactId>
-        <version>2.3.4</version>
-      </dependency>
-
-      <dependency>
-        <groupId>org.apache.servicemix.specs</groupId>
-        <artifactId>org.apache.servicemix.specs.activation-api-1.1</artifactId>
-        <version>2.9.0</version>
-      </dependency>
-
-      <dependency>
         <groupId>com.fasterxml.woodstox</groupId>
         <artifactId>woodstox-core</artifactId>
         <version>${woodstox-core.version}</version>
       </dependency>
 
-      <!-- Azure dependencies for blob storage functionality -->
+      <!-- NEXUS-46395 + NEXUS-50522 (CVE-2025-7962): pin com.sun.mail:jakarta.mail to the
+           patched 2.0.2 release. The EE-9-era com.sun.mail coordinates are what
+           commons-email2-jakarta:2.0.0-M1 references directly in its bytecode, so we cannot
+           swap to the post-EE-9 successor org.eclipse.angus:jakarta.mail without forking
+           commons-email. Verified that nothing on the dep tree pulls in
+           org.eclipse.angus:jakarta.mail, so an Angus pin would be dead code. -->
       <dependency>
-        <groupId>com.azure</groupId>
-        <artifactId>azure-storage-blob</artifactId>
-        <version>${azure-storage-blob.version}</version>
+        <groupId>com.sun.mail</groupId>
+        <artifactId>jakarta.mail</artifactId>
+        <version>2.0.2</version>
       </dependency>
 
       <dependency>
-        <groupId>com.azure</groupId>
-        <artifactId>azure-identity</artifactId>
-        <version>${azure-identity.version}</version>
+        <groupId>org.sonatype.goodies</groupId>
+        <artifactId>package-url-java</artifactId>
+        <version>1.1.1</version>
       </dependency>
 
       <dependency>
-        <groupId>com.azure</groupId>
-        <artifactId>azure-json</artifactId>
-        <version>${azure-json.version}</version>
+        <groupId>io.grpc</groupId>
+        <artifactId>grpc-bom</artifactId>
+        <version>1.82.0</version>
+        <type>pom</type>
+        <scope>import</scope>
       </dependency>
 
-      <!--
-        Security fix: azure-storage-blob 12.31.2 depends on azure-core-http-netty 1.16.0,
-        which includes vulnerable netty-codec and netty-codec-http (version 4.1.124.Final).
-        Overriding to 1.16.1 to address these vulnerabilities.
-
-        TODO: Remove this override after azure-storage-blob updates its dependency to 1.16.1 or higher.
-              Check for updates when upgrading azure-storage-blob.version above.
-      -->
+      <!-- NEXUS-55858: io.opentelemetry artifacts arrive only transitively, and the pom of the
+           library that brings them hardcodes 1.62.0 (flagged by IQ, sonatype-2026-009330). Import the BOM so the API,
+           context and SDK artifacts move together and do not skew. -->
       <dependency>
-        <groupId>com.azure</groupId>
-        <artifactId>azure-core-http-netty</artifactId>
-        <version>1.16.2</version>
+        <groupId>io.opentelemetry</groupId>
+        <artifactId>opentelemetry-bom</artifactId>
+        <version>1.67.0</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+
+      <!-- NEXUS-55858: asm arrives only transitively (third-party libraries pin 9.8, flagged
+           by IQ with CVE-2026-110257 and others). 9.11.1 is the first clean release;
+           9.11 is still flagged by CVE-2026-112046. -->
+      <dependency>
+        <groupId>org.ow2.asm</groupId>
+        <artifactId>asm</artifactId>
+        <version>9.11.1</version>
+      </dependency>
+      <dependency>
+        <groupId>org.ow2.asm</groupId>
+        <artifactId>asm-tree</artifactId>
+        <version>9.11.1</version>
       </dependency>
 
     </dependencies>

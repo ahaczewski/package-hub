@@ -64,6 +64,14 @@ public interface ApiKeyV2DAO
       @Param("created") OffsetDateTime created);
 
   /**
+   * Browse all API Keys across all domains (paginated)
+   *
+   * @param skip the amount of records to skip/offset
+   * @param limit the amount of records to limit the query to
+   */
+  Collection<ApiKeyInternal> browseAll(@Param("skip") int skip, @Param("limit") int limit);
+
+  /**
    * Browse all API Keys in the specified domain (paginated)
    *
    * @param domain the domain, e.g. npm keys, nuget keys
@@ -141,4 +149,42 @@ public interface ApiKeyV2DAO
    * @param token the token
    */
   void updatePrincipal(ApiKeyV2Data token);
+
+  /**
+   * Browse API Keys with filters and pagination for admin listing.
+   *
+   * @param domain the domain
+   * @param realm optional realm filter (null means all realms)
+   * @param username optional username filter (null means all users)
+   * @param skip the amount of records to skip/offset
+   * @param limit the amount of records to limit the query to
+   */
+  Collection<ApiKeyInternal> browseFiltered(
+      @Param("domain") String domain,
+      @Param("realm") String realm,
+      @Param("username") String username,
+      @Param("skip") int skip,
+      @Param("limit") int limit);
+
+  /**
+   * Find the API Keys of a user in any of the given domains.
+   *
+   * @param domains the domains to search, must not be empty
+   * @param username the user name (primary principal)
+   */
+  Collection<ApiKeyInternal> browseByUserAndDomains(
+      @Param("domains") Collection<String> domains,
+      @Param("username") String username);
+
+  /**
+   * Count API Keys matching the filters.
+   *
+   * @param domain the domain
+   * @param realm optional realm filter (null means all realms)
+   * @param username optional username filter (null means all users)
+   */
+  int countFiltered(
+      @Param("domain") String domain,
+      @Param("realm") String realm,
+      @Param("username") String username);
 }

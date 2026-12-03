@@ -21,10 +21,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.repository.Recipe;
 import org.sonatype.nexus.repository.Repository;
@@ -41,9 +38,11 @@ import com.google.common.collect.Iterables;
 import org.apache.shiro.authz.AuthorizationException;
 import org.apache.shiro.authz.Permission;
 import org.apache.shiro.subject.Subject;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
 import static java.util.Collections.singletonList;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.security.BreadActions.BROWSE;
 import static org.sonatype.nexus.security.BreadActions.DELETE;
 import static org.sonatype.nexus.security.BreadActions.READ;
@@ -55,25 +54,25 @@ import org.springframework.stereotype.Component;
  * @since 3.10
  */
 @Component
-@Singleton
 public class RepositoryPermissionChecker
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final SecurityHelper securityHelper;
 
   private final SelectorManager selectorManager;
 
   private final Map<String, Recipe> recipes;
 
-  @Inject
+  @Autowired
   public RepositoryPermissionChecker(
       final SecurityHelper securityHelper,
       final SelectorManager selectorManager,
       final List<Recipe> recipesList)
   {
-    this.securityHelper = checkNotNull(securityHelper);
-    this.selectorManager = checkNotNull(selectorManager);
-    this.recipes = QualifierUtil.buildQualifierBeanMap(checkNotNull(recipesList));
+    this.securityHelper = requireNonNull(securityHelper);
+    this.selectorManager = requireNonNull(selectorManager);
+    this.recipes = QualifierUtil.buildQualifierBeanMap(requireNonNull(recipesList));
   }
 
   /**
@@ -178,6 +177,9 @@ public class RepositoryPermissionChecker
     Permission[] actionPermissions = StreamSupport.stream(repositories.spliterator(), false)
         .map(r -> new RepositoryAdminPermission(r, action))
         .toArray(Permission[]::new);
+    if (actionPermissions.length == 0) {
+      throw new AuthorizationException("User is not permitted.");
+    }
     securityHelper.ensureAnyPermitted(subject, actionPermissions);
   }
 

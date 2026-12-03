@@ -14,9 +14,9 @@ package org.sonatype.nexus.security.token;
 
 import java.util.Optional;
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.inject.Provider;
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 
 import org.sonatype.nexus.security.UserPrincipalsHelper;
 import org.sonatype.nexus.security.authc.NexusApiKeyAuthenticationToken;
@@ -35,7 +35,7 @@ import org.apache.shiro.subject.Subject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * {@link AuthenticatingRealm} that maps bearer tokens to valid {@link Subject}s. This class provides format agnostic
@@ -66,16 +66,23 @@ public abstract class BearerTokenRealm
       final UserPrincipalsHelper principalsHelper,
       final String format)
   {
-    this.keyStore = checkNotNull(keyStore);
-    this.principalsHelper = checkNotNull(principalsHelper);
-    this.format = checkNotNull(format);
+    this.keyStore = requireNonNull(keyStore);
+    this.principalsHelper = requireNonNull(principalsHelper);
+    this.format = requireNonNull(format);
     setName(format);
-    setAuthenticationCachingEnabled(true);
+    // Bearer tokens are looked up in the ApiKey store on every request (getAuthenticationCacheKey
+    // itself queries the store), so Shiro's realm cache does not save the DB round-trip. It does,
+    // however, retain a SimpleAuthenticationInfo keyed by primary principal — including the
+    // credentials from whichever bearer authenticated first. If that bearer is later deleted and
+    // reissued (for example when the Purge orphaned API keys task runs against the anonymous
+    // Docker token), Shiro would serve the cached info and reject the fresh bearer with
+    // IncorrectCredentialsException until the process restarts.
+    setAuthenticationCachingEnabled(false);
   }
 
-  @Inject
+  @Autowired
   protected void setRequestProvider(final Provider<HttpServletRequest> requestProvider) {
-    this.requestProvider = checkNotNull(requestProvider);
+    this.requestProvider = requireNonNull(requestProvider);
   }
 
   @Override
@@ -85,7 +92,7 @@ public abstract class BearerTokenRealm
 
   @Override
   protected AuthenticationInfo doGetAuthenticationInfo(final AuthenticationToken token) {
-    checkNotNull(token);
+    requireNonNull(token);
     return getPrincipals(token).map(principals -> {
       try {
         if (anonymousAndSupported(principals) || principalsHelper.getUserStatus(principals).isActive()) {

@@ -14,10 +14,9 @@ package org.sonatype.nexus.repository.content.facet;
 
 import java.util.Optional;
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.blobstore.api.BlobStoreManager;
+import org.sonatype.nexus.common.app.trash.TrashIndexRecorder;
 import org.sonatype.nexus.common.node.NodeAccess;
 import org.sonatype.nexus.datastore.api.DataSessionSupplier;
 import org.sonatype.nexus.repository.move.RepositoryMoveService;
@@ -26,7 +25,7 @@ import org.sonatype.nexus.repository.storage.BlobMetadataStorage;
 import org.sonatype.nexus.security.ClientInfoProvider;
 import org.sonatype.nexus.validation.ConstraintViolationFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -35,7 +34,6 @@ import org.springframework.stereotype.Component;
  * @since 3.24
  */
 @Component
-@Singleton
 public class ContentFacetDependencies
 {
   private final BlobStoreManager blobStoreManager;
@@ -56,7 +54,9 @@ public class ContentFacetDependencies
 
   private final Optional<RepositoryMoveService> maybeMoveService;
 
-  @Inject
+  private final Optional<TrashIndexRecorder> maybeTrashIndexRecorder;
+
+  @Autowired
   public ContentFacetDependencies(
       final BlobStoreManager blobStoreManager,
       final DataSessionSupplier dataSessionSupplier,
@@ -66,17 +66,19 @@ public class ContentFacetDependencies
       final AssetBlobValidators assetBlobValidators,
       final BlobMetadataStorage blobMetadataStorage,
       final VersionNormalizerService versionNormalizerService,
-      @Nullable final RepositoryMoveService moveService)
+      @Nullable final RepositoryMoveService moveService,
+      @Nullable final TrashIndexRecorder trashIndexRecorder)
   {
-    this.blobStoreManager = checkNotNull(blobStoreManager);
-    this.dataSessionSupplier = checkNotNull(dataSessionSupplier);
-    this.constraintViolationFactory = checkNotNull(constraintViolationFactory);
-    this.clientInfoProvider = checkNotNull(clientInfoProvider);
-    this.nodeAccess = checkNotNull(nodeAccess);
-    this.assetBlobValidators = checkNotNull(assetBlobValidators);
-    this.blobMetadataStorage = checkNotNull(blobMetadataStorage);
+    this.blobStoreManager = requireNonNull(blobStoreManager);
+    this.dataSessionSupplier = requireNonNull(dataSessionSupplier);
+    this.constraintViolationFactory = requireNonNull(constraintViolationFactory);
+    this.clientInfoProvider = requireNonNull(clientInfoProvider);
+    this.nodeAccess = requireNonNull(nodeAccess);
+    this.assetBlobValidators = requireNonNull(assetBlobValidators);
+    this.blobMetadataStorage = requireNonNull(blobMetadataStorage);
     this.versionNormalizerService = versionNormalizerService;
     this.maybeMoveService = Optional.ofNullable(moveService);
+    this.maybeTrashIndexRecorder = Optional.ofNullable(trashIndexRecorder);
   }
 
   public BlobStoreManager getBlobStoreManager() {
@@ -113,5 +115,9 @@ public class ContentFacetDependencies
 
   public Optional<RepositoryMoveService> getMoveService() {
     return maybeMoveService;
+  }
+
+  public Optional<TrashIndexRecorder> getTrashIndexRecorder() {
+    return maybeTrashIndexRecorder;
   }
 }

@@ -18,7 +18,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.content.maven.MavenContentFacet;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.maven.MavenPath;
@@ -29,28 +28,31 @@ import org.sonatype.nexus.repository.maven.internal.hosted.metadata.Maven2Metada
 import org.sonatype.nexus.repository.maven.internal.hosted.metadata.Maven2Metadata.Snapshot;
 
 import com.google.common.annotations.VisibleForTesting;
-import com.google.common.collect.ImmutableList;
-import com.google.common.collect.Lists;
 import org.apache.maven.artifact.repository.metadata.Metadata;
 import org.apache.maven.artifact.repository.metadata.SnapshotVersion;
 import org.apache.maven.artifact.repository.metadata.Versioning;
 import org.joda.time.DateTime;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Maven 2 repository metadata updater.
  *
  * @since 3.0
  */
-abstract public class AbstractMetadataUpdater
-    extends ComponentSupport
+public abstract class AbstractMetadataUpdater
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final boolean update;
 
   protected final Repository repository;
 
   private final RepositoryMetadataMerger repositoryMetadataMerger;
+
+  private final boolean rebuildChecksums;
 
   /**
    * @param update Determines whether existing content should be updated or replaced.
@@ -58,8 +60,25 @@ abstract public class AbstractMetadataUpdater
    */
   public AbstractMetadataUpdater(final boolean update, final Repository repository) {
     this.update = update;
-    this.repository = checkNotNull(repository);
+    this.repository = requireNonNull(repository);
     this.repositoryMetadataMerger = new RepositoryMetadataMerger();
+    this.rebuildChecksums = false;
+  }
+
+  /**
+   * @param update Determines whether existing content should be updated or replaced.
+   * @param repository The {@link Repository} to update.
+   * @param rebuildChecksums Whether to check for and regenerate missing checksums.
+   */
+  public AbstractMetadataUpdater(
+      final boolean update,
+      final Repository repository,
+      final boolean rebuildChecksums)
+  {
+    this.update = update;
+    this.repository = requireNonNull(repository);
+    this.repositoryMetadataMerger = new RepositoryMetadataMerger();
+    this.rebuildChecksums = rebuildChecksums;
   }
 
   /**
@@ -163,13 +182,13 @@ abstract public class AbstractMetadataUpdater
   protected void update(final MavenPath mavenPath, final Maven2Metadata metadata) {
     log.debug("Updating Metadata in {}", mavenPath.getPath());
     try {
-      checkNotNull(mavenPath);
-      checkNotNull(metadata);
+      requireNonNull(mavenPath);
+      requireNonNull(metadata);
 
       final Optional<Metadata> oldMetadata = safeRead(mavenPath);
       if (oldMetadata.isPresent()) {
         final Metadata updated = repositoryMetadataMerger.merge(
-            ImmutableList.of(
+            List.of(
                 new Envelope(repository.getName() + ":" + mavenPath.getPath(), oldMetadata.get()),
                 new Envelope("new:" + mavenPath.getPath(), toMetadata(metadata))));
         writeIfChanged(mavenPath, oldMetadata.get(), updated);
@@ -189,8 +208,8 @@ abstract public class AbstractMetadataUpdater
   protected void replace(final MavenPath mavenPath, final Maven2Metadata metadata) {
     log.debug("Replacing Metadata in {}", mavenPath.getPath());
     try {
-      checkNotNull(mavenPath);
-      checkNotNull(metadata);
+      requireNonNull(mavenPath);
+      requireNonNull(metadata);
 
       final Optional<Metadata> oldMetadata = safeRead(mavenPath);
       if (oldMetadata.isPresent()) {
@@ -259,7 +278,7 @@ abstract public class AbstractMetadataUpdater
       snapshot.setBuildNumber(maven2Metadata.getSnapshots().getSnapshotBuildNumber());
       versioning.setSnapshot(snapshot);
 
-      final List<SnapshotVersion> snapshotVersions = Lists.newArrayList();
+      final List<SnapshotVersion> snapshotVersions = new ArrayList<>();
       for (Snapshot snap : maven2Metadata.getSnapshots().getSnapshots()) {
         final SnapshotVersion snapshotVersion = new SnapshotVersion();
         snapshotVersion.setExtension(snap.getExtension());
@@ -275,17 +294,34 @@ abstract public class AbstractMetadataUpdater
     return result;
   }
 
-  private void writeIfChanged(
+  @VisibleForTesting
+  void writeIfChanged(
       final MavenPath mavenPath,
       final Metadata oldMetadata,
       final Metadata newMetadata) throws IOException
   {
-    if (repositoryMetadataMerger.metadataEquals(oldMetadata, newMetadata)) {
-      log.info("Metadata for {} hasn't changed, skipping", mavenPath.getPath());
-    }
-    else {
+    boolean contentChanged = !repositoryMetadataMerger.metadataEquals(oldMetadata, newMetadata);
+    boolean checksumsMissing = rebuildChecksums && hasMissingChecksums(mavenPath);
+
+    if (contentChanged || checksumsMissing) {
+      if (checksumsMissing) {
+        log.debug("Metadata for {} has missing checksums, regenerating", mavenPath.getPath());
+      }
       write(mavenPath, newMetadata);
     }
+    else {
+      log.debug("Metadata for {} hasn't changed, skipping", mavenPath.getPath());
+    }
+  }
+
+  /**
+   * Checks if any checksum files are missing for the given metadata path.
+   *
+   * @param mavenPath the metadata path to check
+   * @return true if any checksum file is missing
+   */
+  protected boolean hasMissingChecksums(final MavenPath mavenPath) {
+    return false;
   }
 
   /**

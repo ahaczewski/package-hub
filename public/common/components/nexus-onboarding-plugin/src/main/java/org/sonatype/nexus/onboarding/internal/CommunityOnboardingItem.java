@@ -12,7 +12,7 @@
  */
 package org.sonatype.nexus.onboarding.internal;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import java.util.Map;
 import java.util.Optional;
 import org.sonatype.nexus.onboarding.OnboardingItem;
@@ -20,31 +20,29 @@ import org.sonatype.nexus.common.app.ApplicationVersion;
 import org.sonatype.nexus.kv.GlobalKeyValueStore;
 import org.sonatype.nexus.kv.NexusKeyValue;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 public abstract class CommunityOnboardingItem
     implements OnboardingItem
 {
-  private final String COMMUNITY = "COMMUNITY";
-
   private final String EULA_KEY = "nexus.community.eula.accepted";
 
   protected final ApplicationVersion applicationVersion;
 
   protected final GlobalKeyValueStore globalKeyValueStore;
 
-  @Inject
+  @Autowired
   public CommunityOnboardingItem(
       final ApplicationVersion applicationVersion,
       final GlobalKeyValueStore globalKeyValueStore)
   {
-    this.applicationVersion = checkNotNull(applicationVersion);
-    this.globalKeyValueStore = checkNotNull(globalKeyValueStore);
+    this.applicationVersion = requireNonNull(applicationVersion);
+    this.globalKeyValueStore = requireNonNull(globalKeyValueStore);
   }
 
   @Override
   public boolean applies() {
-    boolean isCommunity = applicationVersion.getEdition().equalsIgnoreCase(COMMUNITY);
+    boolean isCommunity = applicationVersion.isCommunityEdition();
     boolean accepted = false;
 
     Optional<NexusKeyValue> eulaStatusOptional = globalKeyValueStore.getKey(EULA_KEY);

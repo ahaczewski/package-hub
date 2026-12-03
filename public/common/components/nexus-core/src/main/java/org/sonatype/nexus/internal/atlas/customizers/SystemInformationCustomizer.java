@@ -17,18 +17,17 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Map;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.atlas.SystemInformationGenerator;
 import org.sonatype.nexus.supportzip.GeneratedContentSourceSupport;
 import org.sonatype.nexus.supportzip.SupportBundle;
 import org.sonatype.nexus.supportzip.SupportBundleCustomizer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.supportzip.SupportBundle.ContentSource.Priority.REQUIRED;
 import static org.sonatype.nexus.supportzip.SupportBundle.ContentSource.Type.SYSINFO;
 import org.springframework.stereotype.Component;
@@ -39,18 +38,18 @@ import org.springframework.stereotype.Component;
  * @since 2.7
  */
 @Component
-@Singleton
 public class SystemInformationCustomizer
-    extends ComponentSupport
     implements SupportBundleCustomizer
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final SystemInformationGenerator systemInformationGenerator;
 
   private final ObjectMapper objectMapper;
 
-  @Inject
+  @Autowired
   public SystemInformationCustomizer(final SystemInformationGenerator systemInformationGenerator) {
-    this.systemInformationGenerator = checkNotNull(systemInformationGenerator);
+    this.systemInformationGenerator = requireNonNull(systemInformationGenerator);
     this.objectMapper = new ObjectMapper();
   }
 

@@ -72,6 +72,7 @@ import { APIConstants, ExtJS, FormUtils, ValidationUtils, ExtAPIUtils, UIStrings
   from '@sonatype/nexus-ui-plugin';
 
 import { repoSupportsUiUpload } from '../BrowseUtils';
+import UploadStrings from '../../../../constants/pages/browse/upload/UploadStrings';
 import {
   COMPOUND_FIELD_PARENT_NAME,
   ASSET_NUM_MATCHER,
@@ -82,11 +83,12 @@ import {
   TERRAFORM_FORMAT,
   TERRAFORM_MODULE_COORDS_GROUP,
   TERRAFORM_PROVIDER_COORDS_GROUP,
+  TERRAFORM_MODULE_COORDS_GROUP_HELP,
+  TERRAFORM_PROVIDER_COORDS_GROUP_HELP,
   TERRAFORM_UPLOAD_TYPE_FIELD_NAME,
   TERRAFORM_UPLOAD_TYPE_MODULE,
   TERRAFORM_UPLOAD_TYPE_PROVIDER
 } from './UploadDetailsUtils';
-import UploadStrings from '../../../../constants/pages/browse/upload/UploadStrings';
 
 /**
  * @param defs a list of componentField or assetField definition objects as returned by the backend
@@ -302,22 +304,28 @@ const setDisabledAction = assign(context => {
         map(prop('name'), componentFieldsByGroup[TERRAFORM_PROVIDER_COORDS_GROUP]) : [];
 
     const disabledFields = {};
+    let clearedData = data;
 
-    // Disable Provider Coordinates when uploadType is "module"
+    // Disable and clear Provider Coordinates when uploadType is "module"
     if (uploadType === TERRAFORM_UPLOAD_TYPE_MODULE) {
       providerCoordFieldNames.forEach(fieldName => {
         disabledFields[fieldName] = true;
+        // Clear the field value by removing it from data
+        clearedData = dissoc(fieldName, clearedData);
       });
     }
-    // Disable Module Coordinates when uploadType is "provider"
+    // Disable and clear Module Coordinates when uploadType is "provider"
     else if (uploadType === TERRAFORM_UPLOAD_TYPE_PROVIDER) {
       moduleCoordFieldNames.forEach(fieldName => {
         disabledFields[fieldName] = true;
+        // Clear the field value by removing it from data
+        clearedData = dissoc(fieldName, clearedData);
       });
     }
 
     return {
-      disabledFields
+      disabledFields,
+      data: clearedData
     };
   }
   else {
@@ -367,6 +375,15 @@ export default FormUtils.buildFormMachine({
       // field is stored in the `data` context field
       componentFieldsByGroup: flip(pipe(path(['data', 'uploadDefinition', 'componentFields']), groupBy(prop('group')))),
 
+      groupHelpText: (_, { data: { repoSettings } }) => {
+        const helpTextMap = {};
+        if (repoSettings?.format === TERRAFORM_FORMAT) {
+          helpTextMap[TERRAFORM_MODULE_COORDS_GROUP] = TERRAFORM_MODULE_COORDS_GROUP_HELP;
+          helpTextMap[TERRAFORM_PROVIDER_COORDS_GROUP] = TERRAFORM_PROVIDER_COORDS_GROUP_HELP;
+        }
+        return helpTextMap;
+      },
+
       assetFields: (_, { data: { uploadDefinition: { assetFields } } }) => assetFields,
       regexMapFields: (_, { data: { uploadDefinition: { regexMap } } }) => regexMap?.fieldList,
       regexMapper: (_, { data: { uploadDefinition: { regexMap } } }) => regexMap ? mkRegexMapper(regexMap) : null,
@@ -374,6 +391,31 @@ export default FormUtils.buildFormMachine({
       pristineData: (_, { data: { uploadDefinition } }) => mkFieldStates(uploadDefinition),
       repoSettings: (_, { data: { repoSettings } }) => repoSettings,
       multipleUpload: (_, { data: { uploadDefinition: { multipleUpload } } }) => multipleUpload
+    }),
+
+    setSaveError: assign({
+      saveErrorData: ({data}) => data,
+      saveError: (_, event) => FormUtils.extractSaveErrorMessage(event),
+      saveErrors: (_, event) => {
+        const data = event.data?.response?.data;
+        if (Array.isArray(data)) {
+          const saveErrors = {};
+          data.forEach(({id, message}) => {
+            if (id) {
+              saveErrors[id.replace(/^field:/, '').replace(/^parameter:/, '').replace(/^helperBean\./, '')] =
+                  message;
+            }
+          });
+          return saveErrors;
+        }
+        return {};
+      }
+    }),
+
+    clearSaveError: assign({
+      saveErrorData: () => ({}),
+      saveError: () => undefined,
+      saveErrors: () => ({})
     }),
 
     addAsset: assign({
@@ -525,12 +567,30 @@ export default FormUtils.buildFormMachine({
         }
       }
 
-      const postResponse =
-          await axios.post(`${APIConstants.REST.INTERNAL.UPLOAD}${encodeURIComponent(name)}`, formData);
+      let postResponse;
+      try {
+        postResponse = await axios.post(
+            `${APIConstants.REST.INTERNAL.UPLOAD}${encodeURIComponent(name)}`,
+            formData);
+      }
+      catch (err) {
+        // NEXUS-53344: UploadResource now returns HTTP 400 (instead of 200 with
+        // success=false) for deployment-policy / duplicate-asset rejections. The
+        // body is still the same ExtJS-RPC envelope, so unwrap its message here
+        // and forward through the standard saveError path that the 200 case below
+        // also uses. Other axios failures (network, 5xx, etc.) keep propagating.
+        const envelopeMessage = err?.response?.data?.[0]?.message;
+        if (envelopeMessage) {
+          throw new Error(envelopeMessage);
+        }
+        throw err;
+      }
 
-      // This REST API reports errors in a weird way
+      // This REST API reports errors in a weird way: 200 OK with an array whose
+      // first element has success=false and a message string.
       if (postResponse.data?.success !== true) {
-        throw new Error(postResponse.data?.[0]?.message ?? 'Unknown Error');
+        const rawMessage = postResponse.data?.[0]?.message ?? 'Unknown Error';
+        throw new Error(rawMessage);
       }
 
       // The Search page's backing data gets updated asynchronously and isn't necessarily
@@ -541,10 +601,11 @@ export default FormUtils.buildFormMachine({
 
       return postResponse.data.data;
     },
-    async waitAndRedirect({ savedComponentName }) {
+    async waitAndRedirect({ savedComponentName, repoSettings }) {
       await Utils.timeoutPromise(SUBMIT_MASK_SUCCESS_VISIBLE_TIME_MS);
 
-      window.location.hash = `browse/search/generic=${encodeURIComponent(`keyword="${savedComponentName}"`)}`;
+      const searchCriteria = `keyword="${savedComponentName}" AND repository_name=${repoSettings.name}`;
+      window.location.hash = `browse/search/generic=${encodeURIComponent(searchCriteria)}`;
     }
   }
 });

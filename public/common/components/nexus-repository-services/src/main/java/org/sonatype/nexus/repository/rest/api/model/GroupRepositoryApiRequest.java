@@ -12,29 +12,23 @@
  */
 package org.sonatype.nexus.repository.rest.api.model;
 
-import javax.validation.Valid;
-import javax.validation.constraints.NotNull;
-
 import org.sonatype.nexus.repository.types.GroupType;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import io.swagger.annotations.ApiModelProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 
 /**
  * @since 3.20
  */
 @JsonIgnoreProperties({"type"})
 public class GroupRepositoryApiRequest
-    extends AbstractRepositoryApiRequest
+    extends AbstractRepositoryApiRequest<StorageAttributes>
 {
-  @ApiModelProperty
-  @NotNull
-  @Valid
-  protected final StorageAttributes storage;
-
-  @ApiModelProperty
+  @Schema
   @NotNull
   @Valid
   protected final GroupAttributes group;
@@ -47,13 +41,8 @@ public class GroupRepositoryApiRequest
       @JsonProperty("storage") final StorageAttributes storage,
       @JsonProperty("group") final GroupAttributes group)
   {
-    super(name, format, GroupType.NAME, online);
-    this.storage = storage;
+    super(name, format, GroupType.NAME, online, storage);
     this.group = group;
-  }
-
-  public StorageAttributes getStorage() {
-    return storage;
   }
 
   public GroupAttributes getGroup() {

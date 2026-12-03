@@ -16,9 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.StreamSupport;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.entity.EntityId;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.manager.RepositoryManager;
@@ -32,8 +30,8 @@ import org.sonatype.nexus.repository.types.ProxyType;
 import org.apache.shiro.authz.Permission;
 import org.springframework.context.annotation.Lazy;
 
-import static com.google.common.base.Preconditions.checkNotNull;
 import static java.util.Collections.singletonList;
+import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.toList;
 import static org.sonatype.nexus.security.BreadActions.ADD;
@@ -44,7 +42,6 @@ import org.springframework.stereotype.Component;
  * @since 3.16
  */
 @Component
-@Singleton
 public class RoutingRuleHelperImpl
     implements RoutingRuleHelper
 {
@@ -56,15 +53,15 @@ public class RoutingRuleHelperImpl
 
   private volatile List<Permission> repositoryAddPermissions;
 
-  @Inject
+  @Autowired
   public RoutingRuleHelperImpl(
       final RoutingRuleCache routingRuleCache,
       @Lazy final RepositoryManager repositoryManager,
       @Lazy final RepositoryPermissionChecker repositoryPermissionChecker)
   {
-    this.routingRuleCache = checkNotNull(routingRuleCache);
-    this.repositoryManager = checkNotNull(repositoryManager);
-    this.repositoryPermissionChecker = checkNotNull(repositoryPermissionChecker);
+    this.routingRuleCache = requireNonNull(routingRuleCache);
+    this.repositoryManager = requireNonNull(repositoryManager);
+    this.repositoryPermissionChecker = requireNonNull(repositoryPermissionChecker);
   }
 
   @Override

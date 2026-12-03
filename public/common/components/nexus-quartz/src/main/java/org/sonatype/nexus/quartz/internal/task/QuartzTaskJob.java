@@ -18,11 +18,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.inject.Provider;
 
-import org.sonatype.goodies.common.ComponentSupport;
-import org.sonatype.goodies.common.Mutex;
+import org.sonatype.nexus.common.concurrent.Mutex;
 import org.sonatype.nexus.common.app.BaseUrlManager;
 import org.sonatype.nexus.common.event.EventManager;
 import org.sonatype.nexus.quartz.internal.QuartzSchedulerSPI;
@@ -45,9 +44,11 @@ import org.quartz.JobExecutionContext;
 import org.quartz.JobExecutionException;
 import org.quartz.PersistJobDataAfterExecution;
 import org.quartz.UnableToInterruptJobException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Preconditions.checkState;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.quartz.internal.task.QuartzTaskUtils.configurationOf;
 import static org.sonatype.nexus.quartz.internal.task.QuartzTaskUtils.updateJobData;
 import static org.sonatype.nexus.scheduling.TaskState.RUNNING;
@@ -69,9 +70,10 @@ import org.springframework.stereotype.Component;
 @Component
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class QuartzTaskJob
-    extends ComponentSupport
     implements InterruptableJob
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final Mutex MUTEX = new Mutex();
 
   private final EventManager eventManager;
@@ -90,22 +92,22 @@ public class QuartzTaskJob
 
   private Task task;
 
-  @Inject
+  @Autowired
   public QuartzTaskJob(
       final EventManager eventManager,
       final Provider<QuartzSchedulerSPI> scheduler,
       final TaskFactory taskFactory,
       final BaseUrlManager baseUrlManager)
   {
-    this.eventManager = checkNotNull(eventManager);
-    this.scheduler = checkNotNull(scheduler);
-    this.taskFactory = checkNotNull(taskFactory);
-    this.baseUrlManager = checkNotNull(baseUrlManager);
+    this.eventManager = requireNonNull(eventManager);
+    this.scheduler = requireNonNull(scheduler);
+    this.taskFactory = requireNonNull(taskFactory);
+    this.baseUrlManager = requireNonNull(baseUrlManager);
   }
 
   @Override
   public void execute(final JobExecutionContext context) throws JobExecutionException {
-    this.context = checkNotNull(context);
+    this.context = requireNonNull(context);
     try {
       doExecute();
     }
@@ -121,12 +123,18 @@ public class QuartzTaskJob
   private void doExecute() throws Exception {
     Exception failure = null;
     try {
+      // NEXUS-51042: Check if listener initialization failed before proceeding
+      Exception initError = (Exception) context.get(QuartzTaskJobListener.INIT_ERROR_KEY);
+      if (initError != null) {
+        throw new IllegalStateException("Job context initialization failed in listener", initError);
+      }
+
       // init all the needed members: context already set, taskInfo and future (to set thread)
       taskInfo = (QuartzTaskInfo) context.get(QuartzTaskInfo.TASK_INFO_KEY);
-      checkState(taskInfo != null);
+      checkState(taskInfo != null, "TaskInfo not found in context - listener may have failed");
 
       taskFuture = (QuartzTaskFuture) context.get(QuartzTaskFuture.FUTURE_KEY);
-      checkState(taskFuture != null);
+      checkState(taskFuture != null, "TaskFuture not found in context - listener may have failed");
 
       taskFuture.setJobExecutingThread(Thread.currentThread());
 
@@ -280,6 +288,9 @@ public class QuartzTaskJob
   /**
    * Determines if another task truly blocks this task.
    * For blob store tasks, only block if working on the SAME blob store.
+   * For per-repository tasks (e.g. healthcheck) that declare no blob store, only block if
+   * working on the SAME repository, so tasks for different repositories run concurrently
+   * instead of serializing globally and flooding the audit log with blocked events (NEXUS-51827).
    * For other tasks, keep existing behavior (block all same-type tasks).
    */
   private boolean isTrulyBlocking(final TaskInfo otherTask) {
@@ -287,6 +298,11 @@ public class QuartzTaskJob
     if (blobStoreName != null) {
       String otherBlobStoreName = otherTask.getConfiguration().getString("blobstoreName");
       return blobStoreName.equals(otherBlobStoreName);
+    }
+    String repositoryName = task.taskConfiguration().getString("repositoryName");
+    if (repositoryName != null) {
+      String otherRepositoryName = otherTask.getConfiguration().getString("repositoryName");
+      return repositoryName.equals(otherRepositoryName);
     }
     return true;
   }

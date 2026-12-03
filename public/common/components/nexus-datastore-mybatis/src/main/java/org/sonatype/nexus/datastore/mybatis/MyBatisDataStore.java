@@ -30,12 +30,12 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -44,7 +44,7 @@ import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import javax.sql.DataSource;
 
-import org.sonatype.nexus.common.app.ApplicationDirectories;
+import org.sonatype.nexus.bootstrap.entrypoint.configuration.ApplicationDirectories;
 import org.sonatype.nexus.common.app.FeatureFlags;
 import org.sonatype.nexus.common.app.ManagedLifecycleManager;
 import org.sonatype.nexus.common.entity.Continuation;
@@ -82,6 +82,9 @@ import org.sonatype.nexus.datastore.mybatis.handlers.SetTypeHandler;
 import org.sonatype.nexus.security.PasswordHelper;
 import org.sonatype.nexus.transaction.TransactionIsolation;
 
+import com.codahale.metrics.MetricFilter;
+import com.codahale.metrics.MetricRegistry;
+import com.codahale.metrics.SharedMetricRegistries;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Splitter;
 import com.google.common.base.Splitter.MapSplitter;
@@ -91,7 +94,8 @@ import com.google.common.reflect.TypeToken;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import com.zaxxer.hikari.pool.HikariPool;
-import jakarta.inject.Inject;
+import com.zaxxer.hikari.util.PropertyElf;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.apache.commons.lang3.reflect.TypeUtils;
 import org.apache.ibatis.builder.xml.XMLConfigBuilder;
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
@@ -118,7 +122,7 @@ import org.springframework.core.Ordered;
 import org.springframework.stereotype.Component;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.base.Splitter.onPattern;
 import static java.lang.String.format;
@@ -131,6 +135,7 @@ import static java.util.Optional.ofNullable;
 import static java.util.regex.Pattern.DOTALL;
 import static java.util.regex.Pattern.compile;
 import static org.apache.ibatis.session.TransactionIsolationLevel.SERIALIZABLE;
+import static org.sonatype.nexus.common.metrics.MetricsConstants.NEXUS_METRICS_REGISTRY_NAME;
 import static org.sonatype.nexus.common.stateguard.StateGuardLifecycleSupport.State.STARTED;
 import static org.sonatype.nexus.common.text.Strings2.isBlank;
 import static org.sonatype.nexus.common.text.Strings2.lower;
@@ -144,8 +149,6 @@ import static org.sonatype.nexus.datastore.mybatis.SensitiveAttributes.buildSens
 
 /**
  * MyBatis {@link DataStore}.
- *
- * @since 3.19
  */
 @Qualifier(MyBatisDataStoreDescriptor.NAME)
 @Component
@@ -163,19 +166,28 @@ public class MyBatisDataStore
 
   private static final Splitter KEY_VALUE = onPattern("[=:]").limit(2).trimResults().omitEmptyStrings();
 
-  private static final MapSplitter TO_MAP = BY_LINE.withKeyValueSeparator(KEY_VALUE);
+  // package-private for reuse by MyBatisDataStoreDescriptor.validate() — the validator MUST parse
+  // identically to the runtime injection below to prevent a parser-differential bypass.
+  static final MapSplitter TO_MAP = BY_LINE.withKeyValueSeparator(KEY_VALUE);
 
   private static final Pattern MAPPER_BODY = compile(".*<mapper[^>]*>(.*)</mapper>", DOTALL);
 
   private static final int DEFAULT_CONTENT_STORE_MAX_POOL_SIZE = 100;
+
+  /**
+   * Default initialization timeout for HikariCP in milliseconds.
+   * Applies to all PostgreSQL database connections managed by this data store and
+   * allows up to 10 seconds for database connectivity to be established during startup.
+   * This is especially beneficial for cloud deployments, such as ECS/Fargate task
+   * restarts, where network latency or database provisioning delays may occur.
+   */
+  private static final long DEFAULT_INITIALIZATION_FAIL_TIMEOUT_MS = 10000L;
 
   private final List<TransactionalStoreSupport> declaredAccessTypes;
 
   private final List<TypeHandler> declaredTypeHandlers;
 
   private final Set<Class<?>> registeredAccessTypes = new HashSet<>();
-
-  private final AtomicBoolean frozenMarker = new AtomicBoolean();
 
   private final PbeCipher databaseCipher;
 
@@ -198,7 +210,11 @@ public class MyBatisDataStore
 
   private final boolean orientWarning;
 
-  @Inject
+  private final boolean internalMetricsEnabled;
+
+  private final boolean immediateConsistencyEnabled;
+
+  @Autowired
   public MyBatisDataStore(
       @Qualifier("mybatis") final PbeCipher databaseCipher,
       final PasswordHelper passwordHelper,
@@ -206,19 +222,23 @@ public class MyBatisDataStore
       final LogManager logManager,
       @Lazy final List<TransactionalStoreSupport> declaredAccessTypes,
       @Lazy final List<TypeHandler> declaredTypeHandlers,
-      @Value(FeatureFlags.ORIENT_WARNING_NAMED_VALUE) final boolean orientWarning)
+      @Value(FeatureFlags.ORIENT_WARNING_NAMED_VALUE) final boolean orientWarning,
+      @Value(FeatureFlags.METRICS_INTERNAL_ENABLED_NAMED_VALUE) final boolean internalMetricsEnabled,
+      @Value(FeatureFlags.CLUSTER_IMMEDIATE_CONSISTENCY_ENABLED_NAMED_VALUE) final boolean immediateConsistencyEnabled)
   {
     checkState(databaseCipher instanceof MyBatisCipher);
-    this.databaseCipher = checkNotNull(databaseCipher);
-    this.passwordHelper = checkNotNull(passwordHelper);
-    this.directories = checkNotNull(directories);
-    this.logManager = checkNotNull(logManager);
+    this.databaseCipher = requireNonNull(databaseCipher);
+    this.passwordHelper = requireNonNull(passwordHelper);
+    this.directories = requireNonNull(directories);
+    this.logManager = requireNonNull(logManager);
 
     useMyBatisClassLoaderForEntityProxies();
 
-    this.declaredAccessTypes = checkNotNull(declaredAccessTypes);
-    this.declaredTypeHandlers = checkNotNull(declaredTypeHandlers);
+    this.declaredAccessTypes = requireNonNull(declaredAccessTypes);
+    this.declaredTypeHandlers = requireNonNull(declaredTypeHandlers);
     this.orientWarning = orientWarning;
+    this.internalMetricsEnabled = internalMetricsEnabled;
+    this.immediateConsistencyEnabled = immediateConsistencyEnabled;
   }
 
   @VisibleForTesting
@@ -238,6 +258,8 @@ public class MyBatisDataStore
     this.declaredAccessTypes = List.of();
     this.declaredTypeHandlers = List.of();
     this.orientWarning = false;
+    this.internalMetricsEnabled = true;
+    this.immediateConsistencyEnabled = false;
   }
 
   @Override
@@ -311,6 +333,11 @@ public class MyBatisDataStore
         log.info("Shutting down H2 database");
         executeH2Shutdown();
       }
+      else if (internalMetricsEnabled) {
+        // Clean up metrics for PostgreSQL datastores
+        cleanupPostgresqlMetrics();
+      }
+
       dataSource.close();
     }
     finally {
@@ -318,6 +345,24 @@ public class MyBatisDataStore
     }
   }
 
+  /**
+   * Cleans up PostgreSQL metrics for this datastore by removing all metrics from the shared registry
+   * that match the datastore's name prefix. This ensures stale metrics are removed when a datastore
+   * is stopped to prevent metric name conflicts when a new datastore with the same name is created.
+   */
+  private void cleanupPostgresqlMetrics() {
+    String metricsPrefix = configuration.getName().replace("-", "_") + ".pool.";
+    MetricRegistry metricRegistry = SharedMetricRegistries.getOrCreate(NEXUS_METRICS_REGISTRY_NAME);
+    metricRegistry.removeMatching(MetricFilter.startsWith(metricsPrefix));
+  }
+
+  /**
+   * Determines whether this datastore is configured to use an H2 database by checking the JDBC URL.
+   * This is used to determine whether to execute the H2 SHUTDOWN command or clean up PostgreSQL metrics.
+   *
+   * @return {@code true} if the JDBC URL starts with "jdbc:h2:", {@code false} otherwise
+   */
+  @VisibleForTesting
   boolean isH2Database() {
     String jdbcUrl = configuration.getAttributes().get("jdbcUrl");
     return jdbcUrl != null && jdbcUrl.toLowerCase().contains("jdbc:h2:");
@@ -329,8 +374,7 @@ public class MyBatisDataStore
       return;
     }
 
-    try (Connection connection = dataSource.getConnection();
-        Statement statement = connection.createStatement()) {
+    try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
       statement.execute("SHUTDOWN");
       log.info("Executed H2 SHUTDOWN command");
     }
@@ -425,21 +469,6 @@ public class MyBatisDataStore
     return dataSource;
   }
 
-  @Override
-  public void freeze() {
-    frozenMarker.set(true);
-  }
-
-  @Override
-  public void unfreeze() {
-    frozenMarker.set(false);
-  }
-
-  @Override
-  public boolean isFrozen() {
-    return frozenMarker.get();
-  }
-
   @Guarded(by = STARTED)
   @Override
   public void backup(final String location) throws SQLException {
@@ -456,9 +485,9 @@ public class MyBatisDataStore
     }
   }
 
-  @Inject
+  @Autowired
   public void setManagedLifecycleManager(@Lazy final ManagedLifecycleManager managedLifecycleManager) {
-    this.managedLifecycleManager = checkNotNull(managedLifecycleManager);
+    this.managedLifecycleManager = requireNonNull(managedLifecycleManager);
   }
 
   private void verifyOrientDatabaseDoesNotExist() throws Exception {
@@ -531,9 +560,12 @@ public class MyBatisDataStore
   /**
    * Supplies the populated Hikari configuration for this store.
    */
-  private HikariConfig configureHikari(final String storeName, final Map<String, String> attributes) {
+  @VisibleForTesting
+  HikariConfig configureHikari(final String storeName, final Map<String, String> attributes) {
     Properties properties = new Properties();
-    properties.put("poolName", storeName);
+    // Use a unique pool name per datastore to avoid metric name conflicts when multiple datastores
+    // are created in the same JVM (e.g., during tests). HikariCP uses the pool name in metric names.
+    properties.put("poolName", storeName.replace("-", "_"));
     properties.putAll(attributes);
     if (properties.getProperty(JDBC_URL, "").contains("${karaf.data}")) {
       String jdbcUrl = properties.getProperty(JDBC_URL);
@@ -541,18 +573,24 @@ public class MyBatisDataStore
       log.info("jdbcUrl updated to {}", jdbcUrl);
       properties.setProperty(JDBC_URL, jdbcUrl);
     }
-    // Parse and unflatten advanced attributes
+    // Parse advanced attributes and split them by destination: keys that match a real
+    // HikariConfig pool-level property (e.g. initializationFailTimeout, maximumPoolSize) are
+    // applied to the pool config as before; everything else is a JDBC driver-level connection
+    // property (e.g. loggerLevel, socketTimeout) and must go to the DataSource instead, or
+    // HikariConfig's own Properties constructor rejects it with "Property X does not exist on
+    // target class HikariConfig" (NEXUS-53610).
     Object advanced = properties.remove(ADVANCED);
+    Map<String, String> driverProperties = new LinkedHashMap<>();
     if (advanced instanceof String) {
-      TO_MAP.split((String) advanced).forEach(properties::putIfAbsent);
-    }
-
-    if (attributes.get(JDBC_URL).startsWith("jdbc:postgresql")) {
-      properties.put("driverClassName", "org.postgresql.Driver");
-      // workaround https://github.com/pgjdbc/pgjdbc/issues/265
-      properties.put("dataSource.stringtype", "unspecified");
-
-      properties.putIfAbsent("maximumPoolSize", DEFAULT_CONTENT_STORE_MAX_POOL_SIZE);
+      Set<String> hikariPropertyNames = PropertyElf.getPropertyNames(HikariConfig.class);
+      TO_MAP.split((String) advanced).forEach((key, value) -> {
+        if (hikariPropertyNames.contains(key)) {
+          properties.putIfAbsent(key, value);
+        }
+        else {
+          driverProperties.put(key, value);
+        }
+      });
     }
 
     // Hikari doesn't like blank schemas in its config
@@ -560,7 +598,69 @@ public class MyBatisDataStore
       properties.remove(SCHEMA);
     }
 
-    return new HikariConfig(properties);
+    HikariConfig hikariConfig = new HikariConfig(properties);
+
+    // Setup postgresql specific config
+    if (properties.getProperty(JDBC_URL, "").startsWith("jdbc:postgresql")) {
+      configureHikariForPostgresql(hikariConfig, properties);
+    }
+
+    driverProperties.forEach(hikariConfig::addDataSourceProperty);
+
+    return hikariConfig;
+  }
+
+  /**
+   * Configures HikariCP for PostgreSQL database connections.
+   * <p>
+   * This method sets up PostgreSQL-specific configuration including:
+   * <ul>
+   * <li>Driver class name</li>
+   * <li>Data source properties for string type handling</li>
+   * <li>Default maximum pool size (100), plus two extra slots when immediate cross-node consistency is enabled
+   * (the distributed-event LISTEN/NOTIFY listener + publisher reserve a spare connection each)</li>
+   * <li>Default initialization timeout (10 seconds)</li>
+   * <li>Unique pool name for metrics isolation</li>
+   * <li>Metric registry with cleanup of stale metrics</li>
+   * </ul>
+   *
+   * @param hikariConfig the HikariConfig to configure
+   * @param properties the application properties, used to check for configuration existence
+   */
+  private void configureHikariForPostgresql(final HikariConfig hikariConfig, final Properties properties) {
+    hikariConfig.setDriverClassName("org.postgresql.Driver");
+    // workaround https://github.com/pgjdbc/pgjdbc/issues/265
+    hikariConfig.addDataSourceProperty("stringtype", "unspecified");
+
+    // Determine the effective pool size: the operator-provided value if set, otherwise our PostgreSQL default.
+    int maximumPoolSize = properties.containsKey("maximumPoolSize")
+        ? hikariConfig.getMaximumPoolSize() // already parsed from properties by the HikariConfig(properties) ctor
+        : DEFAULT_CONTENT_STORE_MAX_POOL_SIZE;
+    if (immediateConsistencyEnabled) {
+      // Immediate cross-node consistency runs a per-node distributed-event LISTEN/NOTIFY listener that holds one
+      // dedicated pooled connection for the node's lifetime, plus the publisher borrows one more transiently per
+      // nudge. Reserve two extra slots on top of the configured size so those never starve request traffic
+      // (see DistributedEventNotifyListener). NEXUS-54229.
+      maximumPoolSize += 2;
+      log.info("Immediate cross-node consistency enabled: reserved 2 extra PostgreSQL pool connections "
+          + "(maximumPoolSize={}) for the distributed-event LISTEN/NOTIFY listener and publisher", maximumPoolSize);
+    }
+    hikariConfig.setMaximumPoolSize(maximumPoolSize);
+
+    if (!properties.containsKey("initializationFailTimeout")) {
+      // Allow more time for database connectivity during startup, especially in cloud environments
+      // where network latency or database provisioning delays may occur
+      hikariConfig.setInitializationFailTimeout(DEFAULT_INITIALIZATION_FAIL_TIMEOUT_MS);
+    }
+
+    // When reusing the same shared registry across multiple datastore instances (common in tests),
+    // we need to remove existing metrics with the same pool name prefix to avoid conflicts.
+    // This must be done BEFORE setting the metric registry so the new datastore doesn't inherit
+    // old metrics with the same prefix.
+    if (internalMetricsEnabled) {
+      cleanupPostgresqlMetrics();
+      hikariConfig.setMetricRegistry(SharedMetricRegistries.getOrCreate(NEXUS_METRICS_REGISTRY_NAME));
+    }
   }
 
   /**
@@ -622,7 +722,7 @@ public class MyBatisDataStore
     }
 
     // generate new entity ids on-demand
-    register(new EntityInterceptor(new FrozenChecker(frozenMarker)));
+    register(new EntityInterceptor());
 
     // security handlers that used to only exist in the config store
     register(new PasswordCharacterArrayTypeHandler(passwordHelper));
@@ -971,6 +1071,11 @@ public class MyBatisDataStore
     catch (Exception | LinkageError e) {
       log.warn("Problem applying MyBatis proxy workaround", e);
     }
+  }
+
+  @VisibleForTesting
+  void setDataSource(final HikariDataSource dataSource) {
+    this.dataSource = dataSource;
   }
 
   private static Stream<Class<DataAccess>> daos(final List<TransactionalStoreSupport> stores) {

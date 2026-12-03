@@ -26,11 +26,9 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import javax.ws.rs.WebApplicationException;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.ws.rs.WebApplicationException;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.common.entity.EntityId;
 import org.sonatype.nexus.common.text.Strings2;
@@ -38,12 +36,14 @@ import org.sonatype.nexus.coreui.AssetXO;
 import org.sonatype.nexus.coreui.ComponentHelper;
 import org.sonatype.nexus.coreui.ComponentXO;
 import org.sonatype.nexus.repository.Repository;
+import org.sonatype.nexus.repository.cache.CacheAttributeUtils;
 import org.sonatype.nexus.repository.content.Asset;
 import org.sonatype.nexus.repository.content.Component;
 import org.sonatype.nexus.repository.content.facet.ContentFacet;
 import org.sonatype.nexus.repository.content.fluent.FluentAsset;
 import org.sonatype.nexus.repository.content.fluent.FluentComponent;
 import org.sonatype.nexus.repository.content.fluent.FluentQuery;
+import org.sonatype.nexus.repository.content.maintenance.ContentDeletionService;
 import org.sonatype.nexus.repository.content.maintenance.MaintenanceService;
 import org.sonatype.nexus.repository.content.search.ComponentFinder;
 import org.sonatype.nexus.repository.content.security.AssetPermissionChecker;
@@ -51,6 +51,8 @@ import org.sonatype.nexus.repository.group.GroupFacet;
 import org.sonatype.nexus.repository.manager.RepositoryManager;
 import org.sonatype.nexus.repository.query.PageResult;
 import org.sonatype.nexus.repository.query.QueryOptions;
+import org.sonatype.nexus.repository.rest.api.AssetXODescriptor;
+import org.sonatype.nexus.repository.security.RepositoryPermissionChecker;
 import org.sonatype.nexus.repository.security.RepositorySelector;
 import org.sonatype.nexus.repository.types.GroupType;
 import org.sonatype.nexus.repository.types.HostedType;
@@ -59,13 +61,18 @@ import org.sonatype.nexus.selector.Selector;
 import org.sonatype.nexus.selector.SelectorFactory;
 import org.sonatype.nexus.selector.SelectorSqlBuilder;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableSet;
+import org.apache.shiro.SecurityUtils;
 import org.apache.shiro.authz.AuthorizationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
+import static org.sonatype.nexus.security.internal.uploadermetadata.UploaderMetadataSecurityContributor.UPLOADER_METADATA_READ_PERMISSION;
 import static java.util.stream.Collectors.toList;
 import static java.util.stream.Collectors.toSet;
-import static javax.ws.rs.core.Response.Status.NOT_FOUND;
+import static jakarta.ws.rs.core.Response.Status.NOT_FOUND;
 import static org.sonatype.nexus.repository.content.facet.ContentFacetFinder.findContentFacets;
 import static org.sonatype.nexus.repository.content.store.AssetDAO.FILTER_PARAMS;
 import static org.sonatype.nexus.repository.content.store.InternalIds.internalAssetId;
@@ -81,11 +88,11 @@ import static org.sonatype.nexus.security.BreadActions.BROWSE;
  * @since 3.26
  */
 @org.springframework.stereotype.Component
-@Singleton
 public class ContentComponentHelper
-    extends ComponentSupport
     implements ComponentHelper
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final MaintenanceService maintenanceService;
 
   private final Map<String, ComponentFinder> componentFinders;
@@ -98,21 +105,33 @@ public class ContentComponentHelper
 
   private final SelectorFactory selectorFactory;
 
-  @Inject
+  private final RepositoryPermissionChecker repositoryPermissionChecker;
+
+  private final Map<String, AssetXODescriptor> assetDescriptors;
+
+  private final ContentDeletionService contentDeletionService;
+
+  @Autowired
   public ContentComponentHelper(
       final MaintenanceService maintenanceService,
+      final ContentDeletionService contentDeletionService,
       final List<ComponentFinder> componentFindersList,
       final AssetPermissionChecker assetPermissionChecker,
       final SelectorFactory selectorFactory,
-      final RepositoryManager repositoryManager)
+      final RepositoryManager repositoryManager,
+      final RepositoryPermissionChecker repositoryPermissionChecker,
+      final List<AssetXODescriptor> assetDescriptorsList)
   {
-    this.maintenanceService = checkNotNull(maintenanceService);
-    this.componentFinders = QualifierUtil.buildQualifierBeanMap(checkNotNull(componentFindersList));
-    this.assetPermissionChecker = checkNotNull(assetPermissionChecker);
+    this.maintenanceService = requireNonNull(maintenanceService);
+    this.contentDeletionService = requireNonNull(contentDeletionService);
+    this.componentFinders = QualifierUtil.buildQualifierBeanMap(requireNonNull(componentFindersList));
+    this.assetPermissionChecker = requireNonNull(assetPermissionChecker);
     this.defaultComponentFinder =
-        checkNotNull(componentFinders.get("default"));
-    this.selectorFactory = checkNotNull(selectorFactory);
-    this.repositoryManager = checkNotNull(repositoryManager);
+        requireNonNull(componentFinders.get("default"));
+    this.selectorFactory = requireNonNull(selectorFactory);
+    this.repositoryManager = requireNonNull(repositoryManager);
+    this.repositoryPermissionChecker = requireNonNull(repositoryPermissionChecker);
+    this.assetDescriptors = QualifierUtil.buildQualifierBeanMap(assetDescriptorsList);
   }
 
   @Override
@@ -124,11 +143,23 @@ public class ContentComponentHelper
 
     Collection<FluentAsset> assets = component.get().assets();
 
-    String repositoryName = repository.getName();
     String format = repository.getFormat().getValue();
 
+    boolean uploaderVisible = SecurityUtils.getSubject().isPermitted(UPLOADER_METADATA_READ_PERMISSION);
     return assetPermissionChecker.findPermittedAssets(assets, format, BROWSE)
-        .map(entry -> toAssetXO(repositoryName, entry.getValue(), format, entry.getKey()))
+        .map(entry -> {
+          // Use the permitting repository as the repositoryName for the asset URL.
+          // This ensures URLs use the group repo (e.g., maven-public) when user
+          // accessed content through group permissions, not the member repo.
+          String permittingRepository = entry.getValue();
+          // Keep the actual repository name for the HostedType check which needs
+          // to strip CONTENT_LAST_MODIFIED for hosted repos but keep it for proxy repos.
+          // Cast to FluentAsset to access repository() method.
+          FluentAsset fluentAsset = (FluentAsset) entry.getKey();
+          String sourceRepository = fluentAsset.repository().getName();
+          return toAssetXO(permittingRepository, permittingRepository, sourceRepository, format, entry.getKey(),
+              uploaderVisible);
+        })
         .collect(toList());
   }
 
@@ -140,8 +171,16 @@ public class ContentComponentHelper
       final String jexlExpression,
       final QueryOptions queryOptions)
   {
+    // Defence-in-depth authorization filter: re-run the browse check on the caller's input set
+    // BEFORE group expansion. userCanBrowseRepositories tests direct RepositoryViewPermission, which
+    // does not recognise group-mediated access — filtering after expansion drops leaves the caller
+    // can only reach through a permitted parent group. Filtering pre-expansion preserves Nexus's
+    // group permission model: a permitted group entitles preview of every leaf under it.
+    List<Repository> permittedInputs =
+        repositoryPermissionChecker.userCanBrowseRepositories(selectedRepositories);
+
     Set<Repository> previewRepositories = new LinkedHashSet<>();
-    selectedRepositories.forEach(r -> {
+    permittedInputs.forEach(r -> {
       if (r.getType() instanceof GroupType) {
         previewRepositories.addAll(r.facet(GroupFacet.class).leafMembers());
       }
@@ -152,6 +191,7 @@ public class ContentComponentHelper
 
     int numAssets = 0;
     List<AssetXO> assets = new ArrayList<>();
+    boolean uploaderVisible = SecurityUtils.getSubject().isPermitted(UPLOADER_METADATA_READ_PERMISSION);
 
     for (Repository r : previewRepositories) {
       String format = r.getFormat().getValue();
@@ -183,7 +223,7 @@ public class ContentComponentHelper
       if (nextLimit > 0) {
         assetQuery.browse(nextLimit, null)
             .stream()
-            .map(asset -> toAssetXO(r.getName(), r.getName(), format, asset))
+            .map(asset -> toAssetXO(r.getName(), r.getName(), r.getName(), format, asset, uploaderVisible))
             .collect(Collectors.toCollection(() -> assets));
       }
     }
@@ -223,7 +263,7 @@ public class ContentComponentHelper
   @Override
   public Set<String> deleteComponent(final Repository repository, final ComponentXO model) {
     return findComponentsByModel(repository, model)
-        .flatMap(component -> maintenanceService.deleteComponent(repository, component).stream())
+        .flatMap(component -> contentDeletionService.deleteComponent(repository, component).stream())
         .collect(toSet());
   }
 
@@ -237,8 +277,16 @@ public class ContentComponentHelper
     String repositoryName = repository.getName();
     String format = repository.getFormat().getValue();
 
+    boolean uploaderVisible = SecurityUtils.getSubject().isPermitted(UPLOADER_METADATA_READ_PERMISSION);
     return assetPermissionChecker.isPermitted(asset.get(), format, BROWSE)
-        .map(containingRepositoryName -> toAssetXO(repositoryName, containingRepositoryName, format, asset.get()))
+        .map(containingRepositoryName -> {
+          // Use the asset's actual repository for sourceRepository since that's where it lives.
+          // Cast to FluentAsset to access repository() method.
+          FluentAsset fluentAsset = (FluentAsset) asset.get();
+          String sourceRepository = fluentAsset.repository().getName();
+          return toAssetXO(repositoryName, containingRepositoryName, sourceRepository, format, asset.get(),
+              uploaderVisible);
+        })
         .orElseThrow(AuthorizationException::new);
   }
 
@@ -252,7 +300,7 @@ public class ContentComponentHelper
   @Override
   public Set<String> deleteAsset(final Repository repository, final EntityId assetId) {
     return findAssetById(repository, assetId)
-        .map(asset -> maintenanceService.deleteAsset(repository, asset))
+        .map(asset -> contentDeletionService.deleteAsset(repository, asset))
         .orElse(ImmutableSet.of());
   }
 
@@ -294,7 +342,9 @@ public class ContentComponentHelper
         .findFirst();
   }
 
-  private static ComponentXO toComponentXO(
+  @SuppressWarnings({"unchecked"})
+  @VisibleForTesting
+  ComponentXO toComponentXO(
       final String repositoryName,
       final String format,
       final Component component)
@@ -308,6 +358,43 @@ public class ContentComponentHelper
     componentXO.setName(component.name());
     componentXO.setVersion(component.version());
 
+    // Add component attributes similar to how assets handle them
+    Map<String, Object> attributes = new HashMap<>(component.attributes().backing());
+    Object formatAttributes = attributes.get(format);
+    if (!Strings2.isEmpty(component.kind())) {
+      if (formatAttributes instanceof Map) {
+        ((Map<String, Object>) formatAttributes).put("component_kind", component.kind());
+      }
+      else {
+        attributes.put(format, Collections.singletonMap("component_kind", component.kind()));
+      }
+    }
+
+    // Format-specific attributes, mirroring toAssetXO: unfiltered for the UI unless the descriptor opts in
+    // (NEXUS-55062). transformAttributeValue is applied here too so the component panel renders values the same way
+    // the asset panel does.
+    AssetXODescriptor descriptor = assetDescriptors.get(format);
+    if (descriptor != null && formatAttributes instanceof Map) {
+      Map<String, Object> originalFormatAttrs = (Map<String, Object>) formatAttributes;
+      boolean filtering = descriptor.filterUiAttributes();
+      Set<String> exposedKeys = filtering ? descriptor.listExposedAttributeKeys() : Set.of();
+      Map<String, Object> uiFormatAttrs = new HashMap<>();
+
+      for (Map.Entry<String, Object> entry : originalFormatAttrs.entrySet()) {
+        String key = entry.getKey();
+        boolean isKind = "component_kind".equals(key);
+        if (!filtering || exposedKeys.contains(key) || isKind) {
+          // component_kind is injected above rather than owned by the descriptor, so it is never transformed
+          uiFormatAttrs.put(key,
+              isKind ? entry.getValue() : descriptor.transformAttributeValue(key, entry.getValue()));
+        }
+      }
+
+      attributes.put(format, uiFormatAttrs);
+    }
+
+    componentXO.setAttributes(attributes);
+
     return componentXO;
   }
 
@@ -315,8 +402,10 @@ public class ContentComponentHelper
   protected AssetXO toAssetXO(
       final String repositoryName,
       final String containingRepositoryName,
+      final String sourceRepository,
       final String format,
-      final Asset asset)
+      final Asset asset,
+      final boolean uploaderVisible)
   {
     AssetXO assetXO = new AssetXO();
     assetXO.setRepositoryName(repositoryName);
@@ -353,20 +442,66 @@ public class ContentComponentHelper
       assetXO.setBlobRef(blob.blobRef().toString());
       assetXO.setSize(blob.blobSize());
       assetXO.setContentType(blob.contentType());
+      // blobUpdated reflects when the binary last changed. AssetBlob is immutable and a new one is
+      // created only when the content changes, so blobCreated is the stable source.
       assetXO.setBlobUpdated(blobCreated);
       attributes.put("checksum", blob.checksums());
-      assetXO.setCreatedBy(blob.createdBy().orElse(null));
-      assetXO.setCreatedByIp(blob.createdByIp().orElse(null));
+      if (uploaderVisible) {
+        assetXO.setCreatedBy(blob.createdBy().orElse(null));
+        assetXO.setCreatedByIp(blob.createdByIp().orElse(null));
+      }
     });
 
-    if (repositoryManager.get(repositoryName).getType() instanceof HostedType && attributes.containsKey(CONTENT)) {
+    // Use the source repository for the HostedType check, not the permitting repository.
+    // The source repository is where the asset actually lives; HostedType check determines
+    // whether to strip CONTENT_LAST_MODIFIED (keep it for proxy repos, remove for hosted)
+    if (repositoryManager.get(sourceRepository).getType() instanceof HostedType && attributes.containsKey(CONTENT)) {
       Map<String, Object> contentMap = (Map<String, Object>) attributes.get(CONTENT);
       contentMap.remove(CONTENT_LAST_MODIFIED);
     }
 
+    // Format-specific attributes. The UI shows every stored attribute unless the descriptor opts into filtering via
+    // filterUiAttributes(); the REST API filters independently through AssetXOBuilder/AssetXO, so the allow-list
+    // returned by listExposedAttributeKeys() still governs the REST payload (NEXUS-55062).
+    AssetXODescriptor descriptor = assetDescriptors.get(format);
+    if (descriptor != null && formatAttributes instanceof Map) {
+      Map<String, Object> originalFormatAttrs = (Map<String, Object>) formatAttributes;
+      boolean filtering = descriptor.filterUiAttributes();
+      Set<String> exposedKeys = filtering ? descriptor.listExposedAttributeKeys() : Set.of();
+      Map<String, Object> uiFormatAttrs = new HashMap<>();
+
+      for (Map.Entry<String, Object> entry : originalFormatAttrs.entrySet()) {
+        String key = entry.getKey();
+        boolean isKind = "asset_kind".equals(key);
+        if (!filtering || exposedKeys.contains(key) || isKind) {
+          // asset_kind is injected above rather than owned by the descriptor, so it is never transformed
+          uiFormatAttrs.put(key,
+              isKind ? entry.getValue() : descriptor.transformAttributeValue(key, entry.getValue()));
+        }
+      }
+
+      attributes.put(format, uiFormatAttrs);
+    }
+
     assetXO.setAttributes(attributes);
 
+    // Compute top-level registryUrl for pull snippets (docker only). Kept off attributes so it
+    // does not appear in the Attributes panel (NEXUS-51972).
+    if (descriptor != null) {
+      Repository repo = repositoryManager.get(repositoryName);
+      String registryUrl = descriptor.computeRegistryUrl(repo);
+      if (registryUrl != null) {
+        assetXO.setRegistryUrl(registryUrl);
+      }
+    }
+
     asset.lastDownloaded().ifPresent(when -> assetXO.setLastDownloaded(Date.from(when.toInstant())));
+
+    // Extract and set lastVerified from cache attributes (proxy repos only)
+    Date lastVerified = CacheAttributeUtils.extractLastVerified(attributes);
+    if (lastVerified != null) {
+      assetXO.setLastVerified(lastVerified);
+    }
 
     return assetXO;
   }
@@ -378,4 +513,5 @@ public class ContentComponentHelper
   private static String assetId(final Asset asset) {
     return toExternalId(internalAssetId(asset)).getValue();
   }
+
 }

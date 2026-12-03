@@ -17,11 +17,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.inject.Provider;
 
-import org.sonatype.goodies.i18n.I18N;
-import org.sonatype.goodies.i18n.MessageBundle;
+import org.sonatype.nexus.common.i18n.I18N;
+import org.sonatype.nexus.common.i18n.MessageBundle;
 import org.sonatype.nexus.blobstore.BlobStoreDescriptor;
 import org.sonatype.nexus.blobstore.BlobStoreDescriptorSupport;
 import org.sonatype.nexus.blobstore.BlobStoreUtil;
@@ -42,15 +42,13 @@ import org.sonatype.nexus.rest.ValidationErrorsException;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.collect.Streams.stream;
 import static java.lang.String.format;
 import static java.util.Arrays.asList;
+import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.toList;
 import static java.util.stream.Collectors.toMap;
 import static org.sonatype.nexus.blobstore.group.BlobStoreGroup.CONFIG_KEY;
@@ -67,7 +65,6 @@ import static org.sonatype.nexus.formfields.FormField.MANDATORY;
 @AvailabilityVersion(from = "1.0")
 @Component
 @Qualifier(BlobStoreGroup.TYPE)
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class BlobStoreGroupDescriptor
     extends BlobStoreDescriptorSupport
 {
@@ -98,7 +95,7 @@ public class BlobStoreGroupDescriptor
 
   private final Map<String, FillPolicy> fillPolicies;
 
-  @Inject
+  @Autowired
   public BlobStoreGroupDescriptor(
       @Lazy final BlobStoreManager blobStoreManager,
       final BlobStoreUtil blobStoreUtil,
@@ -107,10 +104,10 @@ public class BlobStoreGroupDescriptor
       final List<FillPolicy> fillPoliciesList)
   {
     super(quotaService);
-    this.blobStoreManager = checkNotNull(blobStoreManager);
-    this.blobStoreUtil = checkNotNull(blobStoreUtil);
-    this.blobStoreGroupService = checkNotNull(blobStoreGroupService)::getIfAvailable;
-    this.fillPolicies = QualifierUtil.buildQualifierBeanMap(checkNotNull(fillPoliciesList));
+    this.blobStoreManager = requireNonNull(blobStoreManager);
+    this.blobStoreUtil = requireNonNull(blobStoreUtil);
+    this.blobStoreGroupService = requireNonNull(blobStoreGroupService)::getIfAvailable;
+    this.fillPolicies = QualifierUtil.buildQualifierBeanMap(requireNonNull(fillPoliciesList));
     this.members = new ItemselectFormField(
         MEMBERS_KEY,
         messages.membersLabel(),
@@ -164,6 +161,9 @@ public class BlobStoreGroupDescriptor
     super.validateConfig(config);
     validateEnabled();
     String name = config.getName();
+    if (!blobStoreManager.exists(name)) {
+      validateCanCreate();
+    }
 
     String fillPolicy = config.attributes(CONFIG_KEY).get(FILL_POLICY_KEY, String.class);
     if (StringUtils.isBlank(fillPolicy)) {
@@ -183,6 +183,14 @@ public class BlobStoreGroupDescriptor
   private void validateEnabled() {
     if (!isEnabled()) {
       throw new ValidationErrorsException("Blob store groups are not enabled");
+    }
+  }
+
+  private void validateCanCreate() {
+    BlobStoreGroupService service = blobStoreGroupService.get();
+    if (service != null && !service.canCreate()) {
+      throw new ValidationErrorsException(
+          "Creating Blob Store Groups requires Sonatype Nexus Repository Pro");
     }
   }
 

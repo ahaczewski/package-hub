@@ -13,11 +13,11 @@
 package org.sonatype.nexus.repository.security;
 
 import java.util.List;
-import javax.ws.rs.core.MediaType;
-import javax.ws.rs.core.Response.Status;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response.Status;
 
-import org.sonatype.goodies.i18n.I18N;
-import org.sonatype.goodies.i18n.MessageBundle;
+import org.sonatype.nexus.common.i18n.I18N;
+import org.sonatype.nexus.common.i18n.MessageBundle;
 import org.sonatype.nexus.formfields.FormField;
 import org.sonatype.nexus.formfields.RepositoryCombobox;
 import org.sonatype.nexus.formfields.SelectorComboFormField;
@@ -35,10 +35,7 @@ import org.sonatype.nexus.security.privilege.PrivilegeDescriptor;
 import org.sonatype.nexus.security.privilege.rest.PrivilegeAction;
 import org.sonatype.nexus.selector.SelectorManager;
 
-import com.google.common.base.Joiner;
-import com.google.common.collect.ImmutableList;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.apache.shiro.authz.Permission;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -46,7 +43,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.app.FeatureFlags.REACT_PRIVILEGES_NAMED_VALUE;
 
 /**
@@ -57,7 +54,6 @@ import static org.sonatype.nexus.common.app.FeatureFlags.REACT_PRIVILEGES_NAMED_
  */
 @Component
 @Qualifier(RepositoryContentSelectorPrivilegeDescriptor.TYPE)
-@Singleton
 public class RepositoryContentSelectorPrivilegeDescriptor
     extends
     RepositoryPrivilegeDescriptorSupport<ApiPrivilegeRepositoryContentSelector, ApiPrivilegeRepositoryContentSelectorRequest>
@@ -110,7 +106,7 @@ public class RepositoryContentSelectorPrivilegeDescriptor
 
   private static final String P_OPTIONS = "options";
 
-  @Inject
+  @Autowired
   public RepositoryContentSelectorPrivilegeDescriptor(
       @Lazy final RepositoryManager repositoryManager,
       @Lazy final SelectorManager selectorManager,
@@ -118,8 +114,8 @@ public class RepositoryContentSelectorPrivilegeDescriptor
       @Value(REACT_PRIVILEGES_NAMED_VALUE) final boolean isReactPrivileges)
   {
     super(TYPE, repositoryManager, formats);
-    this.selectorManager = checkNotNull(selectorManager);
-    this.formFields = ImmutableList.of(
+    this.selectorManager = requireNonNull(selectorManager);
+    this.formFields = List.of(
         new SelectorComboFormField(
             P_CONTENT_SELECTOR,
             messages.contentSelector(),
@@ -146,7 +142,7 @@ public class RepositoryContentSelectorPrivilegeDescriptor
 
   @Override
   public Permission createPermission(final CPrivilege privilege) {
-    checkNotNull(privilege);
+    requireNonNull(privilege);
     String contentSelector = readProperty(privilege, P_CONTENT_SELECTOR, ALL);
     String name = readProperty(privilege, P_REPOSITORY, ALL);
     List<String> actions = readListProperty(privilege, P_ACTIONS, ALL);
@@ -174,7 +170,7 @@ public class RepositoryContentSelectorPrivilegeDescriptor
       final String name,
       final String... actions)
   {
-    return String.format("nx-%s-%s-%s-%s-%s", TYPE, contentSelector, format, name, Joiner.on(',').join(actions));
+    return String.format("nx-%s-%s-%s-%s-%s", TYPE, contentSelector, format, name, String.join(",", actions));
   }
 
   public static CPrivilege privilege(

@@ -12,7 +12,7 @@
  */
 
 import UIStrings from '../../../constants/UIStrings';
-import { DirectoryList, DirectoryPage } from '@sonatype/nexus-ui-plugin';
+import { DirectoryList, DirectoryPage, ExtJS } from '@sonatype/nexus-ui-plugin';
 import React from 'react';
 import { ROUTE_NAMES } from '../../../routerConfig/routeNames/routeNames';
 import { isExtjsCapabilitiesEnabled, isReactCapabilitiesEnabled } from '@sonatype/nexus-ui-plugin';
@@ -54,6 +54,15 @@ export default function AdminSystemDirectoryPage() {
             />
           }
 
+          {ExtJS.state().getValue('nexus.previewui.enabled') &&
+            <DirectoryList.DirectoryListItem
+                data-analytics-id="nxrm-admin-system-directory-previewui-lnk"
+                text={UIStrings.PREVIEW_UI_SETTINGS.MENU.text}
+                description={UIStrings.PREVIEW_UI_SETTINGS.MENU.description}
+                routeName={ADMIN.SYSTEM.PREVIEWUI.ROOT}
+            />
+          }
+
           <DirectoryList.DirectoryListItem
               data-analytics-id="nxrm-admin-system-directory-email-server-lnk"
               text={UIStrings.EMAIL_SERVER.MENU.text}
@@ -91,12 +100,6 @@ export default function AdminSystemDirectoryPage() {
               params={{ taskId: null }}
           />
 
-          <DirectoryList.DirectoryListItem
-              data-analytics-id="nxrm-admin-system-directory-upgrade-lnk"
-              text={UIStrings.UPGRADE.MENU.text}
-              description={UIStrings.UPGRADE.MENU.description}
-              routeName={ADMIN.SYSTEM.UPGRADE.ROOT}
-          />
         </DirectoryList>
       </DirectoryPage>);
 }

@@ -19,9 +19,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.node.NodeAccess;
 import org.sonatype.nexus.common.text.Strings2;
 import org.sonatype.nexus.extdirect.DirectComponentSupport;
@@ -38,7 +36,7 @@ import com.softwarementors.extjs.djn.config.annotations.DirectPollMethod;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * State Ext.Direct component.
@@ -46,7 +44,6 @@ import static com.google.common.base.Preconditions.checkNotNull;
  * @since 3.0
  */
 @Component
-@Singleton
 @DirectAction(action = "rapture_State")
 public class StateComponent
     extends DirectComponentSupport
@@ -59,11 +56,11 @@ public class StateComponent
 
   private final List<StateContributor> stateContributors;
 
-  @Inject
+  @Autowired
   public StateComponent(@Lazy final List<StateContributor> stateContributors, final NodeAccess nodeAccess) {
-    this.stateContributors = checkNotNull(stateContributors);
+    this.stateContributors = requireNonNull(stateContributors);
     // special key on serverId hints UI event listeners to ignore serverId changes
-    final String prefix = checkNotNull(nodeAccess).isClustered() ? "ignore." : "";
+    final String prefix = requireNonNull(nodeAccess).isClustered() ? "ignore." : "";
     this.serverId = prefix + String.valueOf(System.nanoTime());
   }
 

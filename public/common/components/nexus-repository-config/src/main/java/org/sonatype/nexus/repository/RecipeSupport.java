@@ -12,13 +12,14 @@
  */
 package org.sonatype.nexus.repository;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.db.DatabaseCheck;
 import org.sonatype.nexus.repository.recipe.RouterBuilder;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Support for {@link Recipe} implementations.
@@ -26,9 +27,10 @@ import static com.google.common.base.Preconditions.checkNotNull;
  * @since 3.0
  */
 public abstract class RecipeSupport
-    extends ComponentSupport
     implements Recipe
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final Format format;
 
   private final Type type;
@@ -40,8 +42,8 @@ public abstract class RecipeSupport
   private DatabaseCheck databaseCheck;
 
   protected RecipeSupport(final Type type, final Format format) {
-    this.type = checkNotNull(type);
-    this.format = checkNotNull(format);
+    this.type = requireNonNull(type);
+    this.format = requireNonNull(format);
   }
 
   @Override
@@ -62,17 +64,17 @@ public abstract class RecipeSupport
         '}';
   }
 
-  @Inject
+  @Autowired
   public void setHighAvailabilitySupportChecker(final HighAvailabilitySupportChecker highAvailabilitySupportChecker) {
     this.highAvailabilitySupportChecker = highAvailabilitySupportChecker;
   }
 
-  @Inject
+  @Autowired
   public void setBrowseUnsupportedHandler(final BrowseUnsupportedHandler browseUnsupportedHandler) {
-    this.browseUnsupportedHandler = checkNotNull(browseUnsupportedHandler);
+    this.browseUnsupportedHandler = requireNonNull(browseUnsupportedHandler);
   }
 
-  @Inject
+  @Autowired
   public void setDatabaseCheck(final DatabaseCheck databaseCheck) {
     this.databaseCheck = databaseCheck;
   }

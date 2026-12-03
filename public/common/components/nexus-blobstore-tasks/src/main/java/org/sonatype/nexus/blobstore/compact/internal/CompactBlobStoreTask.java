@@ -20,11 +20,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import org.sonatype.nexus.blobstore.api.BlobStore;
 import org.sonatype.nexus.blobstore.api.BlobStoreUsageChecker;
 import org.sonatype.nexus.blobstore.common.BlobStoreParallelTaskSupport;
+import org.sonatype.nexus.scheduling.RecoveryModeService;
 import org.sonatype.nexus.logging.task.ProgressLogIntervalHelper;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -32,14 +33,14 @@ import org.springframework.beans.factory.annotation.Value;
 import static org.sonatype.nexus.blobstore.common.BlobStoreParallelTaskSupport.ALL;
 import org.sonatype.nexus.repository.move.ChangeRepositoryBlobStoreConfiguration;
 import org.sonatype.nexus.repository.move.ChangeRepositoryBlobStoreStore;
-import org.sonatype.nexus.scheduling.Cancelable;
+import org.sonatype.nexus.scheduling.CancelableByRecoveryMode;
 import org.sonatype.nexus.scheduling.CancelableHelper;
 import org.sonatype.nexus.scheduling.TaskUtils;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableMap;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.lang.String.format;
 import static java.util.Arrays.asList;
 import static org.sonatype.nexus.blobstore.compact.internal.CompactBlobStoreTaskDescriptor.BLOBS_OLDER_THAN_FIELD_ID;
@@ -57,7 +58,7 @@ import org.springframework.stereotype.Component;
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class CompactBlobStoreTask
     extends BlobStoreParallelTaskSupport
-    implements Cancelable
+    implements CancelableByRecoveryMode
 {
 
   private final Optional<ChangeRepositoryBlobStoreStore> changeBlobstoreStore;
@@ -66,24 +67,32 @@ public class CompactBlobStoreTask
 
   private final TaskUtils taskUtils;
 
+  private final RecoveryModeService recoveryModeService;
+
   private final AtomicInteger processed = new AtomicInteger();
 
-  @Inject
+  private final AtomicInteger failed = new AtomicInteger();
+
+  @Autowired
   public CompactBlobStoreTask(
       @Nullable final ChangeRepositoryBlobStoreStore changeBlobstoreStore,
       final BlobStoreUsageChecker blobStoreUsageChecker,
       final TaskUtils taskUtils,
-      @Value("${nexus.compact.blobstore.concurrencyLimit:5}") final int concurrencyLimit,
-      @Value("${nexus.compact.blobstore.queueCapacity:5}") final int queueCapacity)
+      @Nullable final RecoveryModeService recoveryModeService,
+      @Value("${nexus.compact.blobstore.concurrencyLimit:5}") final int concurrencyLimit)
   {
-    super(concurrencyLimit, queueCapacity);
+    super(concurrencyLimit);
     this.changeBlobstoreStore = Optional.ofNullable(changeBlobstoreStore);
-    this.blobStoreUsageChecker = checkNotNull(blobStoreUsageChecker);
-    this.taskUtils = checkNotNull(taskUtils);
+    this.blobStoreUsageChecker = requireNonNull(blobStoreUsageChecker);
+    this.taskUtils = requireNonNull(taskUtils);
+    this.recoveryModeService = recoveryModeService;
   }
 
   @VisibleForTesting
   void checkForConflicts(final String blobStoreName) {
+    if (recoveryModeService != null) {
+      recoveryModeService.ensureNotInRecoveryMode(getName());
+    }
     taskUtils.checkForConflictingTasks(getId(), getName(), asList("repository.move"), ImmutableMap
         .of("moveInitialBlobstore", asList(blobStoreName), "moveTargetBlobstore", asList(blobStoreName)));
 
@@ -108,25 +117,44 @@ public class CompactBlobStoreTask
     return () -> {
       CancelableHelper.checkCancellation();
 
-      if (blobStore != null) {
-        String blobStoreName = blobStore.getBlobStoreConfiguration().getName();
-        log.debug("Starting compaction of blob store '{}'", blobStoreName);
-
-        try {
-          checkForConflicts(blobStoreName);
-          blobStore.compact(blobStoreUsageChecker, getBlobsOlderThanField());
-
-          int count = processed.incrementAndGet();
-          log.debug("Completed compaction of blob store '{}'", blobStoreName);
-          progress.info("Compacted {} blob stores", count);
-        }
-        catch (Exception e) {
-          log.error("Failed to compact blob store '{}'", blobStoreName, e);
-        }
-      }
-      else {
+      if (blobStore == null) {
         log.warn("Unable to find blob store: {}", getBlobStoreField());
+        return;
       }
+
+      String blobStoreName = blobStore.getBlobStoreConfiguration().getName();
+      log.debug("Starting compaction of blob store '{}'", blobStoreName);
+
+      try {
+        checkForConflicts(blobStoreName);
+      }
+      catch (Exception e) {
+        // Conflicting or in-progress work (e.g. an active move task or recovery mode) means we skip this
+        // blob store for now. This is not a compaction failure, so it must not fail the task.
+        log.warn("Skipping compaction of blob store '{}': {}", blobStoreName, e.getMessage());
+        log.debug("Conflict detail for blob store '{}'", blobStoreName, e);
+        return;
+      }
+
+      // Allow compaction failures to propagate: ParallelTaskSupport collects them and reports the task as
+      // failed, instead of the run silently appearing successful while soft-deleted blobs remain (NEXUS-53394).
+      // Note: TaskInterruptedException thrown from a worker thread is collected by ParallelTaskSupport's
+      // exceptionHandler like any other exception; the primary thread polls CancelableHelper between futures
+      // to detect cancellation. Worker threads therefore complete their current blob store before stopping.
+      try {
+        blobStore.compact(blobStoreUsageChecker, getBlobsOlderThanField());
+      }
+      catch (Exception e) {
+        // Log before propagating so a per-store failure is visible in the task log even though
+        // ParallelTaskSupport.exceptionHandler collects exceptions silently.
+        log.error("Compaction of blob store '{}' failed ({} failure(s) so far): {}",
+            blobStoreName, failed.incrementAndGet(), e.getMessage());
+        throw e;
+      }
+
+      int count = processed.incrementAndGet();
+      log.debug("Completed compaction of blob store '{}'", blobStoreName);
+      progress.info("Compacted {} blob stores", count);
     };
   }
 

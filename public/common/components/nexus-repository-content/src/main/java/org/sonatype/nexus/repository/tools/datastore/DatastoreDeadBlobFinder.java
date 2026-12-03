@@ -24,10 +24,9 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import jakarta.inject.Inject;
-import javax.validation.constraints.NotNull;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.constraints.NotNull;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.blobstore.api.Blob;
 import org.sonatype.nexus.blobstore.api.BlobMetrics;
 import org.sonatype.nexus.blobstore.api.BlobStoreException;
@@ -46,8 +45,10 @@ import org.sonatype.nexus.repository.tools.DeadBlobResult;
 import org.sonatype.nexus.repository.tools.MismatchedSHA1Exception;
 
 import com.google.common.base.Stopwatch;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.entity.Continuations.streamOf;
 import static org.sonatype.nexus.repository.tools.ResultState.ASSET_DELETED;
 import static org.sonatype.nexus.repository.tools.ResultState.DELETED;
@@ -69,12 +70,13 @@ import org.springframework.stereotype.Component;
 @Component
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class DatastoreDeadBlobFinder
-    extends ComponentSupport
     implements DeadBlobFinder<Asset>
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private BlobStoreManager blobStoreManager;
 
-  @Inject
+  @Autowired
   public DatastoreDeadBlobFinder(final BlobStoreManager blobStoreManager) {
     this.blobStoreManager = blobStoreManager;
   }
@@ -86,8 +88,8 @@ public class DatastoreDeadBlobFinder
       final int batchSize,
       final Consumer<DeadBlobResult<Asset>> resultProcessor)
   {
-    checkNotNull(repository);
-    checkNotNull(resultProcessor);
+    requireNonNull(repository);
+    requireNonNull(resultProcessor);
 
     FluentAssets fluentAssets = repository.facet(ContentFacet.class).assets();
     Continuation<FluentAsset> assets = fluentAssets.browse(batchSize, null);
@@ -120,7 +122,7 @@ public class DatastoreDeadBlobFinder
    */
   @Override
   public List<DeadBlobResult<Asset>> find(@NotNull final Repository repository, final boolean ignoreMissingBlobRefs) {
-    checkNotNull(repository);
+    requireNonNull(repository);
 
     FluentAssets fluentAssets = repository.facet(ContentFacet.class).assets();
 

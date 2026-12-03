@@ -22,7 +22,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
 
 import org.sonatype.nexus.common.text.Strings2;
 import org.sonatype.nexus.repository.rest.SearchMapping;
@@ -31,18 +30,25 @@ import org.sonatype.nexus.repository.search.query.SearchFilter;
 import org.sonatype.nexus.repository.search.sql.query.syntax.ExactTerm;
 import org.sonatype.nexus.repository.search.sql.query.syntax.Expression;
 import org.sonatype.nexus.repository.search.sql.query.syntax.LenientTerm;
+import org.sonatype.nexus.repository.search.sql.query.syntax.Operand;
+import org.sonatype.nexus.repository.search.sql.query.syntax.RegexWildcardTerm;
+import org.sonatype.nexus.repository.search.sql.query.syntax.SingleValueTerm;
 import org.sonatype.nexus.repository.search.sql.query.syntax.SqlClause;
 import org.sonatype.nexus.repository.search.sql.query.syntax.SqlPredicate;
 import org.sonatype.nexus.repository.search.sql.query.syntax.StringTerm;
 import org.sonatype.nexus.repository.search.sql.query.syntax.TermCollection;
 import org.sonatype.nexus.repository.search.sql.query.syntax.WildcardTerm;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+
+import static java.util.Objects.requireNonNull;
 import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.apache.commons.lang3.StringUtils.removeEnd;
 import static org.apache.commons.lang3.StringUtils.removeStart;
 import static org.sonatype.nexus.repository.search.sql.query.syntax.Operand.EQ;
 import static org.sonatype.nexus.repository.search.sql.query.syntax.Operand.OR;
+import static org.sonatype.nexus.repository.search.sql.query.syntax.Operand.REGEX;
 
 /**
  * Base implementation for {@link SqlSearchQueryContribution}
@@ -57,9 +63,15 @@ public abstract class SqlSearchQueryContributionSupport
 
   protected SearchMappingService mappingService;
 
-  @Inject
-  public void init(final SearchMappingService mappingService) {
-    this.mappingService = checkNotNull(mappingService);
+  protected boolean multiWildcardRegexEnabled;
+
+  @Autowired
+  public void init(
+      final SearchMappingService mappingService,
+      @Value("${nexus.search.multi.wildcard.regex.enabled:false}") final boolean multiWildcardRegexEnabled)
+  {
+    this.mappingService = requireNonNull(mappingService);
+    this.multiWildcardRegexEnabled = multiWildcardRegexEnabled;
   }
 
   @Override
@@ -73,15 +85,24 @@ public abstract class SqlSearchQueryContributionSupport
     }
 
     boolean exact = isExact(filter);
+    SearchField searchField = field.get();
 
     return Optional.ofNullable(filter)
         .map(SearchFilter::getValue)
         .filter(Objects::nonNull)
         .map(String::trim)
         .map(query -> split(query)
-            .map(tokens -> tokenize(exact, tokens))
+            .map(tokens -> tokenize(exact, tokens, searchField))
             .map(TermCollection::create)
-            .map(terms -> new SqlPredicate(EQ, field.get(), terms))
+            .map(terms -> {
+              Operand operand = EQ;
+              // Note: TermCollection.create() returns the single element for single-item collections,
+              // so 'terms' will be a RegexWildcardTerm directly when one is created
+              if (terms instanceof RegexWildcardTerm) {
+                operand = REGEX;
+              }
+              return new SqlPredicate(operand, field.get(), terms);
+            })
             .collect(Collectors.toList()))
         .map(expressions -> SqlClause.create(OR, expressions));
   }
@@ -140,13 +161,20 @@ public abstract class SqlSearchQueryContributionSupport
    *
    * @param exact indicates whether the associated {@link SearchMapping} indicated exact matching
    * @param value a string from {@link #split} to tokenize
+   * @param field the SearchField being queried
    */
-  protected Collection<StringTerm> tokenize(final boolean exact, final String value) {
+  protected Collection<SingleValueTerm<?>> tokenize(final boolean exact, final String value, final SearchField field) {
     if (isBlank(value)) {
       return Collections.singleton(new ExactTerm(""));
     }
 
-    Set<StringTerm> tokens = new LinkedHashSet<>();
+    // Check if this is a multi-wildcard pattern that needs regex matching
+    // Only use RegexWildcardTerm for fields that support regex (have VARCHAR columns)
+    if (multiWildcardRegexEnabled && supportsRegex(field) && isMultiWildcardPattern(value)) {
+      return Collections.singleton(new RegexWildcardTerm(value));
+    }
+
+    Set<SingleValueTerm<?>> tokens = new LinkedHashSet<>();
     char[] chars = value.toCharArray();
 
     StringBuilder token = new StringBuilder();
@@ -174,7 +202,7 @@ public abstract class SqlSearchQueryContributionSupport
         terminalWildcard |= c == '*' || c == '?';
         terminated = true;
       }
-      else if (terminated == true) {
+      else if (terminated) {
         create(exact, terminalWildcard, token.toString().trim()).ifPresent(tokens::add);
 
         terminalWildcard = terminated = false;
@@ -188,7 +216,63 @@ public abstract class SqlSearchQueryContributionSupport
 
     create(exact, terminalWildcard, token.toString().trim()).ifPresent(tokens::add);
 
+    if (tokens.stream().anyMatch(WildcardTerm.class::isInstance)) {
+      tokens = tokens.stream()
+          .map(t -> t instanceof ExactTerm exactTerm ? new LenientTerm(exactTerm.get()) : t)
+          .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
     return tokens;
+  }
+
+  /**
+   * Checks if the value contains multiple '*' wildcard characters or '*' wildcards not at the end.
+   * Such patterns require regex-based matching to preserve positional logic.
+   *
+   * Note: The '?' character is NOT considered a wildcard for multi-wildcard pattern detection.
+   * Patterns containing only '?' (e.g., "commons?lang3?", "commons?") will return false,
+   * as '?' is handled separately by the tokenizer for single-character matching.
+   * Only '*' triggers multi-wildcard regex matching.
+   *
+   * @param value the value to check
+   * @return true if this is a multi-wildcard pattern requiring regex matching
+   */
+  private boolean isMultiWildcardPattern(final String value) {
+    if (isBlank(value)) {
+      return false;
+    }
+
+    int wildcardCount = 0;
+    boolean hasWildcardNotAtEnd = false;
+    boolean inEscape = false;
+
+    for (int i = 0; i < value.length(); i++) {
+      char c = value.charAt(i);
+
+      if (inEscape) {
+        inEscape = false;
+        continue;
+      }
+
+      if (c == '\\') {
+        inEscape = true;
+        continue;
+      }
+
+      // Only '*' is considered for multi-wildcard patterns, not '?'
+      if (c == '*') {
+        wildcardCount++;
+        // Check if this wildcard is NOT at the end
+        if (i < value.length() - 1) {
+          hasWildcardNotAtEnd = true;
+        }
+      }
+    }
+
+    // Multi-wildcard pattern if:
+    // 1. Multiple '*' wildcards present (count >= 2), OR
+    // 2. Single '*' wildcard not at the end (e.g., "foo*bar")
+    return wildcardCount >= 2 || (wildcardCount == 1 && hasWildcardNotAtEnd);
   }
 
   private Optional<StringTerm> create(final boolean exact, final boolean terminalWildcard, final String token) {
@@ -235,5 +319,11 @@ public abstract class SqlSearchQueryContributionSupport
     return Optional.ofNullable(filter)
         .map(SearchFilter::getProperty)
         .flatMap(mappingService::getSearchField);
+  }
+
+  private static boolean supportsRegex(final SearchField field) {
+    return field == SearchField.NAMESPACE
+        || field == SearchField.NAME
+        || field == SearchField.VERSION;
   }
 }

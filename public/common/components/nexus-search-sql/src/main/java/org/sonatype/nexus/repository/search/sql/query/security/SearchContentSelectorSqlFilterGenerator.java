@@ -19,7 +19,6 @@ import java.util.stream.Collectors;
 
 import com.google.common.base.Suppliers;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.repository.rest.sql.SearchField;
 import org.sonatype.nexus.repository.search.sql.SearchMappingService;
 import org.sonatype.nexus.repository.search.sql.query.DatabaseTypeDetector;
@@ -34,8 +33,10 @@ import org.sonatype.nexus.selector.CselSelector;
 import org.sonatype.nexus.selector.SelectorConfiguration;
 import org.sonatype.nexus.selector.SelectorEvaluationException;
 import org.sonatype.nexus.selector.SelectorManager;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -46,8 +47,9 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class SearchContentSelectorSqlFilterGenerator
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   public static final String PATH = "path";
 
   private final SelectorManager selectorManager;
@@ -62,9 +64,9 @@ public class SearchContentSelectorSqlFilterGenerator
       final SearchMappingService mappingService,
       final DatabaseTypeDetector databaseTypeDetector)
   {
-    checkNotNull(databaseTypeDetector);
-    this.selectorManager = checkNotNull(selectorManager);
-    this.mappingService = checkNotNull(mappingService);
+    requireNonNull(databaseTypeDetector);
+    this.selectorManager = requireNonNull(selectorManager);
+    this.mappingService = requireNonNull(mappingService);
     this.cselToExpressionSupplier = Suppliers.memoize(() -> databaseTypeDetector.isH2()
         ? new H2CselToExpression()
         : new PostgresCselToExpression());

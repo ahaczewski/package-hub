@@ -22,6 +22,7 @@ import org.sonatype.nexus.common.entity.EntityId;
 import org.sonatype.nexus.common.entity.EntityUUID;
 import org.sonatype.nexus.common.entity.HasEntityId;
 import org.sonatype.nexus.datastore.api.DuplicateKeyException;
+import org.sonatype.nexus.datastore.api.ForeignKeyViolationException;
 import org.sonatype.nexus.datastore.api.SerializedAccessException;
 
 import org.apache.ibatis.cache.CacheKey;
@@ -36,7 +37,7 @@ import org.apache.ibatis.session.ResultHandler;
 import org.apache.ibatis.session.RowBounds;
 import org.apache.ibatis.transaction.Transaction;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static com.google.common.base.Preconditions.checkState;
 import static org.apache.ibatis.mapping.SqlCommandType.INSERT;
 import static org.sonatype.nexus.datastore.mybatis.CombUUID.combUUID;
@@ -51,21 +52,16 @@ final class EntityExecutor
 {
   private final Executor delegate;
 
-  private final FrozenChecker frozenChecker;
-
   @Nullable
   private List<HasEntityId> generatedEntityIds;
 
-  public EntityExecutor(final Executor delegate, final FrozenChecker frozenChecker) {
-    this.delegate = checkNotNull(delegate);
-    this.frozenChecker = checkNotNull(frozenChecker);
+  public EntityExecutor(final Executor delegate) {
+    this.delegate = requireNonNull(delegate);
   }
 
   @Override
   public int update(final MappedStatement ms, final Object parameter) throws SQLException {
     SqlCommandType commandType = ms.getSqlCommandType();
-
-    frozenChecker.checkFrozen(ms);
 
     if (commandType == INSERT && parameter instanceof HasEntityId) {
       generateEntityId((HasEntityId) parameter);
@@ -256,8 +252,12 @@ final class EntityExecutor
       if (DuplicateKeyException.SQL_STATE.equals(state)) {
         return new DuplicateKeyException(ex);
       }
-      if (SerializedAccessException.SQL_STATE.equals(state)) {
+      if (SerializedAccessException.SQL_STATE.equals(state)
+          || SerializedAccessException.DEADLOCK_SQL_STATE.equals(state)) {
         return new SerializedAccessException(e);
+      }
+      if (ForeignKeyViolationException.SQL_STATE.equals(state)) {
+        return new ForeignKeyViolationException(ex);
       }
       ex = ex.getNextException();
     }

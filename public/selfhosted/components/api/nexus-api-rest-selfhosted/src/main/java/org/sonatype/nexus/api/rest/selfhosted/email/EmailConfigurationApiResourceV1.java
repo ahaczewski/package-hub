@@ -12,15 +12,14 @@
  */
 package org.sonatype.nexus.api.rest.selfhosted.email;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import javax.ws.rs.Path;
-
 import org.sonatype.nexus.email.EmailManager;
+
+import jakarta.ws.rs.Path;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
 
 import static org.sonatype.nexus.api.rest.selfhosted.email.EmailConfigurationApiResourceV1.RESOURCE_URI;
 import static org.sonatype.nexus.rest.APIConstants.V1_API_PREFIX;
-import org.springframework.stereotype.Component;
 
 /**
  * v1 endpoint for email configuration REST API
@@ -28,14 +27,13 @@ import org.springframework.stereotype.Component;
  * @since 3.25
  */
 @Component
-@Singleton
 @Path(RESOURCE_URI)
 public class EmailConfigurationApiResourceV1
     extends EmailConfigurationApiResource
 {
   static final String RESOURCE_URI = V1_API_PREFIX + "/email";
 
-  @Inject
+  @Autowired
   public EmailConfigurationApiResourceV1(final EmailManager emailManager) {
     super(emailManager);
   }

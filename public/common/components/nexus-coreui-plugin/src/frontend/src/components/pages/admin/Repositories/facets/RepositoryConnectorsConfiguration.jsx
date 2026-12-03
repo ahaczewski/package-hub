@@ -10,10 +10,12 @@
  * of Sonatype, Inc. Apache Maven is a trademark of the Apache Software Foundation. M2eclipse is a trademark of the
  * Eclipse Foundation. All other trademarks are the property of their respective owners.
  */
-import React from 'react';
+import React, {useCallback} from 'react';
+
+import Axios from 'axios';
 
 import {NxH2, NxCheckbox, NxFieldset, NxInfoAlert} from '@sonatype/react-shared-components';
-import {FormUtils, ExtJS} from '@sonatype/nexus-ui-plugin';
+import {FormUtils, ExtJS, useIsLicensedEdition} from '@sonatype/nexus-ui-plugin';
 
 import UIStrings from '../../../../../constants/UIStrings';
 
@@ -26,7 +28,28 @@ export default function RepositoryConnectorsConfiguration({parentMachine}) {
 
   const repositoryName = parentState.context.data.name;
 
-  const isProEdition = ExtJS.isProEdition();
+  const isLicensedEdition = useIsLicensedEdition();
+
+  const fetchSuggestedPort = useCallback(async (contextPropName) => {
+    try {
+      const docker = parentState.context.data?.docker;
+      const otherPort = contextPropName === 'docker.httpPort' ? docker?.httpsPort : docker?.httpPort;
+      const url = otherPort
+        ? `service/rest/internal/ui/docker/suggest-port?exclude=${otherPort}`
+        : 'service/rest/internal/ui/docker/suggest-port';
+      const response = await Axios.get(url);
+      sendParent({
+        type: 'UPDATE',
+        name: contextPropName,
+        value: String(response.data),
+      });
+    }
+    catch (e) {
+      // Non-blocking: suggest-port failure should never prevent repo creation.
+      // User can enter a port manually.
+      console.warn('Could not suggest Docker connector port:', e?.response?.status ?? e?.message);
+    }
+  }, [parentState, sendParent]);
 
   return (
     <>
@@ -34,7 +57,7 @@ export default function RepositoryConnectorsConfiguration({parentMachine}) {
 
       <p className="nxrm-docker-connectors-help">{CONNECTORS.HELP}</p>
 
-      {isProEdition && (
+      {isLicensedEdition && (
         <ToggleableTextInput
           parentMachine={parentMachine}
           contextPropName="docker.subdomain"
@@ -55,6 +78,7 @@ export default function RepositoryConnectorsConfiguration({parentMachine}) {
         placeholder={CONNECTORS.HTTP.PLACEHOLDER}
         clearIfDisabled
         className="nxrm-form-group-docker-connector-http-port"
+        onToggle={(checked) => checked && fetchSuggestedPort('docker.httpPort')}
       />
       <ToggleableTextInput
         parentMachine={parentMachine}
@@ -64,6 +88,7 @@ export default function RepositoryConnectorsConfiguration({parentMachine}) {
         placeholder={CONNECTORS.HTTPS.PLACEHOLDER}
         clearIfDisabled
         className="nxrm-form-group-docker-connector-https-port"
+        onToggle={(checked) => checked && fetchSuggestedPort('docker.httpsPort')}
       />
 
       <NxFieldset

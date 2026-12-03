@@ -20,21 +20,22 @@ import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Set;
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.inject.Provider;
-import javax.validation.ConstraintViolation;
-import javax.validation.ValidationException;
-import javax.validation.Validator;
-import javax.validation.groups.Default;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ValidationException;
+import jakarta.validation.Validator;
+import jakarta.validation.groups.Default;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.capability.CapabilityReferenceFilterBuilder.CapabilityReferenceFilter;
 import org.sonatype.nexus.common.template.TemplateHelper;
 import org.sonatype.nexus.common.template.TemplateParameters;
 import org.sonatype.nexus.formfields.FormField;
 import org.sonatype.nexus.validation.ConstraintViolations;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static com.google.common.base.Preconditions.checkState;
 import static java.util.Arrays.asList;
 import static org.sonatype.nexus.capability.CapabilityDescriptor.ValidationMode.DELETE;
@@ -48,18 +49,19 @@ import static org.sonatype.nexus.capability.CapabilityReferenceFilterBuilder.cap
  * @since 2.7
  */
 public abstract class CapabilityDescriptorSupport<ConfigT>
-    extends ComponentSupport
     implements CapabilityDescriptor
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private Provider<CapabilityRegistry> capabilityRegistry;
 
   private boolean exposed = true;
 
   private boolean hidden = false;
 
-  @Inject
+  @Autowired
   public void installComponents(final Provider<CapabilityRegistry> capabilityRegistry) {
-    this.capabilityRegistry = checkNotNull(capabilityRegistry);
+    this.capabilityRegistry = requireNonNull(capabilityRegistry);
   }
 
   @Override
@@ -111,10 +113,10 @@ public abstract class CapabilityDescriptorSupport<ConfigT>
 
   private Provider<Validator> validatorProvider;
 
-  @Inject
+  @Autowired
   public void installValidationComponents(final Provider<Validator> validatorProvider) {
     checkState(this.validatorProvider == null);
-    this.validatorProvider = checkNotNull(validatorProvider);
+    this.validatorProvider = requireNonNull(validatorProvider);
   }
 
   @Override
@@ -148,8 +150,8 @@ public abstract class CapabilityDescriptorSupport<ConfigT>
   }
 
   protected void validateConfig(final Map<String, String> properties, final ValidationMode validationMode) {
-    checkNotNull(properties);
-    checkNotNull(validationMode);
+    requireNonNull(properties);
+    requireNonNull(validationMode);
 
     ConfigT config = createConfig(properties);
     if (config != null) {
@@ -158,8 +160,8 @@ public abstract class CapabilityDescriptorSupport<ConfigT>
   }
 
   protected void validate(final Object value, final Class<?> validationGroup) {
-    checkNotNull(value);
-    checkNotNull(validationGroup);
+    requireNonNull(value);
+    requireNonNull(validationGroup);
     List<Class<?>> validationGroups = asList(validationGroup, Default.class);
 
     if (log.isTraceEnabled()) {
@@ -175,8 +177,8 @@ public abstract class CapabilityDescriptorSupport<ConfigT>
       @Nullable final CapabilityIdentity id,
       final Map<String, String> properties)
   {
-    checkNotNull(properties);
-    checkNotNull(capabilityRegistry);
+    requireNonNull(properties);
+    requireNonNull(capabilityRegistry);
 
     CapabilityReferenceFilter filter = capabilities().withType(type());
     if (id != null) {
@@ -232,9 +234,9 @@ public abstract class CapabilityDescriptorSupport<ConfigT>
 
   private TemplateHelper templateHelper;
 
-  @Inject
+  @Autowired
   public void setTemplateHelper(final TemplateHelper templateHelper) {
-    this.templateHelper = checkNotNull(templateHelper);
+    this.templateHelper = requireNonNull(templateHelper);
   }
 
   protected String render(final String template, final TemplateParameters params) {

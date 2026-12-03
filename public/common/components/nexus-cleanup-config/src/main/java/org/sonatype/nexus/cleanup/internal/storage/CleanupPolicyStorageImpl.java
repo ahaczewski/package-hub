@@ -14,9 +14,7 @@ package org.sonatype.nexus.cleanup.internal.storage;
 
 import java.util.List;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.cleanup.storage.CleanupPolicy;
 import org.sonatype.nexus.cleanup.storage.CleanupPolicyStorage;
 import org.sonatype.nexus.cleanup.storage.event.CleanupPolicyDeletedEvent;
@@ -25,9 +23,8 @@ import org.sonatype.nexus.datastore.ConfigStoreSupport;
 import org.sonatype.nexus.datastore.api.DataSessionSupplier;
 import org.sonatype.nexus.transaction.Transactional;
 
-import com.google.common.collect.ImmutableList;
-
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
+import static org.sonatype.nexus.common.collect.MoreCollections.toImmutableList;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Qualifier;
 
@@ -38,17 +35,16 @@ import org.springframework.beans.factory.annotation.Qualifier;
  */
 @Component
 @Qualifier("mybatis")
-@Singleton
 public class CleanupPolicyStorageImpl
     extends ConfigStoreSupport<CleanupPolicyDAO>
     implements CleanupPolicyStorage
 {
   private final EventManager eventManager;
 
-  @Inject
+  @Autowired
   public CleanupPolicyStorageImpl(final DataSessionSupplier sessionSupplier, final EventManager eventManager) {
     super(sessionSupplier);
-    this.eventManager = checkNotNull(eventManager);
+    this.eventManager = requireNonNull(eventManager);
   }
 
   @Override
@@ -59,13 +55,13 @@ public class CleanupPolicyStorageImpl
   @Transactional
   @Override
   public List<CleanupPolicy> getAll() {
-    return ImmutableList.copyOf(dao().browse());
+    return toImmutableList(dao().browse());
   }
 
   @Transactional
   @Override
   public List<CleanupPolicy> getAllByFormat(final String format) {
-    return ImmutableList.copyOf(dao().browseByFormat(format));
+    return toImmutableList(dao().browseByFormat(format));
   }
 
   @Transactional

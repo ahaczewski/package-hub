@@ -16,7 +16,6 @@ package org.sonatype.nexus.content.maven.internal.recipe;
 import java.net.URI;
 import java.net.URISyntaxException;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.common.app.ApplicationVersion;
 import org.sonatype.nexus.repository.maven.MavenProxyRequestHeaderSupport;
 import org.sonatype.nexus.repository.view.Context;
@@ -25,14 +24,17 @@ import org.sonatype.nexus.validation.ConstraintViolationFactory;
 import org.apache.http.client.methods.HttpRequestBase;
 import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 import org.mockito.Mock;
+import org.mockito.junit.MockitoJUnitRunner;
 
 import static org.junit.Assert.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class MavenProxyFacetTest
-    extends TestSupport
+
 {
   @Mock
   private ConstraintViolationFactory constraintViolationFactory;
@@ -67,4 +69,7 @@ public class MavenProxyFacetTest
     HttpRequestBase request = underTest.buildFetchHttpRequest(uri, context);
     assertEquals(request.getAllHeaders().length, 1);
   }
+
+  // NOTE: isNotModified() tests have been moved to ContentProxyFacetSupportTest
+  // since the ETag-based blob reuse logic is now in the base ContentProxyFacetSupport class.
 }

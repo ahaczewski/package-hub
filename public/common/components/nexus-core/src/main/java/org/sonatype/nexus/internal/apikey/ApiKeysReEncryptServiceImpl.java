@@ -14,7 +14,6 @@ package org.sonatype.nexus.internal.apikey;
 
 import java.util.Optional;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.cooperation2.Cooperation2;
 import org.sonatype.nexus.common.cooperation2.Cooperation2Factory;
 import org.sonatype.nexus.common.db.DatabaseCheck;
@@ -26,12 +25,13 @@ import org.sonatype.nexus.scheduling.TaskConfiguration;
 import org.sonatype.nexus.scheduling.TaskInfo;
 import org.sonatype.nexus.scheduling.TaskScheduler;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.lang.String.format;
 import static org.sonatype.nexus.crypto.secrets.SecretsService.SECRETS_MIGRATION_VERSION;
 
@@ -40,11 +40,10 @@ import static org.sonatype.nexus.crypto.secrets.SecretsService.SECRETS_MIGRATION
  * running.
  */
 @Component
-@Singleton
 public class ApiKeysReEncryptServiceImpl
-    extends ComponentSupport
     implements ApiKeysReEncryptService
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
 
   private final TaskScheduler taskScheduler;
 
@@ -52,16 +51,16 @@ public class ApiKeysReEncryptServiceImpl
 
   private final Cooperation2 cooperation;
 
-  @Inject
+  @Autowired
   public ApiKeysReEncryptServiceImpl(
       final TaskScheduler taskScheduler,
       final DatabaseCheck databaseCheck,
       final Cooperation2Factory cooperationFactory,
       @Value("${nexus.secrets.cooperation.enabled:true}") final boolean cooperationEnabled)
   {
-    this.taskScheduler = checkNotNull(taskScheduler);
-    this.databaseCheck = checkNotNull(databaseCheck);
-    this.cooperation = checkNotNull(cooperationFactory).configure()
+    this.taskScheduler = requireNonNull(taskScheduler);
+    this.databaseCheck = requireNonNull(databaseCheck);
+    this.cooperation = requireNonNull(cooperationFactory).configure()
         .enabled(cooperationEnabled)
         .build(getClass()); // before re-encrypt-task
   }

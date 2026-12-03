@@ -14,11 +14,10 @@ package org.sonatype.nexus.repository.security;
 
 import java.util.List;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 
-import org.sonatype.goodies.i18n.I18N;
-import org.sonatype.goodies.i18n.MessageBundle;
+import org.sonatype.nexus.common.i18n.I18N;
+import org.sonatype.nexus.common.i18n.MessageBundle;
 import org.sonatype.nexus.formfields.FormField;
 import org.sonatype.nexus.formfields.RepositoryCombobox;
 import org.sonatype.nexus.formfields.SetOfCheckboxesFormField;
@@ -33,14 +32,12 @@ import org.sonatype.nexus.security.privilege.Privilege;
 import org.sonatype.nexus.security.privilege.PrivilegeDescriptor;
 import org.sonatype.nexus.security.privilege.rest.PrivilegeAction;
 
-import com.google.common.base.Joiner;
-import com.google.common.collect.ImmutableList;
 import org.apache.shiro.authz.Permission;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.app.FeatureFlags.REACT_PRIVILEGES_NAMED_VALUE;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -53,7 +50,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
  */
 @Component
 @Qualifier(RepositoryAdminPrivilegeDescriptor.TYPE)
-@Singleton
 public class RepositoryAdminPrivilegeDescriptor
     extends RepositoryPrivilegeDescriptorSupport<ApiPrivilegeRepositoryAdmin, ApiPrivilegeRepositoryAdminRequest>
 {
@@ -101,14 +97,14 @@ public class RepositoryAdminPrivilegeDescriptor
 
   private static final String P_OPTIONS = "options";
 
-  @Inject
+  @Autowired
   public RepositoryAdminPrivilegeDescriptor(
       @Lazy final RepositoryManager repositoryManager,
       final List<Format> formats,
       @Value(REACT_PRIVILEGES_NAMED_VALUE) final boolean isReactPrivileges)
   {
     super(TYPE, repositoryManager, formats);
-    this.formFields = ImmutableList.of(
+    this.formFields = List.of(
         new StringTextFormField(
             P_FORMAT,
             messages.format(),
@@ -135,7 +131,7 @@ public class RepositoryAdminPrivilegeDescriptor
 
   @Override
   public Permission createPermission(final CPrivilege privilege) {
-    checkNotNull(privilege);
+    requireNonNull(privilege);
     String format = readProperty(privilege, P_FORMAT, ALL);
     String name = readProperty(privilege, P_REPOSITORY, ALL);
     List<String> actions = readListProperty(privilege, P_ACTIONS, ALL);
@@ -157,7 +153,7 @@ public class RepositoryAdminPrivilegeDescriptor
   //
 
   public static String id(final String format, final String name, final String... actions) {
-    return String.format("nx-%s-%s-%s-%s", TYPE, format, name, Joiner.on(',').join(actions));
+    return String.format("nx-%s-%s-%s-%s", TYPE, format, name, String.join(",", actions));
   }
 
   public static CPrivilege privilege(final String format, final String name, final String... actions) {

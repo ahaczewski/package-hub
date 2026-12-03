@@ -12,14 +12,12 @@
  */
 package org.sonatype.nexus.repository.content.facet;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.event.EventAware;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.RepositoryStartedEvent;
@@ -27,9 +25,10 @@ import org.sonatype.nexus.repository.RepositoryStoppedEvent;
 import org.sonatype.nexus.repository.content.RepositoryContent;
 import org.sonatype.nexus.repository.group.GroupFacet;
 
-import com.google.common.collect.ImmutableList;
 import com.google.common.eventbus.AllowConcurrentEvents;
 import com.google.common.eventbus.Subscribe;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import static java.util.Optional.ofNullable;
 import static org.sonatype.nexus.repository.content.store.InternalIds.contentRepositoryId;
@@ -41,11 +40,11 @@ import org.springframework.stereotype.Component;
  * @since 3.26
  */
 @Component
-@Singleton
 public class ContentFacetFinder
-    extends ComponentSupport
     implements EventAware
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final Map<String, Repository> repositoriesByContentId = new ConcurrentHashMap<>();
 
   /**
@@ -90,7 +89,7 @@ public class ContentFacetFinder
     // otherwise repeat this search for any next-level repositories and merge the results
     return repository.optionalFacet(GroupFacet.class)
         .map(GroupFacet::members)
-        .orElse(ImmutableList.of())
+        .orElse(List.of())
         .stream()
         .flatMap(ContentFacetFinder::findContentFacets);
   }

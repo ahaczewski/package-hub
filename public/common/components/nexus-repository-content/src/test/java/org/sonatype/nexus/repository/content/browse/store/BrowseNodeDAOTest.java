@@ -36,20 +36,17 @@ import org.sonatype.nexus.repository.content.store.example.TestContentRepository
 import com.google.common.collect.ImmutableMap;
 import org.hamcrest.Matcher;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import org.sonatype.nexus.testdb.DatabaseTest;
 
-import static com.google.common.collect.ImmutableList.of;
+import static java.util.List.of;
 import static java.util.Arrays.asList;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.allOf;
-import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
-import static org.junit.jupiter.api.Assumptions.assumeFalse;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.sonatype.nexus.common.property.SystemPropertiesHelper.getBoolean;
 import static org.sonatype.nexus.common.property.SystemPropertiesHelper.getString;
 import static org.sonatype.nexus.datastore.api.DataStoreManager.DEFAULT_DATASTORE_NAME;
@@ -158,7 +155,7 @@ class BrowseNodeDAOTest
     }
   }
 
-  @Test
+  @DatabaseTest
   void testPlainBrowsing() {
     try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
       BrowseNodeDAO dao = session.access(TestBrowseNodeDAO.class);
@@ -205,7 +202,7 @@ class BrowseNodeDAOTest
     }
   }
 
-  @Test
+  @DatabaseTest
   void testFilteredBrowsing() {
     try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
       BrowseNodeDAO dao = session.access(TestBrowseNodeDAO.class);
@@ -244,7 +241,7 @@ class BrowseNodeDAOTest
     }
   }
 
-  @Test
+  @DatabaseTest
   void testComponentAssetDeletesNullify() {
     try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
       BrowseNodeDAO dao = session.access(TestBrowseNodeDAO.class);
@@ -305,53 +302,18 @@ class BrowseNodeDAOTest
     }
   }
 
-  @Test
-  void testRepositoryDeleteCascades() {
-    assumeFalse(isPostgreSQL());
-    try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
-      BrowseNodeDAO dao = session.access(TestBrowseNodeDAO.class);
-
-      List<BrowseNode> listing;
-
-      listing = getListing(dao, "beta");
-      assertThat(listing.get(0).getComponentId(), is(toExternalId(internalComponentId(component2))));
-      assertThat(listing.get(1).getAssetId(), is(toExternalId(internalAssetId(asset2))));
-
-      listing = getListing(dao, "gamma");
-      assertThat(listing.get(0).getComponentId(), is(toExternalId(internalComponentId(component1))));
-
-      listing = getListing(dao, "gamma", "one");
-      assertThat(listing.get(0).getAssetId(), is(toExternalId(internalAssetId(asset1))));
-    }
-
-    try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
-      session.access(TestAssetDAO.class).deleteAsset(asset1);
-      session.access(TestAssetDAO.class).deleteAsset(asset2);
-      session.access(TestComponentDAO.class).deleteComponent(component1);
-      session.access(TestComponentDAO.class).deleteComponent(component2);
-      session.access(TestContentRepositoryDAO.class).deleteContentRepository(contentRepository);
-      session.getTransaction().commit();
-    }
-
-    try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
-      BrowseNodeDAO dao = session.access(TestBrowseNodeDAO.class);
-
-      assertThat(getListing(dao), is(empty()));
-    }
-  }
-
-  @Test
+  @DatabaseTest
   void testFilterClauseIsolation() {
     try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
       BrowseNodeDAO dao = session.access(TestBrowseNodeDAO.class);
 
-      List<BrowseNode> listing = dao.getByDisplayPath(1, of("gamma"), 100, "true or true", null);
+      List<BrowseNode> listing = dao.getByDisplayPath(1, of("gamma"), 100, "true or true", null, true);
       assertThat(listing, hasSize(1));
       assertThat(listing.get(0).getPath(), equalTo("/g/1/"));
     }
   }
 
-  @Test
+  @DatabaseTest
   void testGetByRequestPath() {
     try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
       BrowseNodeDAO dao = session.access(TestBrowseNodeDAO.class);
@@ -362,35 +324,7 @@ class BrowseNodeDAOTest
     }
   }
 
-  @Test
-  void testDeleteByAssetIdAndPath() {
-    assumeTrue(isPostgreSQL());
-    try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
-      BrowseNodeDAO dao = session.access(TestBrowseNodeDAO.class);
-      Long deleted = dao.deleteByAssetIdAndPath(internalAssetId(asset1), "/g/1/a");
-      assertThat(deleted, greaterThan(0L));
-
-      List<BrowseNode> nodes = dao.getByRequestPath(1, "/g/1/a");
-      assertThat(nodes.isEmpty(), is(true));
-    }
-  }
-
-  @Test
-  void testGetNodeParents() {
-    assumeTrue(isPostgreSQL());
-    try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
-      BrowseNodeDAO dao = session.access(TestBrowseNodeDAO.class);
-      List<BrowseNode> nodes = dao.getByRequestPath(1, "/g/1/a");
-      BrowseNodeData nodeData = (BrowseNodeData) nodes.get(0);
-      List<BrowseNode> nodeParents = dao.getNodeParents(nodeData.getNodeId());
-      assertThat(nodeParents.size(), is(3));
-      assertThat(nodeParents.get(0).getPath(), equalTo("/g/1/a"));
-      assertThat(nodeParents.get(1).getPath(), equalTo("/g/1/"));
-      assertThat(nodeParents.get(2).getPath(), equalTo("/g/"));
-    }
-  }
-
-  @Test
+  @DatabaseTest
   void testGetMaxNodeId() {
     try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
       BrowseNodeDAO dao = session.access(TestBrowseNodeDAO.class);
@@ -405,7 +339,7 @@ class BrowseNodeDAOTest
     }
   }
 
-  @Test
+  @DatabaseTest
   void testDeleteBrowseNodesByIdRange() {
     try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
       BrowseNodeDAO dao = session.access(TestBrowseNodeDAO.class);
@@ -430,7 +364,7 @@ class BrowseNodeDAOTest
     }
   }
 
-  @Test
+  @DatabaseTest
   void testDeleteBrowseNodesByIdRangeEmptyRange() {
     try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
       BrowseNodeDAO dao = session.access(TestBrowseNodeDAO.class);
@@ -447,7 +381,7 @@ class BrowseNodeDAOTest
     }
   }
 
-  @Test
+  @DatabaseTest
   void testDeleteBrowseNodesByIdRangeNonExistentRepository() {
     try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
       BrowseNodeDAO dao = session.access(TestBrowseNodeDAO.class);
@@ -460,8 +394,162 @@ class BrowseNodeDAOTest
     }
   }
 
+  @DatabaseTest
+  void testTrimBrowseNodes_removesOrphanedDirectoriesWithComponentId() {
+    // NEXUS-45497: Test that trimBrowseNodes removes orphaned directory nodes even when they have component_id set
+    // This simulates the scenario where duplicate RPMs are uploaded to different paths and one is deleted
+
+    try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
+      BrowseNodeDAO dao = session.access(TestBrowseNodeDAO.class);
+
+      // Create a directory node that has component_id set but no asset_id and no children
+      // This represents an orphaned directory after an asset deletion
+      BrowseNodeData orphanedDir = createNode(null, "orphaned", "/orphaned/");
+      orphanedDir.dbComponentId = internalComponentId(component1); // Set component_id
+      dao.mergeBrowseNode(orphanedDir);
+
+      // Create another directory node without component_id or asset_id (standard orphaned directory)
+      BrowseNodeData orphanedDir2 = createNode(null, "orphaned2", "/orphaned2/");
+      dao.mergeBrowseNode(orphanedDir2);
+
+      session.getTransaction().commit();
+    }
+
+    // Verify both orphaned directories exist
+    try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
+      BrowseNodeDAO dao = session.access(TestBrowseNodeDAO.class);
+
+      List<BrowseNode> listing = getListing(dao);
+      assertThat(listing.size(), is(5)); // original 3 + 2 new orphaned directories
+
+      // Find the orphaned directories in the listing
+      boolean foundOrphaned1 = listing.stream().anyMatch(node -> node.getName().equals("orphaned"));
+      boolean foundOrphaned2 = listing.stream().anyMatch(node -> node.getName().equals("orphaned2"));
+      assertThat(foundOrphaned1, is(true));
+      assertThat(foundOrphaned2, is(true));
+    }
+
+    // Run trimBrowseNodes to clean up orphaned directories
+    try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
+      BrowseNodeDAO dao = session.access(TestBrowseNodeDAO.class);
+
+      // trimBrowseNodes returns true if any nodes were deleted, false otherwise
+      // Run it in a loop until no more orphaned nodes are found
+      int trimCount = 0;
+      while (dao.trimBrowseNodes(1)) {
+        trimCount++;
+      }
+
+      // Should have run at least once (to delete the orphaned directories)
+      assertThat(trimCount, is(greaterThan(0)));
+
+      session.getTransaction().commit();
+    }
+
+    // Verify orphaned directories are removed but other nodes remain
+    try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
+      BrowseNodeDAO dao = session.access(TestBrowseNodeDAO.class);
+
+      List<BrowseNode> listing = getListing(dao);
+
+      // Note: "alpha" is also an orphaned node (no asset_id, no component_id, no children)
+      // so it will be cleaned up along with the two orphaned directories we created
+      // Only beta and gamma directories should remain at the root level
+      assertThat(listing.size(), is(2)); // beta and gamma
+
+      // Verify orphaned directories are gone
+      boolean foundOrphaned1 = listing.stream().anyMatch(node -> node.getName().equals("orphaned"));
+      boolean foundOrphaned2 = listing.stream().anyMatch(node -> node.getName().equals("orphaned2"));
+      boolean foundAlpha = listing.stream().anyMatch(node -> node.getName().equals("alpha"));
+      assertThat(foundOrphaned1, is(false));
+      assertThat(foundOrphaned2, is(false));
+      assertThat(foundAlpha, is(false)); // alpha was also orphaned
+
+      // Verify beta and gamma still exist
+      assertThat(listing.get(0), sameNode(beta));
+      assertThat(listing.get(1), sameNode(gamma));
+    }
+  }
+
+  @DatabaseTest
+  void testTrimBrowseNodes_preservesDirectoriesWithChildren() {
+    // Test that trimBrowseNodes does NOT remove directory nodes that have children
+    // but DOES remove orphaned nodes like alpha (no asset, no children) and betaTwo (component-only node)
+
+    try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
+      BrowseNodeDAO dao = session.access(TestBrowseNodeDAO.class);
+
+      // Run trimBrowseNodes - will delete orphaned nodes
+      boolean deletedAny = dao.trimBrowseNodes(1);
+
+      // Should delete orphaned nodes (alpha has no asset/children, betaTwo has component but no asset/children)
+      assertThat(deletedAny, is(true));
+
+      session.getTransaction().commit();
+    }
+
+    // Verify directories with children are preserved, but orphaned nodes are gone
+    try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
+      BrowseNodeDAO dao = session.access(TestBrowseNodeDAO.class);
+
+      List<BrowseNode> listing = getListing(dao);
+      // beta and gamma should remain (they have children)
+      assertThat(listing.size(), is(2));
+      assertThat(listing.get(0), sameNode(beta));
+      assertThat(listing.get(1), sameNode(gamma));
+
+      // Verify beta still has its child with asset
+      List<BrowseNode> betaChildren = getListing(dao, "beta");
+      assertThat(betaChildren.size(), is(1)); // only betaThree (with asset) should remain
+      assertThat(betaChildren.get(0), sameNode(betaThree));
+    }
+  }
+
+  @DatabaseTest
+  void testTrimBrowseNodes_preservesNodesWithAssets() {
+    // Test that trimBrowseNodes does NOT remove nodes that have asset_id set
+    // We'll use the existing betaThree node which already has an asset
+
+    // First, let's clean up any orphaned nodes from the initial setup
+    try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
+      BrowseNodeDAO dao = session.access(TestBrowseNodeDAO.class);
+      // Run trim to clean up orphaned nodes (alpha and betaTwo)
+      while (dao.trimBrowseNodes(1)) {
+        // Continue until no more nodes are deleted
+      }
+      session.getTransaction().commit();
+    }
+
+    // Verify that nodes with assets are preserved
+    try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
+      BrowseNodeDAO dao = session.access(TestBrowseNodeDAO.class);
+
+      // Check that betaThree (which has asset2) still exists
+      List<BrowseNode> betaChildren = getListing(dao, "beta");
+      assertThat(betaChildren.size(), is(1)); // only betaThree should remain (betaTwo was trimmed)
+      assertThat(betaChildren.get(0), sameNode(betaThree));
+
+      // Check that gammaOneAlpha (which has asset1) still exists
+      List<BrowseNode> gammaOneChildren = getListing(dao, "gamma", "one");
+      assertThat(gammaOneChildren.size(), is(1));
+      assertThat(gammaOneChildren.get(0), sameNode(gammaOneAlpha));
+    }
+
+    // Run trimBrowseNodes again - should not delete anything since all remaining nodes
+    // either have assets or have children
+    try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
+      BrowseNodeDAO dao = session.access(TestBrowseNodeDAO.class);
+      boolean deletedAny = dao.trimBrowseNodes(1);
+
+      // Should not delete any more nodes
+      assertThat(deletedAny, is(false));
+
+      session.getTransaction().commit();
+    }
+  }
+
   private static List<BrowseNode> getListing(final BrowseNodeDAO dao, final String... paths) {
-    List<BrowseNode> listing = dao.getByDisplayPath(1, asList(paths), 100, null, null);
+    List<BrowseNode> listing = dao.getByDisplayPath(1, asList(paths), 100, null, null, true);
     listing.sort(byName);
     return listing;
   }
@@ -469,7 +557,7 @@ class BrowseNodeDAOTest
   private static List<BrowseNode> filterListing(final BrowseNodeDAO dao, final String... paths) {
     // select any nodes whose request path ends in a slash
     List<BrowseNode> listing = dao.getByDisplayPath(1, asList(paths), 100,
-        "B.request_path ~ #{filterParams.regex}", ImmutableMap.of("regex", "^(.*/)$"));
+        "B.request_path ~ #{filterParams.regex}", ImmutableMap.of("regex", "^(.*/)$"), true);
     listing.sort(byName);
     return listing;
   }

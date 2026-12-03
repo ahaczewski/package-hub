@@ -14,18 +14,22 @@ package org.sonatype.nexus.quartz.internal.upgrades;
 
 import java.util.concurrent.TimeUnit;
 
+import org.sonatype.nexus.node.datastore.NodeHeartbeatManager;
 import org.sonatype.nexus.quartz.SleeperTask;
 import org.sonatype.nexus.quartz.internal.task.QuartzTaskInfo;
 import org.sonatype.nexus.scheduling.TaskInfo;
 import org.sonatype.nexus.scheduling.TaskState;
+import org.sonatype.nexus.testdb.DatabaseTest;
 
-import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.when;
 
 /**
  * Integration tests for {@link QuartzJobKeyUnificationTask} timeout behavior.
@@ -37,7 +41,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class QuartzJobKeyUnificationTaskTimeoutTest
     extends QuartzJobKeyUnificationTaskTestSupport
 {
-  @Test
+  @MockitoBean
+  private NodeHeartbeatManager heartbeatManager;
+
+  @DatabaseTest
   void shouldTimeoutWhenRunningTaskBlocksMigration() throws Exception {
     try {
       // Create a legacy task
@@ -68,10 +75,73 @@ class QuartzJobKeyUnificationTaskTimeoutTest
       assertThat(errorMessage, containsString("Timeout reached after 2 sec"));
       assertThat(errorMessage, containsString("1 tasks still need migration (running or blocked)"));
       assertThat(errorMessage, containsString("Task will retry on next node startup"));
+      // Fix 1 verification: old nodes were not the blocker — message must not blame them
+      assertThat(errorMessage, not(containsString("Old nodes still running in cluster")));
     }
     finally {
       // Let the blocking task complete to clean up
       SleeperTask.meWait.countDown();
     }
+  }
+
+  @DatabaseTest
+  void shouldTimeoutWhenOldNodesBlockMigration() throws Exception {
+    // Simulate two nodes running different versions — makes oldNodesRunning() return true
+    configureOldNodesRunning();
+
+    // No legacy tasks: notMigrated == 0, but oldNodesRunning == true → loop never breaks
+    TaskInfo migrationTask = runMigrationTask();
+
+    assertTaskState(WAIT_TIMEOUT, migrationTask, TaskState.OK);
+    assertThat(migrationTask.getLastRunState().getEndState(), is(TaskState.FAILED));
+
+    IllegalStateException expected =
+        assertThrows(IllegalStateException.class, () -> ((QuartzTaskInfo) migrationTask).getTaskFuture().get());
+    String errorMessage = expected.getMessage();
+
+    assertThat(errorMessage, containsString("Timeout reached after 2 sec"));
+    assertThat(errorMessage, containsString("Old nodes still running in cluster"));
+    assertThat(errorMessage, containsString("Task will retry on next node startup"));
+    // notMigrated was 0 — message must not mention task migration count
+    assertThat(errorMessage, not(containsString("tasks still need migration")));
+  }
+
+  @DatabaseTest
+  void shouldTimeoutWithBothConditions() throws Exception {
+    // Simulate old nodes running AND a running legacy task so both conditions are true
+    configureOldNodesRunning();
+
+    try {
+      QuartzTaskInfo legacyTask = createLegacyTask("Blocking Legacy Task");
+      assertTaskLegacy(legacyTask);
+
+      SleeperTask.reset();
+      legacyTask.runNow();
+      SleeperTask.youWait.await(3, TimeUnit.SECONDS);
+
+      TaskInfo migrationTask = runMigrationTask();
+
+      assertTaskState(WAIT_TIMEOUT, migrationTask, TaskState.OK);
+      assertThat(migrationTask.getLastRunState().getEndState(), is(TaskState.FAILED));
+
+      IllegalStateException expected =
+          assertThrows(IllegalStateException.class, () -> ((QuartzTaskInfo) migrationTask).getTaskFuture().get());
+      String errorMessage = expected.getMessage();
+
+      assertThat(errorMessage, containsString("Timeout reached after 2 sec"));
+      assertThat(errorMessage, containsString("tasks still need migration (running or blocked)"));
+      assertThat(errorMessage, containsString("Old nodes still running in cluster"));
+      assertThat(errorMessage, containsString("Task will retry on next node startup"));
+    }
+    finally {
+      SleeperTask.meWait.countDown();
+    }
+  }
+
+  private void configureOldNodesRunning() {
+    // hasVersionSkew() is a default method on the mocked NodeHeartbeatManager interface, so Mockito won't
+    // execute its real body from stubbed getActiveNodeHeartbeatData() data - stub the outcome directly instead.
+    // The skew-detection algorithm itself is covered by NodeHeartbeatManagerTest.
+    when(heartbeatManager.hasVersionSkew()).thenReturn(true);
   }
 }

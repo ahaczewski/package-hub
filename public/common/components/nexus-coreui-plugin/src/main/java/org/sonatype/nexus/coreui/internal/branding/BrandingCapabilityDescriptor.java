@@ -12,14 +12,13 @@
  */
 package org.sonatype.nexus.coreui.internal.branding;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.i18n.I18N;
-import org.sonatype.goodies.i18n.MessageBundle;
+import org.sonatype.nexus.common.i18n.I18N;
+import org.sonatype.nexus.common.i18n.MessageBundle;
 import org.sonatype.nexus.capability.CapabilityDescriptorSupport;
 import org.sonatype.nexus.capability.CapabilityType;
 import org.sonatype.nexus.capability.Tag;
@@ -29,7 +28,6 @@ import org.sonatype.nexus.formfields.CheckboxFormField;
 import org.sonatype.nexus.formfields.FormField;
 import org.sonatype.nexus.formfields.TextAreaFormField;
 
-import com.google.common.collect.Lists;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Qualifier;
 
@@ -41,7 +39,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 @AvailabilityVersion(from = "1.0")
 @Component
 @Qualifier(BrandingCapabilityDescriptor.TYPE_ID)
-@Singleton
 public class BrandingCapabilityDescriptor
     extends CapabilityDescriptorSupport<BrandingCapabilityConfiguration>
     implements Taggable
@@ -88,7 +85,7 @@ public class BrandingCapabilityDescriptor
   private final List<FormField> formFields;
 
   public BrandingCapabilityDescriptor() {
-    formFields = Lists.<FormField>newArrayList(
+    formFields = new ArrayList<>(Arrays.asList(
         new CheckboxFormField(
             BrandingCapabilityConfiguration.HEADER_ENABLED,
             messages.headerEnabledLabel(),
@@ -108,7 +105,7 @@ public class BrandingCapabilityDescriptor
             BrandingCapabilityConfiguration.FOOTER_HTML,
             messages.footerHtmlLabel(),
             messages.footerHtmlHelp(),
-            FormField.OPTIONAL));
+            FormField.OPTIONAL)));
   }
 
   @Override

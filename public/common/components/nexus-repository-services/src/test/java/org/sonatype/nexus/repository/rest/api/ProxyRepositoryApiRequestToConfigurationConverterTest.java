@@ -12,7 +12,6 @@
  */
 package org.sonatype.nexus.repository.rest.api;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.common.collect.NestedAttributesMap;
 import org.sonatype.nexus.repository.config.Configuration;
 import org.sonatype.nexus.repository.config.ConfigurationStore;
@@ -22,6 +21,7 @@ import org.sonatype.nexus.repository.rest.api.model.HttpClientConnectionAuthenti
 import org.sonatype.nexus.repository.rest.api.model.ProxyAttributes;
 import org.sonatype.nexus.repository.rest.api.model.ProxyRepositoryApiRequest;
 import org.sonatype.nexus.repository.rest.api.model.StorageAttributes;
+import org.sonatype.nexus.repository.rest.api.model.FirewallAttributes;
 import org.sonatype.nexus.repository.routing.RoutingRuleStore;
 
 import org.junit.Before;
@@ -31,14 +31,18 @@ import org.mockito.Mock;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.notNullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.when;
+import org.junit.runner.RunWith;
+import org.mockito.junit.MockitoJUnitRunner;
 
 /**
  * Unit test for {@link ProxyRepositoryApiRequestToConfigurationConverter}.
  *
  */
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class ProxyRepositoryApiRequestToConfigurationConverterTest
-    extends TestSupport
 {
   @Mock
   private RoutingRuleStore routingRuleStore;
@@ -64,10 +68,10 @@ public class ProxyRepositoryApiRequestToConfigurationConverterTest
     String expectedBearerToken = "test-bearer-token-12345";
     String expectedRemoteUrl = "https://registry.npmjs.org";
 
-    StorageAttributes storage = new StorageAttributes("default", true);
+    StorageAttributes storage = new StorageAttributes("default", true, false);
     when(request.getStorage()).thenReturn(storage);
 
-    ProxyAttributes proxy = new ProxyAttributes(expectedRemoteUrl, 1440, 1440);
+    ProxyAttributes proxy = new ProxyAttributes(expectedRemoteUrl, 1440, 1440, null);
     when(request.getProxy()).thenReturn(proxy);
 
     HttpClientConnectionAuthenticationAttributes authentication =
@@ -98,10 +102,10 @@ public class ProxyRepositoryApiRequestToConfigurationConverterTest
     String expectedPassword = "test-password";
     String expectedRemoteUrl = "https://registry.npmjs.org";
 
-    StorageAttributes storage = new StorageAttributes("default", true);
+    StorageAttributes storage = new StorageAttributes("default", true, false);
     when(request.getStorage()).thenReturn(storage);
 
-    ProxyAttributes proxy = new ProxyAttributes(expectedRemoteUrl, 1440, 1440);
+    ProxyAttributes proxy = new ProxyAttributes(expectedRemoteUrl, 1440, 1440, null);
     when(request.getProxy()).thenReturn(proxy);
 
     HttpClientConnectionAuthenticationAttributes authentication =
@@ -136,10 +140,10 @@ public class ProxyRepositoryApiRequestToConfigurationConverterTest
     String expectedNtlmDomain = "ntlm-domain";
     String expectedRemoteUrl = "https://registry.npmjs.org";
 
-    StorageAttributes storage = new StorageAttributes("default", true);
+    StorageAttributes storage = new StorageAttributes("default", true, false);
     when(request.getStorage()).thenReturn(storage);
 
-    ProxyAttributes proxy = new ProxyAttributes(expectedRemoteUrl, 1440, 1440);
+    ProxyAttributes proxy = new ProxyAttributes(expectedRemoteUrl, 1440, 1440, null);
     when(request.getProxy()).thenReturn(proxy);
 
     HttpClientConnectionAuthenticationAttributes authentication =
@@ -172,10 +176,10 @@ public class ProxyRepositoryApiRequestToConfigurationConverterTest
     // Arrange
     String expectedRemoteUrl = "https://registry.npmjs.org";
 
-    StorageAttributes storage = new StorageAttributes("default", true);
+    StorageAttributes storage = new StorageAttributes("default", true, false);
     when(request.getStorage()).thenReturn(storage);
 
-    ProxyAttributes proxy = new ProxyAttributes(expectedRemoteUrl, 1440, 1440);
+    ProxyAttributes proxy = new ProxyAttributes(expectedRemoteUrl, 1440, 1440, null);
     when(request.getProxy()).thenReturn(proxy);
 
     HttpClientAttributes httpClient = new HttpClientAttributes(false, true, null, null);
@@ -189,6 +193,44 @@ public class ProxyRepositoryApiRequestToConfigurationConverterTest
 
     NestedAttributesMap httpClientConfig = configuration.attributes("httpclient");
     assertThat(httpClientConfig, is(notNullValue()));
+    assertThat(httpClientConfig.get("blocked"), is(false));
+    assertThat(httpClientConfig.get("autoBlock"), is(true));
+  }
+
+  @Test
+  public void testConvert_withPccsMode_throwsForUnsupportedFormat() {
+    FirewallAttributes firewall = new FirewallAttributes("PCCS");
+    when(request.getFirewall()).thenReturn(firewall);
+
+    IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> underTest.convert(request));
+    assertTrue(ex.getMessage().contains("PCCS"));
+    assertTrue(ex.getMessage().contains("npm") && ex.getMessage().contains("pypi"));
+  }
+
+  @Test
+  public void testConvert_withNullBlockedAndAutoBlock() {
+    // Arrange
+    String expectedRemoteUrl = "https://registry.npmjs.org";
+
+    StorageAttributes storage = new StorageAttributes("default", true, false);
+    when(request.getStorage()).thenReturn(storage);
+
+    ProxyAttributes proxy = new ProxyAttributes(expectedRemoteUrl, 1440, 1440, null);
+    when(request.getProxy()).thenReturn(proxy);
+
+    // Create HttpClientAttributes with null blocked and autoBlock
+    HttpClientAttributes httpClient = new HttpClientAttributes(null, null, null, null);
+    when(request.getHttpClient()).thenReturn(httpClient);
+
+    // Act
+    Configuration configuration = underTest.convert(request);
+
+    // Assert
+    assertThat(configuration, is(notNullValue()));
+
+    NestedAttributesMap httpClientConfig = configuration.attributes("httpclient");
+    assertThat(httpClientConfig, is(notNullValue()));
+    // Verify defaults: blocked should default to false, autoBlock should default to true
     assertThat(httpClientConfig.get("blocked"), is(false));
     assertThat(httpClientConfig.get("autoBlock"), is(true));
   }

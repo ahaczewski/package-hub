@@ -15,9 +15,6 @@ package org.sonatype.nexus.security;
 import java.util.Arrays;
 import java.util.stream.StreamSupport;
 
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.security.authz.WildcardPermission2;
 
 import org.apache.shiro.SecurityUtils;
@@ -25,9 +22,11 @@ import org.apache.shiro.authz.AuthorizationException;
 import org.apache.shiro.authz.Permission;
 import org.apache.shiro.mgt.SecurityManager;
 import org.apache.shiro.subject.Subject;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 // NOTE: Specifically not using SecuritySystem here as that is a legacy api and has a lot of cruft
@@ -40,10 +39,10 @@ import org.springframework.stereotype.Component;
  * @since 3.0
  */
 @Component
-@Singleton
 public class SecurityHelper
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   /**
    * Returns current security manager.
    */
@@ -64,8 +63,8 @@ public class SecurityHelper
    * @throws AuthorizationException
    */
   public void ensurePermitted(final Subject subject, final Permission... permissions) {
-    checkNotNull(subject);
-    checkNotNull(permissions);
+    requireNonNull(subject);
+    requireNonNull(permissions);
     checkArgument(permissions.length != 0);
 
     if (log.isTraceEnabled()) {
@@ -80,8 +79,8 @@ public class SecurityHelper
    * @throws AuthorizationException
    */
   public void ensureAnyPermitted(final Subject subject, final Permission... permissions) {
-    checkNotNull(subject);
-    checkNotNull(permissions);
+    requireNonNull(subject);
+    requireNonNull(permissions);
     checkArgument(permissions.length != 0);
 
     if (log.isTraceEnabled()) {
@@ -108,8 +107,8 @@ public class SecurityHelper
    * Check if subject has ANY of the given permissions.
    */
   public boolean anyPermitted(final Subject subject, final Permission... permissions) {
-    checkNotNull(subject);
-    checkNotNull(permissions);
+    requireNonNull(subject);
+    requireNonNull(permissions);
     checkArgument(permissions.length != 0);
 
     boolean trace = log.isTraceEnabled();
@@ -152,8 +151,8 @@ public class SecurityHelper
    * Check if subject has ALL of the given permissions.
    */
   public boolean allPermitted(final Subject subject, final Permission... permissions) {
-    checkNotNull(subject);
-    checkNotNull(permissions);
+    requireNonNull(subject);
+    requireNonNull(permissions);
     checkArgument(permissions.length != 0);
 
     boolean trace = log.isTraceEnabled();
@@ -190,8 +189,8 @@ public class SecurityHelper
    * @since 3.13
    */
   public boolean[] isPermitted(final Subject subject, final Permission... permissions) {
-    checkNotNull(subject);
-    checkNotNull(permissions);
+    requireNonNull(subject);
+    requireNonNull(permissions);
     checkArgument(permissions.length != 0);
 
     boolean trace = log.isTraceEnabled();

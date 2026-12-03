@@ -12,27 +12,28 @@
  */
 package org.sonatype.nexus.repository;
 
+import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import javax.annotation.Nonnull;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 
-import org.sonatype.goodies.common.MultipleFailures;
+import org.sonatype.nexus.common.failure.MultipleFailures;
+import org.sonatype.nexus.common.stateguard.InvalidStateException;
 import org.sonatype.nexus.repository.manager.RepositoryManager;
 import org.sonatype.nexus.repository.types.GroupType;
 import org.sonatype.nexus.scheduling.TaskInterruptedException;
 import org.sonatype.nexus.scheduling.TaskSupport;
 
 import com.google.common.base.Strings;
-import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Iterables;
-import com.google.common.collect.Sets;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Preconditions.checkState;
 import static java.util.Arrays.asList;
 import static java.util.Arrays.stream;
+import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.toList;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
@@ -71,15 +72,15 @@ public abstract class RepositoryTaskSupport
     super(taskLoggingEnabled);
   }
 
-  @Inject
+  @Autowired
   public void install(final RepositoryManager repositoryManager, @Qualifier(GroupType.NAME) final Type groupType) {
-    this.repositoryManager = checkNotNull(repositoryManager);
-    this.groupType = checkNotNull(groupType, "repository group type required");
+    this.repositoryManager = requireNonNull(repositoryManager);
+    this.groupType = requireNonNull(groupType, "repository group type required");
   }
 
   @Override
   protected Object execute() throws Exception {
-    processedRepositories = Sets.newHashSet();
+    processedRepositories = new HashSet<>();
     MultipleFailures failures = new MultipleFailures();
     for (Repository repository : findRepositories()) {
       if (isCanceled()) {
@@ -91,6 +92,21 @@ public abstract class RepositoryTaskSupport
       }
       catch (TaskInterruptedException e) { // NOSONAR
         throw e;
+      }
+      catch (MissingFacetException | InvalidStateException e) {
+        // Repository was deleted concurrently mid-iteration (NEXUS-53351); skip it rather than
+        // escalating to task failure. See NEXUS-50820 for the equivalent UI-path handling.
+        // Note the log-level divergence from NEXUS-50820: that UI-status path logs at DEBUG (low-signal
+        // per-request status queries), whereas these background task sweeps log at WARN because a skipped
+        // repository in a full-iteration task is worth surfacing. Do not "unify" the two levels.
+        // Trade-off: InvalidStateException is caught broadly here. It normally signals a @Guarded
+        // method invoked on a repository that was just stopped/deleted, but it can also fire for a
+        // non-deletion cause (e.g. a component that has not yet started, or a misconfiguration),
+        // which will now surface only as a WARN rather than a task failure. This is an accepted
+        // trade-off (per NEXUS-53351) to avoid noisy ERROR stack traces from the common
+        // concurrent-deletion race that would otherwise drown out genuine failures.
+        log.warn("Skipping repository '{}' for task '{}' as it appears to have been removed during execution: {}",
+            repository.getName(), getMessage(), e.getMessage());
       }
       catch (Exception e) {
         log.error("Failed to run task '{}' on repository '{}'", getMessage(), repository.getName(), e);
@@ -126,7 +142,7 @@ public abstract class RepositoryTaskSupport
         throw new TaskInterruptedException(String.format("Repository '%s' was not found.", repositoryName), true);
       }
       checkState(appliesTo(repository));
-      return ImmutableList.of(repository);
+      return List.of(repository);
     }
   }
 
@@ -135,6 +151,13 @@ public abstract class RepositoryTaskSupport
    */
   protected String getRepositoryField() {
     return getConfiguration().getString(REPOSITORY_NAME_FIELD_ID);
+  }
+
+  /**
+   * Get the repository manager.
+   */
+  protected RepositoryManager getRepositoryManager() {
+    return repositoryManager;
   }
 
   /**

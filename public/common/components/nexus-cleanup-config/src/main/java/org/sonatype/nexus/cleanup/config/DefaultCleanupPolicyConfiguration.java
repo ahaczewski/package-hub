@@ -14,8 +14,6 @@ package org.sonatype.nexus.cleanup.config;
 
 import java.util.Map;
 
-import jakarta.inject.Singleton;
-
 import com.google.common.collect.ImmutableMap;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Primary;
@@ -36,7 +34,6 @@ import static org.sonatype.nexus.cleanup.config.CleanupPolicyConstants.RETAIN_SO
 @Primary
 @Component
 @Qualifier(DefaultCleanupPolicyConfiguration.NAME)
-@Singleton
 public class DefaultCleanupPolicyConfiguration
     implements CleanupPolicyConfiguration
 {
@@ -49,7 +46,6 @@ public class DefaultCleanupPolicyConfiguration
         .put(LAST_DOWNLOADED_KEY, true)
         .put(IS_PRERELEASE_KEY, false)
         .put(REGEX_KEY, false)
-        // disabling retain-n properties by default
         .put(RETAIN_KEY, false)
         .put(RETAIN_SORT_BY_KEY, false)
         .build();

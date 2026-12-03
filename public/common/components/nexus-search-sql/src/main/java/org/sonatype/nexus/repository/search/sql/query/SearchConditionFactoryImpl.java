@@ -14,14 +14,13 @@ package org.sonatype.nexus.repository.search.sql.query;
 
 import org.sonatype.nexus.repository.search.sql.ExpressionGroup;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.BeanFactoryAnnotationUtils;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Factory that provides the appropriate {@link SearchConditionFactory} implementation based on the detected database
@@ -31,7 +30,6 @@ import static com.google.common.base.Preconditions.checkNotNull;
  */
 @Component
 @Primary
-@Singleton
 public class SearchConditionFactoryImpl
     implements SearchConditionFactory
 {
@@ -41,13 +39,13 @@ public class SearchConditionFactoryImpl
 
   private SearchConditionFactory delegate;
 
-  @Inject
+  @Autowired
   public SearchConditionFactoryImpl(
       final DatabaseTypeDetector databaseTypeDetector,
       final ApplicationContext context)
   {
-    this.databaseTypeDetector = checkNotNull(databaseTypeDetector);
-    this.context = checkNotNull(context);
+    this.databaseTypeDetector = requireNonNull(databaseTypeDetector);
+    this.context = requireNonNull(context);
   }
 
   /**

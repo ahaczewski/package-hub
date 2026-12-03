@@ -16,14 +16,12 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.function.Function;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.inject.Provider;
-import jakarta.inject.Singleton;
-import javax.mail.Session;
+import jakarta.mail.Session;
 import javax.net.ssl.SSLContext;
 
-import org.sonatype.goodies.common.ComponentSupport;
-import org.sonatype.goodies.common.Mutex;
+import org.sonatype.nexus.common.concurrent.Mutex;
 import org.sonatype.nexus.capability.CapabilityContext;
 import org.sonatype.nexus.capability.CapabilityReference;
 import org.sonatype.nexus.capability.CapabilityRegistry;
@@ -43,13 +41,15 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Strings;
 import com.google.common.eventbus.Subscribe;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.mail.Email;
-import org.apache.commons.mail.EmailConstants;
-import org.apache.commons.mail.EmailException;
-import org.apache.commons.mail.SimpleEmail;
+import org.apache.commons.mail2.jakarta.Email;
+import org.apache.commons.mail2.core.EmailConstants;
+import org.apache.commons.mail2.core.EmailException;
+import org.apache.commons.mail2.jakarta.SimpleEmail;
 import org.springframework.context.annotation.Lazy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Qualifier;
 
@@ -59,11 +59,11 @@ import org.springframework.beans.factory.annotation.Qualifier;
  * @since 3.0
  */
 @Component
-@Singleton
 public class EmailManagerImpl
-    extends ComponentSupport
     implements EmailManager, EventAware
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final String PASSWORD_PLACEHOLDER = "#~NXRM~PLACEHOLDER~PASSWORD~#";
 
   public static final String EMAIL_CONFIGURATION_SOURCE = "email-configuration";
@@ -84,7 +84,7 @@ public class EmailManagerImpl
 
   private final SecretsService secretsService;
 
-  @Inject
+  @Autowired
   public EmailManagerImpl(
       final EventManager eventManager,
       final EmailConfigurationStore store,
@@ -93,12 +93,12 @@ public class EmailManagerImpl
       final Provider<CapabilityRegistry> capabilityRegistryProvider,
       final SecretsService secretsService)
   {
-    this.eventManager = checkNotNull(eventManager);
-    this.store = checkNotNull(store);
-    this.trustStore = checkNotNull(trustStore);
-    this.defaults = checkNotNull(defaults);
+    this.eventManager = requireNonNull(eventManager);
+    this.store = requireNonNull(store);
+    this.trustStore = requireNonNull(trustStore);
+    this.defaults = requireNonNull(defaults);
     this.capabilityRegistryProvider = capabilityRegistryProvider;
-    this.secretsService = checkNotNull(secretsService);
+    this.secretsService = requireNonNull(secretsService);
   }
 
   /**
@@ -112,7 +112,7 @@ public class EmailManagerImpl
       model = defaults.apply(store.newConfiguration());
 
       // default config must not be null
-      checkNotNull(model);
+      requireNonNull(model);
 
       log.info("Using default configuration: {}", model);
     }
@@ -144,7 +144,7 @@ public class EmailManagerImpl
 
   @Override
   public void setConfiguration(final EmailConfiguration configuration, final String password) {
-    checkNotNull(configuration);
+    requireNonNull(configuration);
 
     EmailConfiguration model = configuration.copy();
 
@@ -217,14 +217,22 @@ public class EmailManagerImpl
       mail.setSubject(String.format("%s %s", subjectPrefix, subject));
     }
 
+    boolean sslOnConnect = configuration.isSslOnConnectEnabled();
+    boolean startTls = configuration.isStartTlsEnabled();
     // do this last (mail properties are set up from the email fields when you get the mail session)
-    if (configuration.isNexusTrustStoreEnabled()) {
+    if (configuration.isNexusTrustStoreEnabled() && (sslOnConnect || startTls)) {
       SSLContext context = trustStore.getSSLContext();
       Session session = mail.getMailSession();
       Properties properties = session.getProperties();
       properties.remove(EmailConstants.MAIL_SMTP_SOCKET_FACTORY_CLASS);
-      properties.put(EmailConstants.MAIL_SMTP_SSL_ENABLE, true);
       properties.put("mail.smtp.ssl.socketFactory", context.getSocketFactory());
+
+      if (sslOnConnect) {
+        properties.put(EmailConstants.MAIL_SMTP_SSL_ENABLE, true); // mail.smtp.ssl.enable=true
+      }
+      else {
+        properties.remove(EmailConstants.MAIL_SMTP_SSL_ENABLE); // remove to avoid forcing SSL
+      }
     }
 
     return mail;
@@ -232,7 +240,7 @@ public class EmailManagerImpl
 
   @Override
   public void send(final Email mail) throws EmailException {
-    checkNotNull(mail);
+    requireNonNull(mail);
 
     EmailConfiguration model = getConfigurationInternal();
     if (model.isEnabled()) {
@@ -250,7 +258,7 @@ public class EmailManagerImpl
       final String password,
       final String address) throws EmailException
   {
-    checkNotNull(configuration);
+    requireNonNull(configuration);
     Email mail = createVerificationEmail(address);
     if (PASSWORD_PLACEHOLDER.equals(password)) {
       mail = apply(configuration, mail, getPassword(getConfigurationInternal()));
@@ -263,14 +271,14 @@ public class EmailManagerImpl
 
   @Override
   public void sendVerification(final EmailConfiguration configuration, final String address) throws EmailException {
-    checkNotNull(configuration);
+    requireNonNull(configuration);
     Email mail = createVerificationEmail(address);
     mail = apply(configuration, mail, getPassword(configuration));
     sendMail(mail);
   }
 
   private Email createVerificationEmail(final String address) throws EmailException {
-    checkNotNull(address);
+    requireNonNull(address);
     Email mail = new SimpleEmail();
     mail.setSubject("Email configuration verification");
     mail.addTo(address);
@@ -307,8 +315,9 @@ public class EmailManagerImpl
   private void sendMail(final Email mail) throws EmailException {
     ClassLoader currentClassLoader = Thread.currentThread().getContextClassLoader();
     try {
-      // make sure javax.mail loaded, required for java 11+
-      Thread.currentThread().setContextClassLoader(javax.mail.Session.class.getClassLoader());
+      // NEXUS-46395: javax.mail → jakarta.mail. Setting the TCCL to the mail session
+      // class's classloader is still required so the Mail SPI can find providers.
+      Thread.currentThread().setContextClassLoader(jakarta.mail.Session.class.getClassLoader());
       mail.send();
     }
     finally {

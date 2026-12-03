@@ -12,16 +12,14 @@
  */
 package org.sonatype.nexus.internal.security.secrets;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.crypto.secrets.SecretsService;
 import org.sonatype.nexus.internal.security.secrets.tasks.ReEncryptTaskDescriptor;
 import org.sonatype.nexus.scheduling.TaskScheduler;
 
 import com.codahale.metrics.health.HealthCheck;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Qualifier;
 
@@ -30,7 +28,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
  */
 @Component
 @Qualifier("Re-encryption required")
-@Singleton
 public class ReEncryptionRequiredHealthCheck
     extends HealthCheck
 {
@@ -46,10 +43,10 @@ public class ReEncryptionRequiredHealthCheck
 
   private final TaskScheduler taskScheduler;
 
-  @Inject
+  @Autowired
   public ReEncryptionRequiredHealthCheck(final SecretsService secretsService, final TaskScheduler taskScheduler) {
-    this.secretsService = checkNotNull(secretsService);
-    this.taskScheduler = checkNotNull(taskScheduler);
+    this.secretsService = requireNonNull(secretsService);
+    this.taskScheduler = requireNonNull(taskScheduler);
   }
 
   @Override

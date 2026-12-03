@@ -14,23 +14,22 @@ package org.sonatype.nexus.coreui.internal.ldap;
 
 import java.util.Map;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.rapture.StateContributor;
 import org.sonatype.nexus.security.realm.RealmManager;
 
 import com.google.common.collect.ImmutableMap;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Component
-@Singleton
 public class LdapStateContributor
-    extends ComponentSupport
     implements StateContributor
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final String LDAP_REALM_NAME = "LdapRealm";
 
   public boolean featureFlag;
@@ -39,7 +38,7 @@ public class LdapStateContributor
 
   private final RealmManager realmManager;
 
-  @Inject
+  @Autowired
   public LdapStateContributor(
       @Value("${nexus.react.ldap:false}") final Boolean featureFlag,
       @Value("${nexus.ldap.mapped.role.query.character.limit:3}") final int mappedRoleQueryCharacterLimit,

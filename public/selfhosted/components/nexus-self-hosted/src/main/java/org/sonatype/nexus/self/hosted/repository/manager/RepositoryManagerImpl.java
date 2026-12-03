@@ -13,9 +13,9 @@
 package org.sonatype.nexus.self.hosted.repository.manager;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.sonatype.nexus.blobstore.api.BlobStoreManager;
-import org.sonatype.nexus.common.app.FreezeService;
 import org.sonatype.nexus.common.app.ManagedLifecycle;
 import org.sonatype.nexus.common.event.EventManager;
 import org.sonatype.nexus.jmx.reflect.ManagedObject;
@@ -26,14 +26,15 @@ import org.sonatype.nexus.repository.manager.ConfigurationValidator;
 import org.sonatype.nexus.repository.manager.DefaultRepositoriesContributor;
 import org.sonatype.nexus.repository.manager.RepositoryManager;
 import org.sonatype.nexus.repository.manager.internal.BaseRepositoryManager;
+import org.sonatype.nexus.repository.manager.internal.FailedRepositoryTracker;
 import org.sonatype.nexus.repository.manager.internal.GroupMemberMappingCache;
 import org.sonatype.nexus.repository.manager.internal.HttpAuthenticationSecretEncoder;
 import org.sonatype.nexus.repository.manager.internal.RepositoryAdminSecurityContributor;
 import org.sonatype.nexus.repository.manager.internal.RepositoryFactory;
+import org.sonatype.nexus.repository.manager.internal.SecretEncoder;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.inject.Provider;
-import jakarta.inject.Singleton;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
@@ -45,7 +46,6 @@ import static org.sonatype.nexus.common.app.ManagedLifecycle.Phase.REPOSITORIES;
  * No overrides needed, only annotations for DI.
  */
 @Component
-@Singleton
 @ManagedLifecycle(phase = REPOSITORIES)
 @ManagedObject(
     domain = "org.sonatype.nexus.repository.manager",
@@ -54,7 +54,7 @@ import static org.sonatype.nexus.common.app.ManagedLifecycle.Phase.REPOSITORIES;
 public class RepositoryManagerImpl
     extends BaseRepositoryManager<BlobStoreManager>
 {
-  @Inject
+  @Autowired
   public RepositoryManagerImpl(
       final EventManager eventManager,
       final ConfigurationStore store,
@@ -63,15 +63,16 @@ public class RepositoryManagerImpl
       @Lazy final List<Recipe> recipes,
       final RepositoryAdminSecurityContributor securityContributor,
       final List<DefaultRepositoriesContributor> defaultRepositoriesContributors,
-      final FreezeService freezeService,
       @Value("${nexus.skipDefaultRepositories:false}") final boolean skipDefaultRepositories,
       final BlobStoreManager blobStoreManager,
       final GroupMemberMappingCache groupMemberMappingCache,
       final List<ConfigurationValidator> configurationValidators,
-      final HttpAuthenticationSecretEncoder httpAuthenticationSecretEncoder)
+      final HttpAuthenticationSecretEncoder httpAuthenticationSecretEncoder,
+      final FailedRepositoryTracker failedRepositoryTracker,
+      final Optional<SecretEncoder> ecrSecretEncoder)
   {
     super(eventManager, store, factory, configFacet, recipes, securityContributor, defaultRepositoriesContributors,
-        freezeService, skipDefaultRepositories, blobStoreManager, groupMemberMappingCache, configurationValidators,
-        httpAuthenticationSecretEncoder);
+        skipDefaultRepositories, blobStoreManager, groupMemberMappingCache, configurationValidators,
+        httpAuthenticationSecretEncoder, failedRepositoryTracker, ecrSecretEncoder.orElse(null));
   }
 }

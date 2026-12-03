@@ -14,7 +14,12 @@
  * of Sonatype, Inc. Apache Maven is a trademark of the Apache Software Foundation. M2eclipse is a trademark of the
  * Eclipse Foundation. All other trademarks are the property of their respective owners.
  */
-import { Permissions } from '@sonatype/nexus-ui-plugin';
+import {
+  Permissions,
+  TrashPage as TrashPageRaw,
+  withFeatureGate,
+  PRO_FAMILY_EDITIONS,
+} from '@sonatype/nexus-ui-plugin';
 import { UIView } from '@uirouter/react';
 import { ROUTE_NAMES } from '../routeNames/routeNames';
 import { lazyLoad } from './lazyLoad';
@@ -25,6 +30,8 @@ const Welcome = lazyLoad(() => import('../../components/pages/user/Welcome/Welco
 const BrowseReactExt = lazyLoad(() => import('../../components/pages/browse/Browse/BrowseExt'));
 const MalwareRemediation = lazyLoad(() => import('../../components/pages/maliciousrisk/MalwareRemediation'));
 const SearchGenericExt = lazyLoad(() => import('../../components/pages/browse/Search/SearchGenericExt'));
+const SearchAlpineExt = lazyLoad(() => import('../../components/pages/browse/Search/SearchAlpineExt'));
+const SearchAnsiblegalaxyExt = lazyLoad(() => import('../../components/pages/browse/Search/SearchAnsiblegalaxyExt'));
 const SearchAptExt = lazyLoad(() => import('../../components/pages/browse/Search/SearchAptExt'));
 const SearchCargoExt = lazyLoad(() => import('../../components/pages/browse/Search/SearchCargoExt'));
 const SearchCocoapodsExt = lazyLoad(() => import('../../components/pages/browse/Search/SearchCocoapodsExt'));
@@ -40,7 +47,9 @@ const SearchHuggingFaceExt = lazyLoad(() => import('../../components/pages/brows
 const SearchMavenExt = lazyLoad(() => import('../../components/pages/browse/Search/SearchMavenExt'));
 const SearchNpmExt = lazyLoad(() => import('../../components/pages/browse/Search/SearchNpmExt'));
 const SearchNugetExt = lazyLoad(() => import('../../components/pages/browse/Search/SearchNugetExt'));
+const SearchOpenVSXExt = lazyLoad(() => import('../../components/pages/browse/Search/SearchOpenVSXExt'));
 const SearchP2Ext = lazyLoad(() => import('../../components/pages/browse/Search/SearchP2Ext'));
+const SearchPubExt = lazyLoad(() => import('../../components/pages/browse/Search/SearchPubExt'));
 const SearchPypiExt = lazyLoad(() => import('../../components/pages/browse/Search/SearchPypiExt'));
 const SearchRExt = lazyLoad(() => import('../../components/pages/browse/Search/SearchRExt'));
 const SearchRawExt = lazyLoad(() => import('../../components/pages/browse/Search/SearchRawExt'));
@@ -52,6 +61,8 @@ const Tags = lazyLoad(() => import('../../components/pages/browse/Tags/Tags'));
 const UploadList = lazyLoad(() => import('../../components/pages/browse/Upload/UploadList'));
 const UploadDetails = lazyLoad(() => import('../../components/pages/browse/Upload/UploadDetails'));
 const TestForm = lazyLoad(() => import('../../components/pages/TestForm'));
+
+const TrashPage = withFeatureGate(TrashPageRaw, 'system.trash', 'Trash');
 
 const { MALWARE_RISK_ENABLED } = FeatureFlags;
 
@@ -130,6 +141,25 @@ export const browseRoutes = [
     },
   },
   {
+    name: BROWSE.SEARCH.ALPINE,
+    url: '/alpine/:keyword',
+    component: SearchAlpineExt,
+    data: {
+      visibilityRequirements: {
+        permissions: ['nexus:search:read'],
+        browseableFormat: 'alpine',
+      },
+      title: BROWSE.SEARCH.TITLE,
+    },
+    params: {
+      keyword: {
+        value: null,
+        raw: true,
+        dynamic: true,
+      },
+    },
+  },
+  {
     name: BROWSE.SEARCH.APT,
     url: '/apt/:keyword',
     component: SearchAptExt,
@@ -137,6 +167,25 @@ export const browseRoutes = [
       visibilityRequirements: {
         permissions: ['nexus:search:read'],
         browseableFormat: 'apt',
+      },
+      title: BROWSE.SEARCH.TITLE,
+    },
+    params: {
+      keyword: {
+        value: null,
+        raw: true,
+        dynamic: true,
+      },
+    },
+  },
+  {
+    name: BROWSE.SEARCH.ANSIBLEGALAXY,
+    url: '/ansiblegalaxy/:keyword',
+    component: SearchAnsiblegalaxyExt,
+    data: {
+      visibilityRequirements: {
+        permissions: ['nexus:search:read'],
+        browseableFormat: 'ansiblegalaxy',
       },
       title: BROWSE.SEARCH.TITLE,
     },
@@ -396,6 +445,25 @@ export const browseRoutes = [
     },
   },
   {
+    name: BROWSE.SEARCH.OPENVSX,
+    url: '/openvsx/:keyword',
+    component: SearchOpenVSXExt,
+    data: {
+      visibilityRequirements: {
+        permissions: ['nexus:search:read'],
+        browseableFormat: 'openvsx',
+      },
+      title: BROWSE.SEARCH.TITLE,
+    },
+    params: {
+      keyword: {
+        value: null,
+        raw: true,
+        dynamic: true,
+      },
+    },
+  },
+  {
     name: BROWSE.SEARCH.P2,
     url: '/p2/:keyword',
     component: SearchP2Ext,
@@ -422,6 +490,25 @@ export const browseRoutes = [
       visibilityRequirements: {
         permissions: ['nexus:search:read'],
         browseableFormat: 'pypi',
+      },
+      title: BROWSE.SEARCH.TITLE,
+    },
+    params: {
+      keyword: {
+        value: null,
+        raw: true,
+        dynamic: true,
+      },
+    },
+  },
+  {
+    name: BROWSE.SEARCH.PUB,
+    url: '/pub/:keyword',
+    component: SearchPubExt,
+    data: {
+      visibilityRequirements: {
+        permissions: ['nexus:search:read'],
+        browseableFormat: 'pub',
       },
       title: BROWSE.SEARCH.TITLE,
     },
@@ -535,7 +622,9 @@ export const browseRoutes = [
     data: {
       visibilityRequirements: {
         anonymousAccessOrHasUser: true,
-        permissionPrefix: 'nexus:repository-view',
+        // Allow Browse visibility for users with either repository-view OR repository-content-selector permissions
+        // This ensures Content Selectors make Browse visible in UI (fixes NEXUS-50552)
+        permissionPrefixes: ['nexus:repository-view', 'nexus:repository-content-selector'],
         statesEnabled: [
           {
             key: 'browseableformats',
@@ -580,7 +669,7 @@ export const browseRoutes = [
     data: {
       visibilityRequirements: {
         permissions: [Permissions.TAGS.READ],
-        editions: ['PRO'],
+        editions: PRO_FAMILY_EDITIONS,
       },
       title: BROWSE.TAGS.TITLE,
     },
@@ -589,6 +678,19 @@ export const browseRoutes = [
         value: null,
         raw: true,
         dynamic: true,
+      },
+    },
+  },
+  {
+    name: BROWSE.TRASH.ROOT,
+    url: '/trash',
+    component: TrashPage,
+    data: {
+      title: BROWSE.TRASH.TITLE,
+      visibilityRequirements: {
+        statesEnabled: [{ key: 'nexus.trash.enabled', defaultValue: false }],
+        permissions: [Permissions.ADMIN],
+        editions: PRO_FAMILY_EDITIONS,
       },
     },
   },
@@ -618,13 +720,8 @@ export const browseRoutes = [
     data: {
       visibilityRequirements: {
         permissions: [Permissions.ADMIN],
-        statesEnabled: [
-          {
-            key: MALWARE_RISK_ENABLED,
-            defaultValue: false,
-          },
-        ],
-        editions: ['PRO'],
+        // RHC available to ALL editions (CE, Pro, Enterprise, Nexus One)
+        // Protect is marketing/education module - always visible to admins
       },
       title: BROWSE.MALWARERISK.TITLE,
     },

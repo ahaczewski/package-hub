@@ -14,19 +14,17 @@ package org.sonatype.nexus.validation.internal;
 
 import java.lang.reflect.Constructor;
 
-import javax.validation.ConstraintValidator;
-import javax.validation.ConstraintValidatorFactory;
+import jakarta.validation.ConstraintValidator;
+import jakarta.validation.ConstraintValidatorFactory;
 
-import org.sonatype.goodies.common.ComponentSupport;
-
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.ApplicationContext;
-import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Allow {@link ConstraintValidator validators} to be enhanced.
@@ -34,16 +32,16 @@ import static com.google.common.base.Preconditions.checkNotNull;
  * @since 3.0
  */
 @Component
-@Scope(ConfigurableBeanFactory.SCOPE_SINGLETON)
 public final class SpringConstraintValidatorFactory
-    extends ComponentSupport
     implements ConstraintValidatorFactory
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final ApplicationContext applicationContext;
 
-  @Inject
+  @Autowired
   public SpringConstraintValidatorFactory(final ApplicationContext applicationContext) {
-    this.applicationContext = checkNotNull(applicationContext);
+    this.applicationContext = requireNonNull(applicationContext);
   }
 
   @Override

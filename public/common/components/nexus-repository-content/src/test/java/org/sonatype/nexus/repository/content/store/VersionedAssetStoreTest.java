@@ -13,7 +13,7 @@
 package org.sonatype.nexus.repository.content.store;
 
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import org.sonatype.nexus.testdb.DatabaseTest;
 
 class VersionedAssetStoreTest
     extends AssetStoreTestSupport
@@ -24,26 +24,50 @@ class VersionedAssetStoreTest
   }
 
   @Override
-  @Test
+  @DatabaseTest
   protected void testDeleteAsset() {
     super.testDeleteAsset();
   }
 
   @Override
-  @Test
+  @DatabaseTest
+  protected void testUndoTrashAsset_liveAsset_returnsZeroAndFiresNoRestoredEvent() {
+    super.testUndoTrashAsset_liveAsset_returnsZeroAndFiresNoRestoredEvent();
+  }
+
+  @Override
+  @DatabaseTest
   protected void testBrowseUpdatedAssetsDifferentDates() {
     super.testBrowseUpdatedAssetsDifferentDates();
   }
 
   @Override
-  @Test
+  @DatabaseTest
   protected void testBrowseUpdatedAssetsIdenticalDates() {
     super.testBrowseUpdatedAssetsIdenticalDates();
   }
 
   @Override
-  @Test
+  @DatabaseTest
   protected void testDeleteAssetsByPaths() {
     super.testDeleteAssetsByPaths();
+  }
+
+  @Override
+  @DatabaseTest
+  protected void testMarkAsDownloadedReturnsTrueWhenRowUpdated() {
+    super.testMarkAsDownloadedReturnsTrueWhenRowUpdated();
+  }
+
+  @Override
+  @DatabaseTest
+  protected void testMarkAsDownloadedReturnsFalseWhenThrottled() {
+    super.testMarkAsDownloadedReturnsFalseWhenThrottled();
+  }
+
+  @Override
+  @DatabaseTest
+  protected void testConcurrentMarkAsDownloadedOnlyOneSucceeds() throws Exception {
+    super.testConcurrentMarkAsDownloadedOnlyOneSucceeds();
   }
 }

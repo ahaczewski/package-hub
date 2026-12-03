@@ -13,41 +13,41 @@
 package org.sonatype.nexus.api.resource.selfhosted.atlas;
 
 import java.util.Map;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import javax.ws.rs.GET;
-import javax.ws.rs.Path;
-import javax.ws.rs.Produces;
-import javax.ws.rs.core.MediaType;
-import javax.ws.rs.core.Response;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.atlas.SystemInformationGenerator;
 import org.sonatype.nexus.rest.Resource;
 
 import org.springframework.stereotype.Component;
 import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.api.resource.selfhosted.atlas.SystemInformationResource.RESOURCE_URI;
 
 /**
  * Renders system information. This is required for download of the report from the UI.
  */
 @Component
-@Singleton
 @Path(RESOURCE_URI)
 public class SystemInformationResource
-    extends ComponentSupport
     implements Resource
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   public static final String RESOURCE_URI = "/atlas/system-information";
 
   private final SystemInformationGenerator systemInformationGenerator;
 
-  @Inject
+  @Autowired
   public SystemInformationResource(final SystemInformationGenerator systemInformationGenerator) {
-    this.systemInformationGenerator = checkNotNull(systemInformationGenerator);
+    this.systemInformationGenerator = requireNonNull(systemInformationGenerator);
   }
 
   @GET

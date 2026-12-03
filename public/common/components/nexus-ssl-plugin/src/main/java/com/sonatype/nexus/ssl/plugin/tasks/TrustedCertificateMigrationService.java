@@ -15,12 +15,9 @@ package com.sonatype.nexus.ssl.plugin.tasks;
 import java.security.cert.Certificate;
 import java.util.Collection;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import com.sonatype.nexus.ssl.plugin.internal.keystore.TrustedSSLCertificateStore;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.kv.GlobalKeyValueStore;
 import org.sonatype.nexus.ssl.CertificateUtil;
 import org.sonatype.nexus.ssl.KeyStoreManager;
@@ -29,34 +26,36 @@ import org.sonatype.nexus.ssl.KeystoreException;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static com.sonatype.nexus.ssl.plugin.internal.TrustStoreImpl.TRUSTED_CERTIFICATES_MIGRATION_COMPLETE;
 
 /**
  * Service to migrate trusted certificates from key_store_data to trusted_ssl_certificate.
  */
 @Lazy
-@Singleton
 @Component
 public class TrustedCertificateMigrationService
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final TrustedSSLCertificateStore trustedSSLCertificateStore;
 
   private final KeyStoreManager keyStoreManager;
 
   private final GlobalKeyValueStore globalKeyValueStore;
 
-  @Inject
+  @Autowired
   public TrustedCertificateMigrationService(
       @Qualifier("ssl") final KeyStoreManager keyStoreManager,
       final TrustedSSLCertificateStore trustedSSLCertificateStore,
       final GlobalKeyValueStore globalKeyValueStore)
   {
-    this.trustedSSLCertificateStore = checkNotNull(trustedSSLCertificateStore);
-    this.keyStoreManager = checkNotNull(keyStoreManager);
-    this.globalKeyValueStore = checkNotNull(globalKeyValueStore);
+    this.trustedSSLCertificateStore = requireNonNull(trustedSSLCertificateStore);
+    this.keyStoreManager = requireNonNull(keyStoreManager);
+    this.globalKeyValueStore = requireNonNull(globalKeyValueStore);
   }
 
   public void migrate() {

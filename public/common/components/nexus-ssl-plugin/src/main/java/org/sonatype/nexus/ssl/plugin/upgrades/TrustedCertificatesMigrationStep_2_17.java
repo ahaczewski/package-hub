@@ -14,28 +14,27 @@ package org.sonatype.nexus.ssl.plugin.upgrades;
 
 import java.sql.Connection;
 import java.util.Optional;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import com.sonatype.nexus.ssl.plugin.tasks.TrustedCertificatesMigrationTaskDescriptor;
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.scheduling.UpgradeTaskScheduler;
 import org.sonatype.nexus.upgrade.datastore.DatabaseMigrationStep;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
-@Singleton
 @Component
 public class TrustedCertificatesMigrationStep_2_17
-    extends ComponentSupport
     implements DatabaseMigrationStep
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final UpgradeTaskScheduler upgradeTaskScheduler;
 
-  @Inject
+  @Autowired
   public TrustedCertificatesMigrationStep_2_17(final UpgradeTaskScheduler upgradeTaskScheduler) {
-    this.upgradeTaskScheduler = checkNotNull(upgradeTaskScheduler);
+    this.upgradeTaskScheduler = requireNonNull(upgradeTaskScheduler);
   }
 
   @Override

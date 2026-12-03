@@ -18,9 +18,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.datastore.ConfigStoreSupport;
 import org.sonatype.nexus.datastore.api.DataSessionSupplier;
 import org.sonatype.nexus.quartz.internal.task.QuartzTaskInfo;
@@ -39,23 +37,22 @@ import org.quartz.SchedulerException;
 import org.quartz.Trigger;
 import org.springframework.context.annotation.Lazy;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.quartz.TriggerKey.triggerKey;
 import static org.sonatype.nexus.quartz.internal.task.QuartzTaskUtils.updateJobData;
 import org.springframework.stereotype.Component;
 
 @Component
-@Singleton
 public class TaskResultStateStoreImpl
     extends ConfigStoreSupport<QuartzDAO>
     implements TaskResultStateStore
 {
   protected Scheduler scheduler;
 
-  @Inject
+  @Autowired
   public TaskResultStateStoreImpl(final DataSessionSupplier sessionSupplier, @Lazy final Scheduler scheduler) {
     super(sessionSupplier);
-    this.scheduler = checkNotNull(scheduler);
+    this.scheduler = requireNonNull(scheduler);
   }
 
   @Override

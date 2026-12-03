@@ -20,9 +20,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.repository.config.internal.ConfigurationData;
 import org.sonatype.nexus.repository.routing.RoutingRule;
 import org.sonatype.nexus.repository.routing.RoutingRuleStore;
@@ -34,7 +32,7 @@ import org.sonatype.nexus.supportzip.datastore.JsonExporter;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Qualifier;
 
@@ -45,7 +43,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
  */
 @Component
 @Qualifier("configurationExport")
-@Singleton
 public class ConfigurationExport
     extends JsonExporter
     implements ExportConfigData, ImportData
@@ -54,10 +51,10 @@ public class ConfigurationExport
 
   private final RoutingRuleStore routingRuleStore;
 
-  @Inject
+  @Autowired
   public ConfigurationExport(final ConfigurationStore configurationStore, final RoutingRuleStore routingRuleStore) {
-    this.configurationStore = checkNotNull(configurationStore);
-    this.routingRuleStore = checkNotNull(routingRuleStore);
+    this.configurationStore = requireNonNull(configurationStore);
+    this.routingRuleStore = requireNonNull(routingRuleStore);
   }
 
   @Override

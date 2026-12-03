@@ -25,8 +25,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import javax.net.ssl.KeyManager;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
@@ -39,8 +38,6 @@ import com.sonatype.nexus.ssl.plugin.internal.keystore.TrustedKeyStoreManager;
 import com.sonatype.nexus.ssl.plugin.internal.keystore.TrustedSSLCertificate;
 import com.sonatype.nexus.ssl.plugin.internal.keystore.TrustedSSLCertificateDataEvent;
 import com.sonatype.nexus.ssl.plugin.internal.keystore.TrustedSSLCertificateStore;
-import org.sonatype.goodies.common.ComponentSupport;
-import org.sonatype.nexus.common.app.FreezeService;
 import org.sonatype.nexus.common.db.DatabaseCheck;
 import org.sonatype.nexus.common.event.EventAware;
 import org.sonatype.nexus.common.event.EventManager;
@@ -63,8 +60,10 @@ import org.apache.http.conn.ssl.SSLConnectionSocketFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.util.Arrays.stream;
 import static org.sonatype.nexus.ssl.CertificateUtil.calculateSha1;
 import static org.sonatype.nexus.ssl.CertificateUtil.decodePEMFormattedCertificate;
@@ -74,18 +73,19 @@ import static org.sonatype.nexus.ssl.CertificateUtil.decodePEMFormattedCertifica
  *
  * @since ssl 1.0
  */
+// Lazy: the constructor reads from GlobalKeyValueStore (STORAGE phase). As an EventAware bean it is force-instantiated
+// by NexusEventAwareRegistrar during the EVENTS phase (after STORAGE has started), so it must NOT be eagerly created
+// during context refresh, when the datastore is not yet started. See STL-471.
 @Lazy
 @Component
-@Singleton
 public class TrustStoreImpl
-    extends ComponentSupport
     implements EventAware, TrustStore
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   public static final String TRUSTED_CERTIFICATES_MIGRATION_COMPLETE = "trusted.certificates.migration.complete";
 
   public static final SecureRandom DEFAULT_RANDOM = null;
-
-  private final FreezeService freezeService;
 
   private final EventManager eventManager;
 
@@ -109,10 +109,9 @@ public class TrustStoreImpl
 
   private volatile SSLContext sslcontext;
 
-  @Inject
+  @Autowired
   public TrustStoreImpl(
       final EventManager eventManager,
-      final FreezeService freezeService,
       @Lazy @Qualifier("ssl") final KeyStoreManager keyStoreManager,
       final TrustedSSLCertificateStore trustedSSLCertificateStore,
       final TrustedKeyStoreManager trustedKeyStoreManager,
@@ -120,13 +119,12 @@ public class TrustStoreImpl
       final GlobalKeyValueStore globalKeyValueStore,
       final CryptoHelper cryptoHelper) throws Exception
   {
-    this.eventManager = checkNotNull(eventManager);
-    this.keyStoreManager = checkNotNull(keyStoreManager);
-    this.freezeService = checkNotNull(freezeService);
-    this.trustedSSLCertificateStore = checkNotNull(trustedSSLCertificateStore);
-    this.trustedKeyStoreManager = checkNotNull(trustedKeyStoreManager);
-    this.databaseCheck = checkNotNull(databaseCheck);
-    checkNotNull(cryptoHelper);
+    this.eventManager = requireNonNull(eventManager);
+    this.keyStoreManager = requireNonNull(keyStoreManager);
+    this.trustedSSLCertificateStore = requireNonNull(trustedSSLCertificateStore);
+    this.trustedKeyStoreManager = requireNonNull(trustedKeyStoreManager);
+    this.databaseCheck = requireNonNull(databaseCheck);
+    requireNonNull(cryptoHelper);
     this.keyManagers = getSystemKeyManagers(cryptoHelper);
     this.trustManagers = getTrustManagers(cryptoHelper);
     this.secretMigrationComplete = globalKeyValueStore
@@ -155,8 +153,6 @@ public class TrustStoreImpl
       final Certificate certificate,
       final String alias) throws KeystoreException
   {
-    freezeService.checkWritable("Unable to import a certificate while database is frozen.");
-
     trustedKeyStoreManager.validateCertificateIntoKeyStore(alias, certificate);
 
     try {
@@ -215,7 +211,7 @@ public class TrustStoreImpl
   }
 
   private Certificate getTrustedCertificateFromNewTable(final String alias) throws KeystoreException {
-    checkNotNull(alias, "'alias' cannot be null when looking up a trusted Certificate.");
+    requireNonNull(alias, "'alias' cannot be null when looking up a trusted Certificate.");
 
     TrustedSSLCertificate trustedSSLCertificate = trustedSSLCertificateStore.find(alias)
         .orElseThrow(() -> new KeyNotFoundException("does not exist a certificate with alias '" + alias + "'."));
@@ -258,8 +254,6 @@ public class TrustStoreImpl
 
   @Override
   public void removeTrustCertificate(final String alias) throws KeystoreException {
-    freezeService.checkWritable("Unable to remove a certificate while database is frozen.");
-
     Certificate certificate = getTrustedCertificate(alias);
 
     if (isMigrationComplete()) {
@@ -510,7 +504,7 @@ public class TrustStoreImpl
     private final X509TrustManager primary;
 
     FallbackOnManagedX509TrustManager(final X509TrustManager primary) {
-      this.primary = checkNotNull(primary);
+      this.primary = requireNonNull(primary);
     }
 
     @Override

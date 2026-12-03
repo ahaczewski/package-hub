@@ -12,7 +12,7 @@
  */
 package org.sonatype.nexus.repository.rest.internal.api;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * @since 3.30
@@ -29,6 +29,16 @@ public class RepositoryDetailXO
 
   private final RepositoryStatusXO status;
 
+  private Long size;
+
+  private Long componentCount;
+
+  private Long assetCount;
+
+  private String blobStoreName;
+
+  private Boolean globalDistribution;
+
   public RepositoryDetailXO(
       final String name,
       final String type,
@@ -36,11 +46,11 @@ public class RepositoryDetailXO
       final String url,
       final RepositoryStatusXO status)
   {
-    this.name = checkNotNull(name);
-    this.type = checkNotNull(type);
-    this.format = checkNotNull(format);
-    this.url = checkNotNull(url);
-    this.status = checkNotNull(status);
+    this.name = requireNonNull(name);
+    this.type = requireNonNull(type);
+    this.format = requireNonNull(format);
+    this.url = requireNonNull(url);
+    this.status = requireNonNull(status);
   }
 
   public String getName() {
@@ -61,5 +71,45 @@ public class RepositoryDetailXO
 
   public RepositoryStatusXO getStatus() {
     return status;
+  }
+
+  public Long getSize() {
+    return size;
+  }
+
+  public void setSize(final Long size) {
+    this.size = size;
+  }
+
+  public Long getComponentCount() {
+    return componentCount;
+  }
+
+  public void setComponentCount(final Long componentCount) {
+    this.componentCount = componentCount;
+  }
+
+  public Long getAssetCount() {
+    return assetCount;
+  }
+
+  public void setAssetCount(final Long assetCount) {
+    this.assetCount = assetCount;
+  }
+
+  public String getBlobStoreName() {
+    return blobStoreName;
+  }
+
+  public void setBlobStoreName(final String blobStoreName) {
+    this.blobStoreName = blobStoreName;
+  }
+
+  public Boolean getGlobalDistribution() {
+    return globalDistribution;
+  }
+
+  public void setGlobalDistribution(final Boolean globalDistribution) {
+    this.globalDistribution = globalDistribution;
   }
 }

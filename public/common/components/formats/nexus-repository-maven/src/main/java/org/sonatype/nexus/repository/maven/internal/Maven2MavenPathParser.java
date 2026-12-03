@@ -16,16 +16,15 @@ import java.util.Locale;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.repository.maven.MavenPath;
 import org.sonatype.nexus.repository.maven.MavenPath.Coordinates;
 import org.sonatype.nexus.repository.maven.MavenPath.HashType;
 import org.sonatype.nexus.repository.maven.MavenPath.SignatureType;
 import org.sonatype.nexus.repository.maven.MavenPathParser;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Qualifier;
 
@@ -34,13 +33,13 @@ import org.springframework.beans.factory.annotation.Qualifier;
  *
  * @since 3.0
  */
-@Singleton
 @Component
 @Qualifier(Maven2Format.NAME)
 public class Maven2MavenPathParser
-    extends ComponentSupport
     implements MavenPathParser
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final String TAR_EXT_PREFIX = ".tar";
 
   private static final String CPIO_EXT_PREFIX = ".cpio";
@@ -58,7 +57,7 @@ public class Maven2MavenPathParser
   @Nonnull
   @Override
   public MavenPath parsePath(final String path, final boolean caseSensitive) {
-    checkNotNull(path);
+    requireNonNull(path);
     String pathWithoutLeadingSlash = path.replaceAll("\\\\", "/");
     if (pathWithoutLeadingSlash.startsWith("/")) {
       pathWithoutLeadingSlash = pathWithoutLeadingSlash.substring(1);
@@ -110,6 +109,8 @@ public class Maven2MavenPathParser
 
       StringBuilder extSuffix = new StringBuilder();
       SignatureType signatureType = null;
+
+      // First pass: strip hash suffix if present at the end (e.g., .md5, .sha1)
       for (HashType hashType : HashType.values()) {
         if (str.endsWith("." + hashType.getExt())) {
           extSuffix.insert(0, "." + hashType.getExt());
@@ -118,11 +119,23 @@ public class Maven2MavenPathParser
         }
       }
 
+      // Strip signature suffix if present (e.g., .asc)
       for (SignatureType sType : SignatureType.values()) {
         if (str.endsWith("." + sType.getExt())) {
           extSuffix.insert(0, "." + sType.getExt());
           str = str.substring(0, str.length() - (sType.getExt().length() + 1));
           signatureType = sType;
+        }
+      }
+
+      // Second pass: after stripping signature, check again for hash suffix.
+      // This handles signatures of hash files like "*.jar.md5.asc" where after
+      // stripping ".asc" we still have ".md5" at the end.
+      for (HashType hashType : HashType.values()) {
+        if (str.endsWith("." + hashType.getExt())) {
+          extSuffix.insert(0, "." + hashType.getExt());
+          str = str.substring(0, str.length() - (hashType.getExt().length() + 1));
+          break;
         }
       }
 

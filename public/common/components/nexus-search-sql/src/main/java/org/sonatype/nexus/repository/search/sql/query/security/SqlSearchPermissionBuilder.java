@@ -20,6 +20,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -27,10 +28,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.text.Strings2;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.group.GroupFacet;
@@ -41,9 +38,9 @@ import org.sonatype.nexus.repository.search.query.SearchFilter;
 import org.sonatype.nexus.repository.search.sql.query.syntax.ExactTerm;
 import org.sonatype.nexus.repository.search.sql.query.syntax.Expression;
 import org.sonatype.nexus.repository.search.sql.query.syntax.Operand;
+import org.sonatype.nexus.repository.search.sql.query.syntax.SingleValueTerm;
 import org.sonatype.nexus.repository.search.sql.query.syntax.SqlClause;
 import org.sonatype.nexus.repository.search.sql.query.syntax.SqlPredicate;
-import org.sonatype.nexus.repository.search.sql.query.syntax.StringTerm;
 import org.sonatype.nexus.repository.search.sql.query.syntax.TermCollection;
 import org.sonatype.nexus.repository.security.RepositoryViewPermission;
 import org.sonatype.nexus.security.BreadActions;
@@ -51,21 +48,27 @@ import org.sonatype.nexus.security.SecurityHelper;
 import org.sonatype.nexus.selector.SelectorConfiguration;
 import org.sonatype.nexus.selector.SelectorManager;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.emptySet;
+import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.toSet;
 import static org.sonatype.nexus.repository.search.index.SearchConstants.REPOSITORY_NAME;
-import org.springframework.stereotype.Component;
+import static org.sonatype.nexus.repository.search.sql.SqlSearchWildcardValidator.containsWildcards;
+import static org.sonatype.nexus.repository.search.sql.SqlSearchWildcardValidator.validateToken;
 
 /**
  * Appends the query parameters necessary for permission
  */
 @Component
-@Singleton
 public class SqlSearchPermissionBuilder
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final RepositoryManager repositoryManager;
 
   private final SecurityHelper securityHelper;
@@ -74,17 +77,17 @@ public class SqlSearchPermissionBuilder
 
   private final SearchContentSelectorSqlFilterGenerator contentSelectorFilterGenerator;
 
-  @Inject
+  @Autowired
   public SqlSearchPermissionBuilder(
       final RepositoryManager repositoryManager,
       final SecurityHelper securityHelper,
       final SelectorManager selectorManager,
       final SearchContentSelectorSqlFilterGenerator contentSelectorFilterGenerator)
   {
-    this.repositoryManager = checkNotNull(repositoryManager);
-    this.securityHelper = checkNotNull(securityHelper);
-    this.selectorManager = checkNotNull(selectorManager);
-    this.contentSelectorFilterGenerator = checkNotNull(contentSelectorFilterGenerator);
+    this.repositoryManager = requireNonNull(repositoryManager);
+    this.securityHelper = requireNonNull(securityHelper);
+    this.selectorManager = requireNonNull(selectorManager);
+    this.contentSelectorFilterGenerator = requireNonNull(contentSelectorFilterGenerator);
   }
 
   /**
@@ -141,7 +144,7 @@ public class SqlSearchPermissionBuilder
           createContentSelectorCondition(contentSelectorToRepositories, repositoriesWithCompleteAccess);
     }
 
-    if (!directAccessCondition.isPresent() && !contentAccessCondition.isPresent()) {
+    if (!directAccessCondition.isPresent() && !contentAccessCondition.isPresent() && request.isCheckAuthorization()) {
       throw new SqlSearchPermissionException("User does not have permissions to required repositories.");
     }
 
@@ -161,7 +164,7 @@ public class SqlSearchPermissionBuilder
       return Optional.empty();
     }
 
-    Set<StringTerm> repositoryNames = repositories.stream()
+    Set<SingleValueTerm<?>> repositoryNames = repositories.stream()
         .map(Repository::getName)
         .distinct()
         .map(ExactTerm::new)
@@ -225,8 +228,8 @@ public class SqlSearchPermissionBuilder
   }
 
   private Set<Repository> getAllRepositories() {
-    return StreamSupport.stream(repositoryManager.browse().spliterator(), true)
-        .collect(toSet());
+    return StreamSupport.stream(repositoryManager.browse().spliterator(), false)
+        .collect(Collectors.toCollection(LinkedHashSet::new));
   }
 
   private Collection<String> getRepositoriesInRequest(final SearchRequest request) {
@@ -244,15 +247,16 @@ public class SqlSearchPermissionBuilder
   }
 
   /*
-   * Given a repository name from a user, expands wildcards to matching repository names, and filters non-wildcard
+   * Given a repository name from a user, validate it, expands wildcards to matching repository names,
+   * and filters non-wildcard
    * repositories if they are unknown
    */
   private Stream<Repository> expandWildcards(final String repositoryName) {
-    Stream<Repository> repositories = StreamSupport.stream(repositoryManager.browse().spliterator(), false);
+    validateToken(repositoryName);
 
     if (containsWildcards(repositoryName)) {
       Pattern repoNamePatterns = createPattern(repositoryName);
-
+      Stream<Repository> repositories = StreamSupport.stream(repositoryManager.browse().spliterator(), false);
       return repositories.filter(repository -> repoNamePatterns.matcher(repository.getName()).matches());
     }
     return Optional.ofNullable(repositoryManager.get(repositoryName))
@@ -272,14 +276,25 @@ public class SqlSearchPermissionBuilder
   }
 
   /*
-   * Compute repositories to which the user has direct access
+   * Compute repositories to which the user has access, directly or through a containing group
    */
   private Set<Repository> computeRepositoriesWithAccess(final Set<Repository> repositories) {
     return repositories.stream()
-        .filter(repository -> securityHelper.anyPermitted(
-            new RepositoryViewPermission(repository.getFormat().getValue(), repository.getName(), BreadActions.BROWSE),
-            new RepositoryViewPermission(repository.getFormat().getValue(), repository.getName(), BreadActions.READ)))
+        .filter(repository -> hasAccess(repository) || containingGroups(repository).anyMatch(this::hasAccess))
         .collect(Collectors.toCollection(LinkedHashSet::new));
+  }
+
+  private boolean hasAccess(final Repository repository) {
+    return securityHelper.anyPermitted(
+        new RepositoryViewPermission(repository.getFormat().getValue(), repository.getName(), BreadActions.BROWSE),
+        new RepositoryViewPermission(repository.getFormat().getValue(), repository.getName(), BreadActions.READ));
+  }
+
+  private Stream<Repository> containingGroups(final Repository repository) {
+    return repositoryManager.findContainingGroups(repository.getName())
+        .stream()
+        .map(repositoryManager::get)
+        .filter(Objects::nonNull);
   }
 
   /*
@@ -291,7 +306,7 @@ public class SqlSearchPermissionBuilder
     Map<SelectorConfiguration, List<Repository>> selectorToRepositories = new HashMap<>();
     repositories
         .forEach(repository -> selectorManager
-            .browseActive(Collections.singleton(repository.getName()),
+            .browseActive(repositoryAndContainingGroupNames(repository),
                 Collections.singleton(repository.getFormat().getValue()))
             .stream()
             .forEach(
@@ -300,15 +315,18 @@ public class SqlSearchPermissionBuilder
     return selectorToRepositories;
   }
 
+  private Set<String> repositoryAndContainingGroupNames(final Repository repository) {
+    Set<String> names = new LinkedHashSet<>();
+    names.add(repository.getName());
+    names.addAll(repositoryManager.findContainingGroups(repository.getName()));
+    return names;
+  }
+
   /*
    * Create a Pattern from a simple wildcard filter
    */
   private static Pattern createPattern(final String filter) {
     return Pattern.compile(filter.replace("?", ".").replace("*", ".*"));
-  }
-
-  private static boolean containsWildcards(final String filter) {
-    return filter.contains("*") || filter.contains("?");
   }
 
   /*

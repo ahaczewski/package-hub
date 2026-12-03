@@ -14,9 +14,7 @@ package org.sonatype.nexus.repository.httpbridge.internal.describe;
 
 import java.net.URL;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.template.EscapeHelper;
 import org.sonatype.nexus.common.template.TemplateHelper;
 import org.sonatype.nexus.common.template.TemplateParameters;
@@ -25,7 +23,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -34,7 +32,6 @@ import org.springframework.stereotype.Component;
  * @since 3.0
  */
 @Component
-@Singleton
 public class DescriptionRendererImpl
     implements DescriptionRenderer
 {
@@ -46,13 +43,13 @@ public class DescriptionRendererImpl
 
   private final URL template;
 
-  @Inject
+  @Autowired
   public DescriptionRendererImpl(final TemplateHelper templateHelper) {
-    this.templateHelper = checkNotNull(templateHelper);
+    this.templateHelper = requireNonNull(templateHelper);
     objectMapper = new ObjectMapper();
     objectMapper.enable(SerializationFeature.INDENT_OUTPUT);
     template = getClass().getResource(TEMPLATE_RESOURCE);
-    checkNotNull(template);
+    requireNonNull(template);
   }
 
   @Override

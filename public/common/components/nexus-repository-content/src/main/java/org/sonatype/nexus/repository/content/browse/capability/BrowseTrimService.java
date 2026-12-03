@@ -14,22 +14,21 @@ package org.sonatype.nexus.repository.content.browse.capability;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import jakarta.inject.Singleton;
-
 import org.springframework.beans.factory.annotation.Autowired;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.db.DatabaseCheck;
 
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 @Component
-@Singleton
 public class BrowseTrimService
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final AtomicBoolean postgresqlTrimEnabled = new AtomicBoolean(false);
 
   private final AtomicBoolean batchTrimEnabled = new AtomicBoolean(false);
@@ -38,7 +37,7 @@ public class BrowseTrimService
 
   @Autowired
   public BrowseTrimService(final DatabaseCheck databaseCheck) {
-    this.databaseCheck = checkNotNull(databaseCheck);
+    this.databaseCheck = requireNonNull(databaseCheck);
   }
 
   public boolean isPostgresqlTrimEnabled() {

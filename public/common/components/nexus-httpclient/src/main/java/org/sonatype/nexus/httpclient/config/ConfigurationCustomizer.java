@@ -14,30 +14,21 @@ package org.sonatype.nexus.httpclient.config;
 
 import java.net.Authenticator;
 import java.net.PasswordAuthentication;
-import java.util.Arrays;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
 
 import javax.annotation.Nullable;
 
-import org.sonatype.goodies.common.ComponentSupport;
-import org.sonatype.nexus.common.text.Strings2;
 import org.sonatype.nexus.crypto.secrets.Secret;
 import org.sonatype.nexus.httpclient.HttpClientPlan;
 import org.sonatype.nexus.httpclient.PreemptiveAuthHttpRequestInterceptor;
 import org.sonatype.nexus.httpclient.SSLContextSelector;
 import org.sonatype.nexus.httpclient.internal.NexusHttpRoutePlanner;
+import org.sonatype.nexus.httpclient.internal.NonProxyHostsMatcher;
 
 import com.google.common.annotations.VisibleForTesting;
-import com.google.common.base.Function;
-import com.google.common.base.Joiner;
-import com.google.common.collect.ImmutableList;
-import com.google.common.collect.Iterables;
 import org.apache.http.HttpHost;
 import org.apache.http.auth.AuthScope;
 import org.apache.http.auth.Credentials;
@@ -47,8 +38,10 @@ import org.apache.http.client.AuthenticationStrategy;
 import org.apache.http.client.RedirectStrategy;
 import org.apache.http.client.config.CookieSpecs;
 import org.apache.http.impl.client.StandardHttpRequestRetryHandler;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static com.google.common.base.Preconditions.checkState;
 import static java.util.Collections.emptyList;
 import static java.util.Optional.ofNullable;
@@ -64,25 +57,9 @@ import static org.sonatype.nexus.httpclient.HttpSchemes.HTTPS;
  * @since 3.0
  */
 public class ConfigurationCustomizer
-    extends ComponentSupport
     implements HttpClientPlan.Customizer
 {
-  /**
-   * Simple reusable function that converts "glob-like" expressions to regexp.
-   */
-  private static final Function<String, String> GLOB_STRING_TO_REGEXP_STRING = new Function<String, String>()
-  {
-    @Override
-    public String apply(final String input) {
-      return "(" +
-          input.toLowerCase(Locale.US)
-              .replaceAll("\\.", "\\\\.")
-              .replaceAll("\\*", ".*?")
-              .replaceAll("\\[", "\\\\[")
-              .replaceAll("\\]", "\\\\]")
-          + ")";
-    }
-  };
+  protected final Logger log = LoggerFactory.getLogger(getClass());
 
   static {
     /**
@@ -114,12 +91,12 @@ public class ConfigurationCustomizer
   private final HttpClientConfiguration configuration;
 
   public ConfigurationCustomizer(final HttpClientConfiguration configuration) {
-    this.configuration = checkNotNull(configuration);
+    this.configuration = requireNonNull(configuration);
   }
 
   @Override
   public void customize(final HttpClientPlan plan) {
-    checkNotNull(plan);
+    requireNonNull(plan);
 
     if (configuration.getConnection() != null) {
       apply(configuration.getConnection(), plan);
@@ -248,20 +225,7 @@ public class ConfigurationCustomizer
     }
 
     // Non-proxy hosts (Java http.nonProxyHosts formatted glob-like patterns converted to single Regexp expression)
-    LinkedHashSet<String> patterns = new LinkedHashSet<>();
-    if (proxy.getNonProxyHosts() != null) {
-      patterns.addAll(Arrays.asList(proxy.getNonProxyHosts()));
-    }
-    String nonProxyPatternString = Joiner.on("|").join(Iterables.transform(patterns, GLOB_STRING_TO_REGEXP_STRING));
-    Pattern nonProxyPattern = null;
-    if (!Strings2.isBlank(nonProxyPatternString)) {
-      try {
-        nonProxyPattern = Pattern.compile(nonProxyPatternString, Pattern.CASE_INSENSITIVE);
-      }
-      catch (PatternSyntaxException e) {
-        log.warn("Invalid non-proxy host regex: {}, using defaults", nonProxyPatternString, e);
-      }
-    }
+    Pattern nonProxyPattern = NonProxyHostsMatcher.compile(proxy.getNonProxyHosts());
     return new NexusHttpRoutePlanner(proxies, nonProxyPattern);
   }
 
@@ -278,13 +242,13 @@ public class ConfigurationCustomizer
 
     if (authentication instanceof UsernameAuthenticationConfiguration) {
       UsernameAuthenticationConfiguration auth = (UsernameAuthenticationConfiguration) authentication;
-      authSchemes = ImmutableList.of(DIGEST, BASIC);
+      authSchemes = List.of(DIGEST, BASIC);
       credentials = new UsernamePasswordCredentials(auth.getUsername(),
           ofNullable(auth.getPassword()).map(Secret::decrypt).map(String::new).orElse(null));
     }
     else if (authentication instanceof NtlmAuthenticationConfiguration) {
       NtlmAuthenticationConfiguration auth = (NtlmAuthenticationConfiguration) authentication;
-      authSchemes = ImmutableList.of(NTLM, DIGEST, BASIC);
+      authSchemes = List.of(NTLM, DIGEST, BASIC);
       credentials = new NTCredentials(auth.getUsername(),
           ofNullable(auth.getPassword()).map(Secret::decrypt).map(String::new).orElse(null), auth.getHost(),
           auth.getDomain());

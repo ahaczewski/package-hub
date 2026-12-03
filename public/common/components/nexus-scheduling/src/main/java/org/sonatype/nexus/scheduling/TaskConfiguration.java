@@ -30,8 +30,8 @@ import org.joda.time.DateTime;
 import org.joda.time.base.AbstractInstant;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Preconditions.checkState;
+import static java.util.Objects.requireNonNull;
 
 /**
  * The task configuration backed by plain map.
@@ -63,6 +63,8 @@ public class TaskConfiguration
   public static final String LAST_RUN_STATE_END_STATE = "lastRunState.endState";
 
   public static final String LAST_RUN_STATE_RUN_STARTED = "lastRunState.runStarted";
+
+  public static final String LAST_RUN_STATE_RUN_SCHEDULED = "lastRunState.runScheduled";
 
   public static final String LAST_RUN_STATE_RUN_DURATION = "lastRunState.runDuration";
 
@@ -116,7 +118,7 @@ public class TaskConfiguration
   }
 
   public TaskConfiguration(final TaskConfiguration configuration) {
-    checkNotNull(configuration);
+    requireNonNull(configuration);
     this.configuration = new HashMap<>(configuration.configuration);
     validate();
   }
@@ -135,7 +137,7 @@ public class TaskConfiguration
    * Copy configuration from given to self.
    */
   public TaskConfiguration apply(final TaskConfiguration from) {
-    checkNotNull(from);
+    requireNonNull(from);
     from.validate();
     configuration.putAll(from.configuration);
     return this;
@@ -160,7 +162,7 @@ public class TaskConfiguration
   }
 
   public void setId(final String id) {
-    checkNotNull(id);
+    requireNonNull(id);
     setString(ID_KEY, id);
   }
 
@@ -170,7 +172,7 @@ public class TaskConfiguration
   }
 
   public void setName(final String name) {
-    checkNotNull(name);
+    requireNonNull(name);
     setString(NAME_KEY, name);
   }
 
@@ -180,7 +182,7 @@ public class TaskConfiguration
   }
 
   public void setTypeId(final String typeId) {
-    checkNotNull(typeId);
+    requireNonNull(typeId);
     setString(TYPE_ID_KEY, typeId);
   }
 
@@ -189,7 +191,7 @@ public class TaskConfiguration
   }
 
   public void setTypeName(final String typeName) {
-    checkNotNull(typeName);
+    requireNonNull(typeName);
     setString(TYPE_NAME_KEY, typeName);
   }
 
@@ -249,7 +251,7 @@ public class TaskConfiguration
   }
 
   public void setCreated(final Date date) {
-    checkNotNull(date);
+    requireNonNull(date);
     setDate(CREATED_KEY, date);
   }
 
@@ -259,7 +261,7 @@ public class TaskConfiguration
   }
 
   public void setUpdated(final Date date) {
-    checkNotNull(date);
+    requireNonNull(date);
     setDate(UPDATED_KEY, date);
   }
 
@@ -290,19 +292,32 @@ public class TaskConfiguration
     if (hasLastRunState()) {
       String endStateString = getString(LAST_RUN_STATE_END_STATE);
       long runStarted = getLong(LAST_RUN_STATE_RUN_STARTED, System.currentTimeMillis());
+      long runScheduled = getLong(LAST_RUN_STATE_RUN_SCHEDULED, runStarted);
       long runDuration = getLong(LAST_RUN_STATE_RUN_DURATION, 0);
-      return new LastRunStateImpl(TaskState.valueOf(endStateString), new Date(runStarted), runDuration);
+      return new LastRunStateImpl(TaskState.valueOf(endStateString), new Date(runStarted), new Date(runScheduled),
+          runDuration);
     }
     return null;
   }
 
   public void setLastRunState(final TaskState endState, final Date runStarted, final long runDuration) {
-    checkNotNull(endState);
-    checkNotNull(runStarted);
+    setLastRunState(endState, runStarted, runStarted, runDuration);
+  }
+
+  public void setLastRunState(
+      final TaskState endState,
+      final Date runStarted,
+      final Date runScheduled,
+      final long runDuration)
+  {
+    requireNonNull(endState);
+    requireNonNull(runStarted);
+    requireNonNull(runScheduled);
     checkArgument(runDuration >= 0);
 
     setString(LAST_RUN_STATE_END_STATE, endState.name());
     setLong(LAST_RUN_STATE_RUN_STARTED, runStarted.getTime());
+    setLong(LAST_RUN_STATE_RUN_SCHEDULED, runScheduled.getTime());
     setLong(LAST_RUN_STATE_RUN_DURATION, runDuration);
   }
 
@@ -386,7 +401,7 @@ public class TaskConfiguration
   }
 
   public String getString(final String key, final String defaultValue) {
-    checkNotNull(key);
+    requireNonNull(key);
     return configuration.getOrDefault(key, defaultValue);
   }
 
@@ -395,7 +410,7 @@ public class TaskConfiguration
   }
 
   <T> void setString(final String key, final T value, Function<T, String> f) {
-    checkNotNull(key);
+    requireNonNull(key);
     if (value == null || Strings.isNullOrEmpty(f.apply(value))) {
       configuration.remove(key);
     }
@@ -408,7 +423,7 @@ public class TaskConfiguration
    * @since 3.2
    */
   public boolean containsKey(final String key) {
-    checkNotNull(key);
+    requireNonNull(key);
     return configuration.containsKey(key);
   }
 
@@ -429,11 +444,19 @@ public class TaskConfiguration
 
     private final Date runStarted;
 
+    private final Date runScheduled;
+
     private final long runDuration;
 
-    public LastRunStateImpl(final TaskState endState, final Date runStarted, final long runDuration) {
+    public LastRunStateImpl(
+        final TaskState endState,
+        final Date runStarted,
+        final Date runScheduled,
+        final long runDuration)
+    {
       this.endState = endState;
       this.runStarted = runStarted;
+      this.runScheduled = runScheduled;
       this.runDuration = runDuration;
     }
 
@@ -448,13 +471,18 @@ public class TaskConfiguration
     }
 
     @Override
+    public Date getRunScheduled() {
+      return runScheduled;
+    }
+
+    @Override
     public long getRunDuration() {
       return runDuration;
     }
 
     @Override
     public int hashCode() {
-      return Objects.hash(endState, runDuration, runStarted);
+      return Objects.hash(endState, runDuration, runStarted, runScheduled);
     }
 
     @Override
@@ -470,7 +498,8 @@ public class TaskConfiguration
       }
       LastRunStateImpl other = (LastRunStateImpl) obj;
       return endState == other.endState && runDuration == other.runDuration
-          && Objects.equals(runStarted, other.runStarted);
+          && Objects.equals(runStarted, other.runStarted)
+          && Objects.equals(runScheduled, other.runScheduled);
     }
 
     @Override
@@ -478,6 +507,7 @@ public class TaskConfiguration
       return getClass().getSimpleName() + "{" +
           "endState=" + endState +
           ", runStarted=" + runStarted +
+          ", runScheduled=" + runScheduled +
           ", runDuration=" + runDuration +
           '}';
     }

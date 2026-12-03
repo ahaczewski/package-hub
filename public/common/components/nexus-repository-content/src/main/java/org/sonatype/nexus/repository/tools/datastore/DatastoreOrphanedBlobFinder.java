@@ -16,9 +16,8 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.blobstore.api.BlobAttributes;
 import org.sonatype.nexus.blobstore.api.BlobId;
 import org.sonatype.nexus.blobstore.api.BlobRef;
@@ -30,9 +29,11 @@ import org.sonatype.nexus.repository.content.AssetBlob;
 import org.sonatype.nexus.repository.content.facet.ContentFacet;
 import org.sonatype.nexus.repository.manager.RepositoryManager;
 import org.sonatype.nexus.repository.tools.OrphanedBlobFinder;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.apache.commons.lang3.StringUtils.isNotBlank;
 import static org.sonatype.nexus.blobstore.api.BlobStore.BLOB_NAME_HEADER;
 import static org.sonatype.nexus.blobstore.api.BlobStore.REPO_NAME_HEADER;
@@ -50,20 +51,21 @@ import org.springframework.stereotype.Component;
 @Component
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class DatastoreOrphanedBlobFinder
-    extends ComponentSupport
     implements OrphanedBlobFinder
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final RepositoryManager repositoryManager;
 
   private final BlobStoreManager blobStoreManager;
 
-  @Inject
+  @Autowired
   public DatastoreOrphanedBlobFinder(
       final RepositoryManager repositoryManager,
       final BlobStoreManager blobStoreManager)
   {
-    this.repositoryManager = checkNotNull(repositoryManager);
-    this.blobStoreManager = checkNotNull(blobStoreManager);
+    this.repositoryManager = requireNonNull(repositoryManager);
+    this.blobStoreManager = requireNonNull(blobStoreManager);
   }
 
   /**
@@ -148,7 +150,7 @@ public class DatastoreOrphanedBlobFinder
               handler.accept(id);
             }
             else {
-              log.debug("Blob {} in repository {} not considered orphaned because it is already marked soft-deleted",
+              log.debug("Blob {} in repository {} not considered orphaned because it is already marked trashed",
                   id.asUniqueString(), repositoryName);
             }
           }

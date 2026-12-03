@@ -17,7 +17,6 @@ import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.bootstrap.entrypoint.edition.NexusEditionSelector;
 import org.sonatype.nexus.bootstrap.entrypoint.jvm.ShutdownDelegate;
 import org.sonatype.nexus.bootstrap.spring.NexusComponentScanCompleteEvent;
@@ -28,15 +27,15 @@ import org.sonatype.nexus.extender.NexusLifecycleManager;
 import com.codahale.metrics.SharedMetricRegistries;
 import com.google.common.base.Strings;
 import jakarta.annotation.PreDestroy;
-import org.springframework.beans.factory.annotation.Autowired;
+import javax.annotation.Nullable;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.ApplicationContext;
-import org.springframework.context.annotation.Scope;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.app.ManagedLifecycle.Phase.KERNEL;
 import static org.sonatype.nexus.common.app.ManagedLifecycle.Phase.OFF;
 import static org.sonatype.nexus.common.app.ManagedLifecycle.Phase.TASKS;
@@ -46,10 +45,10 @@ import static org.sonatype.nexus.common.time.DateHelper.toDurationString;
  * Waits for Jetty to start and component scan to complete before launching the nexus lifecycle.
  */
 @Component
-@Scope(ConfigurableBeanFactory.SCOPE_SINGLETON)
 public class NexusLifecycleLauncher
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final NexusEditionSelector nexusEditionSelector;
 
   private final ShutdownDelegate shutdownDelegate;
@@ -63,11 +62,11 @@ public class NexusLifecycleLauncher
   public NexusLifecycleLauncher(
       final NexusEditionSelector nexusEditionSelector,
       final ShutdownDelegate shutdownDelegate,
-      @Autowired(required = false) final ApplicationVersion applicationVersion,
+      @Nullable final ApplicationVersion applicationVersion,
       @Value("${nexus.lifecycle.startupPhase:#{null}}") final String startupPhaseName)
   {
-    this.nexusEditionSelector = checkNotNull(nexusEditionSelector);
-    this.shutdownDelegate = checkNotNull(shutdownDelegate);
+    this.nexusEditionSelector = requireNonNull(nexusEditionSelector);
+    this.shutdownDelegate = requireNonNull(shutdownDelegate);
     this.applicationVersion = applicationVersion; // may be null
     // set startup phase from properties, if available
     Optional.ofNullable(startupPhaseName)

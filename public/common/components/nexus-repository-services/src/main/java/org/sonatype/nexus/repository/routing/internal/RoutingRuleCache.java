@@ -13,14 +13,13 @@
 package org.sonatype.nexus.repository.routing.internal;
 
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.entity.EntityId;
+import org.sonatype.nexus.common.entity.EntityUUID;
 import org.sonatype.nexus.common.event.EventAware;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.manager.RepositoryDeletedEvent;
@@ -34,8 +33,10 @@ import com.google.common.cache.CacheLoader;
 import com.google.common.cache.LoadingCache;
 import com.google.common.eventbus.AllowConcurrentEvents;
 import com.google.common.eventbus.Subscribe;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -45,11 +46,11 @@ import org.springframework.stereotype.Component;
  * @since 3.17
  */
 @Component
-@Singleton
 public class RoutingRuleCache
-    extends ComponentSupport
     implements EventAware
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final LoadingCache<Repository, Optional<EntityId>> repositoryAssignedCache =
       CacheBuilder.newBuilder().build(new RepositoryMappingCacheLoader());
 
@@ -58,9 +59,9 @@ public class RoutingRuleCache
 
   private final RoutingRuleStore routingRuleStore;
 
-  @Inject
+  @Autowired
   public RoutingRuleCache(final RoutingRuleStore routingRuleStore) {
-    this.routingRuleStore = checkNotNull(routingRuleStore);
+    this.routingRuleStore = requireNonNull(routingRuleStore);
   }
 
   /**
@@ -122,7 +123,21 @@ public class RoutingRuleCache
   @AllowConcurrentEvents
   @Subscribe
   public void handle(final RoutingRuleInvalidatedEvent event) {
-    routingRuleCache.invalidate(event.getRoutingRuleId());
+    // A no-arg RoutingRuleInvalidatedEvent (e.g. Jackson deserialization) carries a null id, and a distributed
+    // event replayed from the outbox could carry a malformed one; guard both so this shared event-bus handler
+    // never throws on UUID.fromString (a malformed id is skipped rather than logged as a handler error).
+    String routingRuleId = event.getRoutingRuleId();
+    if (routingRuleId == null) {
+      return;
+    }
+    try {
+      routingRuleCache.invalidate(new EntityUUID(UUID.fromString(routingRuleId)));
+    }
+    catch (IllegalArgumentException e) {
+      // strip control chars from the untrusted id so a crafted distributed-event row cannot forge log lines
+      log.warn("Ignoring RoutingRuleInvalidatedEvent with malformed routing rule id '{}'",
+          routingRuleId.replaceAll("\\p{Cntrl}", "_"), e);
+    }
   }
 
   private static class RepositoryMappingCacheLoader

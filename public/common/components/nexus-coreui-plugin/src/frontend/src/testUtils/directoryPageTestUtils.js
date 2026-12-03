@@ -49,6 +49,14 @@ export async function runLinkNotVisibleTest(routeName, heading, expectedMenu) {
   ).not.toBeInTheDocument();
 }
 
+export async function runDirectoryPage404Test(routeName) {
+  await renderComponentRoute(routeName);
+
+  // MissingRoutePage (Preview): no <main>; 404 code is plain text, title is h1
+  expect(screen.getByText('404')).toBeVisible();
+  expect(screen.getByRole('heading', { name: /resource not found/i })).toBeVisible();
+}
+
 async function assertPageRendered(heading) {
   const main = await screen.getByRole('main');
   within(main).getByRole('heading', { name: heading })

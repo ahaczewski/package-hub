@@ -13,23 +13,22 @@
 
 package org.sonatype.nexus.repository.rest.internal.resources;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import javax.validation.Valid;
-import javax.validation.constraints.NotNull;
-import javax.ws.rs.Consumes;
-import javax.ws.rs.GET;
-import javax.ws.rs.POST;
-import javax.ws.rs.Path;
-import javax.ws.rs.Produces;
-import javax.ws.rs.core.MediaType;
-import javax.ws.rs.core.Response.Status;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response.Status;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.config.Configuration;
 import org.sonatype.nexus.repository.rest.api.AuthorizingRepositoryManager;
@@ -38,12 +37,12 @@ import org.sonatype.nexus.rest.Resource;
 import org.sonatype.nexus.rest.WebApplicationMessageException;
 import org.sonatype.nexus.validation.Validate;
 
-import com.google.common.base.Joiner;
-import com.google.common.collect.Lists;
 import org.apache.shiro.authz.annotation.RequiresAuthentication;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
-import static javax.ws.rs.core.MediaType.APPLICATION_JSON;
+import static java.util.Objects.requireNonNull;
+import static jakarta.ws.rs.core.MediaType.APPLICATION_JSON;
 import static org.sonatype.nexus.repository.config.ConfigurationConstants.COMPONENT;
 import static org.sonatype.nexus.repository.config.ConfigurationConstants.PROPRIETARY_COMPONENTS;
 import static org.sonatype.nexus.rest.APIConstants.INTERNAL_API_PREFIX;
@@ -56,21 +55,21 @@ import org.springframework.stereotype.Component;
  * @since 3.30
  */
 @Component
-@Singleton
 @Path(RepositoryProprietaryContentResource.RESOURCE_URI)
 @Consumes(MediaType.APPLICATION_JSON)
 @Produces(MediaType.APPLICATION_JSON)
 public class RepositoryProprietaryContentResource
-    extends ComponentSupport
     implements Resource
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   public static final String RESOURCE_URI = INTERNAL_API_PREFIX + "/proprietary-content";
 
   private final AuthorizingRepositoryManager repositoryManager;
 
-  @Inject
+  @Autowired
   public RepositoryProprietaryContentResource(final AuthorizingRepositoryManager repositoryManager) {
-    this.repositoryManager = checkNotNull(repositoryManager);
+    this.repositoryManager = requireNonNull(repositoryManager);
   }
 
   /**
@@ -94,7 +93,7 @@ public class RepositoryProprietaryContentResource
   @POST
   @Validate
   public void set(@NotNull @Valid final ProprietaryContentRequest request) {
-    List<String> failed = Lists.newArrayList();
+    List<String> failed = new ArrayList<>();
 
     request.getProprietary()
         .stream()
@@ -140,7 +139,7 @@ public class RepositoryProprietaryContentResource
 
     if (!failed.isEmpty()) {
       throw new WebApplicationMessageException(Status.INTERNAL_SERVER_ERROR,
-          "\"Problem updating following repositories: " + Joiner.on(", ").join(failed) + "\"", APPLICATION_JSON);
+          "\"Problem updating following repositories: " + String.join(", ", failed) + "\"", APPLICATION_JSON);
     }
   }
 

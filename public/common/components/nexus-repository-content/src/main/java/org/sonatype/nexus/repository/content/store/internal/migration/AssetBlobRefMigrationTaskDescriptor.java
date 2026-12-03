@@ -12,8 +12,6 @@
  */
 package org.sonatype.nexus.repository.content.store.internal.migration;
 
-import jakarta.inject.Singleton;
-
 import org.sonatype.nexus.common.upgrade.AvailabilityVersion;
 import org.sonatype.nexus.scheduling.TaskDescriptorSupport;
 import org.springframework.stereotype.Component;
@@ -23,21 +21,21 @@ import org.springframework.stereotype.Component;
  */
 @AvailabilityVersion(from = "1.0")
 @Component
-@Singleton
 public class AssetBlobRefMigrationTaskDescriptor
     extends TaskDescriptorSupport
 {
   public static final String TYPE_ID = "assetBlob.blobRef.migration";
 
-  static final String FORMAT_FIELD_ID = "format";
+  public static final String FORMAT_FIELD_ID = "format";
 
-  static final String CONTENT_STORE_FIELD_ID = "contentStore";
+  public static final String CONTENT_STORE_FIELD_ID = "contentStore";
 
   public AssetBlobRefMigrationTaskDescriptor() {
     super(TYPE_ID,
         AssetBlobRefMigrationTask.class,
         "Admin - Migrate blobRef to new column",
         NOT_VISIBLE,
-        NOT_EXPOSED);
+        NOT_EXPOSED,
+        REQUEST_RECOVERY);
   }
 }

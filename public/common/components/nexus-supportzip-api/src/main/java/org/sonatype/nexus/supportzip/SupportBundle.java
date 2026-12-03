@@ -13,11 +13,10 @@
 package org.sonatype.nexus.supportzip;
 
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.List;
 
-import com.google.common.collect.Lists;
-
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Defines the content sources of a support ZIP file.
@@ -106,7 +105,7 @@ public class SupportBundle
     void cleanup() throws Exception;
   }
 
-  private final List<ContentSource> sources = Lists.newArrayList();
+  private final List<ContentSource> sources = new ArrayList<>();
 
   /**
    * Returns all configured content sources.
@@ -119,7 +118,7 @@ public class SupportBundle
    * Add a content source.
    */
   public void add(final ContentSource contentSource) {
-    checkNotNull(contentSource);
+    requireNonNull(contentSource);
     sources.add(contentSource);
   }
 

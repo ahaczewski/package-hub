@@ -20,7 +20,7 @@
   <parent>
     <groupId>org.sonatype.nexus.common.components</groupId>
     <artifactId>nexus-common-components-parent</artifactId>
-    <version>3.89.0-09</version>
+    <version>3.98.1-01</version>
   </parent>
 
   <artifactId>nexus-coreui-plugin</artifactId>
@@ -31,6 +31,11 @@
   </properties>
 
   <dependencies>
+    <dependency>
+      <groupId>org.sonatype.nexus.common.components</groupId>
+      <artifactId>nexus-api-extdirect-common</artifactId>
+    </dependency>
+
     <dependency>
       <groupId>org.sonatype.nexus.common.components</groupId>
       <artifactId>nexus-ui-plugin</artifactId>
@@ -54,7 +59,6 @@
     <dependency>
       <groupId>org.sonatype.nexus.common.components</groupId>
       <artifactId>nexus-repository-content</artifactId>
-      <optional>true</optional>
     </dependency>
 
     <dependency>
@@ -91,12 +95,6 @@
     <dependency>
       <groupId>org.sonatype.nexus.common.components</groupId>
       <artifactId>nexus-testsupport</artifactId>
-      <scope>test</scope>
-    </dependency>
-
-    <dependency>
-      <groupId>cglib</groupId>
-      <artifactId>cglib-nodep</artifactId>
       <scope>test</scope>
     </dependency>
 
@@ -184,11 +182,11 @@
           <execution>
             <id>js-unit-test</id>
             <goals>
-              <goal>yarn</goal>
+              <goal>corepack</goal>
             </goals>
             <phase>test</phase>
             <configuration>
-              <arguments>test --reporters=jest-junit --reporters=default</arguments>
+              <arguments>yarn test --silent --reporters=jest-junit --reporters=default</arguments>
               <skip>${npm.skipTests}</skip>
             </configuration>
           </execution>
@@ -210,17 +208,24 @@
           <plugin>
             <groupId>com.github.eirslett</groupId>
             <artifactId>frontend-maven-plugin</artifactId>
+
             <executions>
-              <!-- Skip yarn install - workspaces must be initialized at root first -->
-              <execution>
-                <id>yarn install</id>
-                <phase>none</phase>
-              </execution>
+              <!--
+                DO NOT skip yarn install here!
+
+                Maven clean deletes target/ including node installation. The frontend-maven-plugin
+                must run yarn install to restore node_modules after clean, otherwise yarn build-all
+                fails with "Couldn't find the node_modules state file".
+
+                Running yarn install twice (once at root via script, once per module via Maven) is
+                expected and safe due to Yarn's caching.
+
+                See: NEXUS-52614
+              -->
             </executions>
           </plugin>
         </plugins>
       </build>
     </profile>
   </profiles>
-
 </project>

@@ -14,6 +14,7 @@ package org.sonatype.nexus.repository.content.store;
 
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
@@ -36,18 +37,22 @@ import org.sonatype.nexus.repository.content.event.asset.AssetAttributesEvent;
 import org.sonatype.nexus.repository.content.event.asset.AssetCreatedEvent;
 import org.sonatype.nexus.repository.content.event.asset.AssetDeletedEvent;
 import org.sonatype.nexus.repository.content.event.asset.AssetDownloadedEvent;
+import org.sonatype.nexus.repository.content.event.asset.AssetRestoredEvent;
+import org.sonatype.nexus.repository.content.event.asset.AssetPathChangedEvent;
 import org.sonatype.nexus.repository.content.event.asset.AssetKindEvent;
 import org.sonatype.nexus.repository.content.event.asset.AssetPreDeleteEvent;
 import org.sonatype.nexus.repository.content.event.asset.AssetPrePurgeEvent;
 import org.sonatype.nexus.repository.content.event.asset.AssetPurgedEvent;
 import org.sonatype.nexus.repository.content.event.asset.AssetUploadedEvent;
 import org.sonatype.nexus.repository.content.event.repository.ContentRepositoryDeletedEvent;
+import org.sonatype.nexus.repository.capability.GlobalRepositorySettings;
 import org.sonatype.nexus.transaction.Transactional;
 
-import jakarta.inject.Inject;
 import org.apache.shiro.util.CollectionUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 
+import static java.util.Objects.requireNonNull;
 import static java.util.Arrays.stream;
 import static org.sonatype.nexus.common.app.FeatureFlags.DATASTORE_CLUSTERED_ENABLED_NAMED_VALUE;
 import static org.sonatype.nexus.repository.content.AttributesHelper.applyAttributeChange;
@@ -65,7 +70,11 @@ public class AssetStore<T extends AssetDAO>
 
   private final boolean clustered;
 
-  @Inject
+  private GlobalRepositorySettings globalRepositorySettings;
+
+  private TrashSchemaState trashSchemaState;
+
+  @Autowired
   public AssetStore(
       final DataSessionSupplier sessionSupplier,
       @Value(DATASTORE_CLUSTERED_ENABLED_NAMED_VALUE) final boolean clustered,
@@ -74,6 +83,24 @@ public class AssetStore<T extends AssetDAO>
   {
     super(sessionSupplier, contentStoreName, daoClass);
     this.clustered = clustered;
+  }
+
+  /** See {@code ComponentStore#setTrashSchemaState}. */
+  @Autowired(required = false)
+  public void setTrashSchemaState(final TrashSchemaState trashSchemaState) {
+    this.trashSchemaState = trashSchemaState;
+  }
+
+  protected boolean trashAvailable() {
+    // Read/insert filtering keys on schema presence, NOT the feature flag: turning Trash off must not resurrect
+    // already-Trashed content, so the deleted_on IS NULL filter persists as long as the columns exist
+    // (NEXUS-55233). The flag still gates delete-routing (see ContentDeletionService) and Trash UI/REST.
+    return trashSchemaState != null && trashSchemaState.isSchemaReached();
+  }
+
+  @Autowired
+  public void setGlobalRepositorySettings(final GlobalRepositorySettings globalRepositorySettings) {
+    this.globalRepositorySettings = requireNonNull(globalRepositorySettings);
   }
 
   /**
@@ -92,7 +119,7 @@ public class AssetStore<T extends AssetDAO>
       @Nullable final String filter,
       @Nullable final Map<String, Object> filterParams)
   {
-    return dao().countAssets(repositoryId, kind, filter, filterParams);
+    return dao().countAssets(repositoryId, kind, filter, filterParams, trashAvailable());
   }
 
   /**
@@ -117,7 +144,8 @@ public class AssetStore<T extends AssetDAO>
       @Nullable final Map<String, Object> filterParams,
       final int limit)
   {
-    return dao().browseAssets(repositoryId, limit, continuationToken, kind, filter, filterParams);
+    return dao().browseAssets(repositoryId, limit, continuationToken, kind, filter, filterParams,
+        trashAvailable());
   }
 
   /**
@@ -137,7 +165,7 @@ public class AssetStore<T extends AssetDAO>
       final int limit)
   {
     AssetBlobCreatedContinuationToken token = AssetBlobCreatedContinuationToken.decode(continuationToken);
-    return dao().browseEagerAssetsInRepository(repositoryId, token, limit, null, null);
+    return dao().browseEagerAssetsInRepository(repositoryId, token, limit, null, null, trashAvailable());
   }
 
   /**
@@ -168,7 +196,7 @@ public class AssetStore<T extends AssetDAO>
       @Nullable final OffsetDateTime olderThan)
   {
     AssetBlobCreatedContinuationToken token = AssetBlobCreatedContinuationToken.decode(continuationToken);
-    return dao().browseEagerAssetsInRepository(repositoryId, token, limit, newerThan, olderThan);
+    return dao().browseEagerAssetsInRepository(repositoryId, token, limit, newerThan, olderThan, trashAvailable());
   }
 
   /**
@@ -195,7 +223,8 @@ public class AssetStore<T extends AssetDAO>
       @Nullable final Map<String, Object> filterParams,
       final int limit)
   {
-    return dao().browseAssetsInRepositories(repositoryIds, continuationToken, kind, filter, filterParams, limit);
+    return dao().browseAssetsInRepositories(repositoryIds, continuationToken, kind, filter, filterParams, limit,
+        trashAvailable());
   }
 
   /**
@@ -206,7 +235,20 @@ public class AssetStore<T extends AssetDAO>
    */
   @Transactional
   public Collection<Asset> browseComponentAssets(final Component component) {
-    return dao().browseComponentAssets(component);
+    return dao().browseComponentAssets(component, trashAvailable());
+  }
+
+  @Transactional
+  public Collection<Asset> browseAllComponentAssets(final Component component) {
+    return dao().browseAllComponentAssets(component);
+  }
+
+  /**
+   * Browse all assets associated with a component, including trashed.
+   */
+  @Transactional
+  public Collection<Asset> browseAllComponentAssetsWithTrash(final Component component) {
+    return dao().browseAllComponentAssetsWithTrash(component);
   }
 
   /**
@@ -243,7 +285,7 @@ public class AssetStore<T extends AssetDAO>
     // this won't be the case, and we will not need a query to find them all.
     List<AssetInfo> assets =
         dao().findGreaterThanOrEqualToAddedToRepository(repositoryId, addedToRepositoryNormalized, regexList,
-            filter, filterParams, batchSize + 1);
+            filter, filterParams, batchSize + 1, trashAvailable());
 
     if (assets.size() == batchSize + 1) {
       if (hasMoreResultsWithSameBlobCreated(assets)) {
@@ -257,7 +299,7 @@ public class AssetStore<T extends AssetDAO>
         // paging with a greater than query.
         List<AssetInfo> matchAddedToRepository =
             dao().findAddedToRepositoryWithinRange(repositoryId, startAddedToRepository, endAddedToRepository,
-                regexList, filter, filterParams, LAST_UPDATED_LIMIT);
+                regexList, filter, filterParams, LAST_UPDATED_LIMIT, trashAvailable());
 
         if (matchAddedToRepository.size() == LAST_UPDATED_LIMIT) {
           log.error(
@@ -296,7 +338,7 @@ public class AssetStore<T extends AssetDAO>
    */
   @Transactional
   public void createAsset(final AssetData asset) {
-    dao().createAsset(asset, clustered);
+    dao().createAsset(asset, clustered, trashAvailable());
 
     postCommitEvent(() -> new AssetCreatedEvent(asset));
   }
@@ -309,7 +351,7 @@ public class AssetStore<T extends AssetDAO>
    */
   @Transactional
   public Optional<Asset> readAsset(final int assetId) {
-    return dao().readAsset(assetId);
+    return dao().readAsset(assetId, trashAvailable());
   }
 
   /**
@@ -321,7 +363,7 @@ public class AssetStore<T extends AssetDAO>
    */
   @Transactional
   public Optional<Asset> readPath(final int repositoryId, final String path) {
-    return dao().readPath(repositoryId, path);
+    return dao().readPath(repositoryId, path, trashAvailable());
   }
 
   /**
@@ -334,7 +376,7 @@ public class AssetStore<T extends AssetDAO>
    */
   @Transactional
   public Optional<Asset> findByBlobRef(final int repositoryId, final BlobRef blobRef) {
-    return dao().findByBlobRef(repositoryId, blobRef);
+    return dao().findByBlobRef(repositoryId, blobRef, trashAvailable());
   }
 
   /**
@@ -343,19 +385,22 @@ public class AssetStore<T extends AssetDAO>
    * @param componentIds a set of component ids to search
    * @param assetFilter optional filter to apply.
    * @param assetFilterParams parameter map for the optional filter.
+   * @param includeNullBlobs whether to include assets without associated blobs (uses LEFT JOIN instead of INNER JOIN)
    * @return collection of {@link AssetInfo}
    */
   @Transactional
   public Collection<Asset> findByComponentIds(
       final Set<Integer> componentIds,
       final String assetFilter,
-      final Map<String, String> assetFilterParams)
+      final Map<String, Object> assetFilterParams,
+      final boolean includeNullBlobs)
   {
     if (CollectionUtils.isEmpty(componentIds)) {
       return List.of();
     }
 
-    return dao().findByComponentIds(componentIds, assetFilter, assetFilterParams);
+    return dao().findByComponentIds(componentIds, assetFilter, assetFilterParams, includeNullBlobs,
+        trashAvailable());
   }
 
   /**
@@ -379,7 +424,13 @@ public class AssetStore<T extends AssetDAO>
    */
   @Transactional
   public void updateAssetPath(final Asset asset) {
+    String oldPath = dao().readAsset(InternalIds.internalAssetId(asset), trashAvailable())
+        .map(Asset::path)
+        .orElse(null);
+
     dao().updateAssetPath(asset, clustered);
+
+    postCommitEvent(() -> new AssetPathChangedEvent(asset, oldPath, asset.path()));
   }
 
   /**
@@ -392,8 +443,13 @@ public class AssetStore<T extends AssetDAO>
       final Asset asset,
       final AttributeChangeSet changeSet)
   {
-    // reload latest attributes, apply change, then update database if necessary
-    dao().readAssetAttributes(asset).ifPresent(attributes -> {
+    // Reload latest attributes, apply change, then update database if necessary. This read must NOT filter out
+    // trashed assets (pass false, not trashAvailable()): unlike normal reads, this is a targeted
+    // update of a specific asset by id, and stash-and-reapply formats (npm custom dist-tags + deprecated, Cargo
+    // registry index line/yanked) write a preservation attribute onto an asset that has just been trashed.
+    // Filtering by deleted_on IS NULL here would make readAssetAttributes return empty and silently drop that
+    // write, losing the stashed metadata on the asset-level trash/restore path (NEXUS-53911/54381/54382).
+    dao().readAssetAttributes(asset, false).ifPresent(attributes -> {
       ((AssetData) asset).setAttributes(attributes);
 
       boolean changesApplied = changeSet.getChanges()
@@ -422,15 +478,22 @@ public class AssetStore<T extends AssetDAO>
   }
 
   /**
-   * Updates the last downloaded time of the given asset in the content data store.
+   * Updates the last downloaded time of the given asset, throttled by the configured
+   * lastDownloaded interval. Returns whether the database row actually changed — callers should
+   * use this to gate downstream work like blob attribute file writes.
    *
    * @param asset the asset to update
+   * @return {@code true} if the asset's last_downloaded was updated; {@code false} if the
+   *         throttle skipped the update (i.e. another caller updated within the interval)
    */
   @Transactional
-  public void markAsDownloaded(final Asset asset) {
-    dao().markAsDownloaded(asset);
-
-    postCommitEvent(() -> new AssetDownloadedEvent(asset));
+  public boolean markAsDownloaded(final Asset asset) {
+    long intervalSeconds = globalRepositorySettings.getLastDownloadedInterval().toSeconds();
+    int rows = dao().markAsDownloaded(asset, intervalSeconds);
+    if (rows > 0) {
+      postCommitEvent(() -> new AssetDownloadedEvent(asset));
+    }
+    return rows > 0;
   }
 
   /**
@@ -453,6 +516,31 @@ public class AssetStore<T extends AssetDAO>
   }
 
   /**
+   * Purges (hard-deletes) an asset only if it is still trashed. Used by the manual Trash purge to
+   * avoid a read-then-delete race: if the asset is restored between selection and purge, {@code deleted_on}
+   * is cleared, the guarded delete removes 0 rows, and the now-live asset is preserved -- no
+   * {@link AssetDeletedEvent} (and therefore no blob reclamation) fires for the surviving asset.
+   *
+   * @return {@code true} if the asset was purged; {@code false} if it was no longer trashed
+   */
+  @Transactional
+  public boolean purgeDeletedAsset(final Asset asset) {
+    boolean deleted = dao().purgeDeletedAsset(asset);
+
+    // Only fire delete events when a row was actually purged: on a race-lost no-op (the asset was restored
+    // before this ran) we must not fire AssetPreDeleteEvent/AssetDeletedEvent for the surviving live asset,
+    // which would reclaim its blob. Registration order within the transaction is irrelevant -- both hooks
+    // still fire pre-/post-commit, exactly as in deleteAsset.
+    if (deleted) {
+      preCommitEvent(() -> new AssetPreDeleteEvent(asset));
+      asset.component()
+          .ifPresent(component -> dao().updateEntityVersion(internalComponentId(component), clustered));
+      postCommitEvent(() -> new AssetDeletedEvent(asset));
+    }
+    return deleted;
+  }
+
+  /**
    * Deletes the asset located at the given path in the content data store.
    *
    * @param repositoryId the repository containing the asset
@@ -461,7 +549,7 @@ public class AssetStore<T extends AssetDAO>
    */
   @Transactional
   public boolean deletePath(final int repositoryId, final String path) {
-    return dao().readPath(repositoryId, path)
+    return dao().readPath(repositoryId, path, trashAvailable())
         .map(this::deleteAsset)
         .orElse(false);
   }
@@ -479,19 +567,23 @@ public class AssetStore<T extends AssetDAO>
       return 0;
     }
 
-    Collection<Asset> assets = dao().readPathsFromRepository(repositoryId, paths);
+    Collection<Asset> assets = dao().readPathsFromRepository(repositoryId, paths, trashAvailable());
 
     if (assets.isEmpty()) {
       return 0;
     }
 
+    for (Asset asset : assets) {
+      asset.blob(); // force lazy-load blob while the session is open
+    }
     int[] assetIds = assets.stream().mapToInt(InternalIds::internalAssetId).toArray();
+    List<Asset> assetList = new ArrayList<>(assets);
     preCommitEvent(() -> new AssetPrePurgeEvent(repositoryId, assetIds));
-    postCommitEvent(() -> new AssetPurgedEvent(repositoryId, assetIds));
+    postCommitEvent(() -> new AssetPurgedEvent(repositoryId, assetIds, assetList));
 
     int[] componentIds = new int[0];
     if (clustered) {
-      componentIds = Arrays.stream(dao().selectComponentIds(assetIds)).distinct().toArray();
+      componentIds = Arrays.stream(dao().selectComponentIds(assetIds, trashAvailable())).distinct().toArray();
     }
 
     int count = purgeAssets(assetIds);
@@ -534,18 +626,31 @@ public class AssetStore<T extends AssetDAO>
   public int purgeNotRecentlyDownloaded(final int repositoryId, final int daysAgo) {
     int purged = 0;
     while (true) {
-      int[] assetIds = dao().selectNotRecentlyDownloaded(repositoryId, daysAgo, deleteBatchSize());
+      int[] assetIds =
+          dao().selectNotRecentlyDownloaded(repositoryId, daysAgo, deleteBatchSize(), trashAvailable());
       if (assetIds.length == 0) {
         break; // nothing left to purge
       }
-      purged += purgeAssets(assetIds);
-
+      List<Asset> assetsForAudit = readAssetsForAudit(assetIds);
       preCommitEvent(() -> new AssetPrePurgeEvent(repositoryId, assetIds));
-      postCommitEvent(() -> new AssetPurgedEvent(repositoryId, assetIds));
+      purged += purgeAssets(assetIds);
+      postCommitEvent(() -> new AssetPurgedEvent(repositoryId, assetIds, assetsForAudit));
 
       commitChangesSoFar();
     }
     return purged;
+  }
+
+  private List<Asset> readAssetsForAudit(final int[] assetIds) {
+    List<Asset> assets = new ArrayList<>(assetIds.length);
+    for (int assetId : assetIds) {
+      // trashAvailable() always returns false; hard-purge targets are still readable here
+      dao().readAsset(assetId, trashAvailable()).ifPresent(asset -> {
+        asset.blob(); // force lazy-load blob while the session is open
+        assets.add(asset);
+      });
+    }
+    return assets;
   }
 
   /**
@@ -585,14 +690,149 @@ public class AssetStore<T extends AssetDAO>
   }
 
   /**
-   * Checks for existence of asset in all three: <format>_asset, <format>_asset_blob, <format>_component tables
+   * Checks for existence of asset in all three: <format>_asset, <format>_asset_blob, <format>_component tables.
+   * <p>
+   * Delegates with {@code trashAvailable=false} so the {@code deleted_on IS NULL} predicate is omitted, i.e. a
+   * present-but-trashed asset (its {@code deleted_on} is set) counts as existing. This is the behavior required by
+   * the sole caller, blob-store reconciliation (Data Repair): reconcile must NOT treat a trashed asset as a missing
+   * DB record. Filtering trashed rows out here would, on a Trash-enabled instance, make a trashed asset whose blob
+   * is intact read as absent and be classified BLOB_RECORD_MISSING -> RECREATE_RECORDS, which on execute clears
+   * {@code deleted_on} and silently resurrects (un-trashes) content the user deleted (NEXUS-55233).
    *
    * @param blobRef the blob reference
-   * @return {@code true} if asset exists in all three: <format>_asset, <format>_asset_blob, <format>_component tables
+   * @return {@code true} if a matching asset record exists, including one that is currently trashed
    */
   @Transactional
   public Boolean assetRecordsExist(final BlobRef blobRef, final String path, final String repository) {
-    return dao().assetRecordsExist(blobRef, path, repository);
+    return dao().assetRecordsExist(blobRef, path, repository, false);
+  }
+
+  /**
+   * Trashs an asset by marking it with deletion metadata.
+   */
+  @Transactional
+  public void trashAsset(final Asset asset, final String deletedBy) {
+    int assetId = InternalIds.internalAssetId(asset);
+    dao().trashAsset(assetId, deletedBy);
+    postCommitEvent(() -> new AssetDeletedEvent(asset));
+  }
+
+  /**
+   * Restores a trashed asset by clearing deletion metadata.
+   */
+  @Transactional
+  public int undoTrashAsset(final Asset asset) {
+    int assetId = InternalIds.internalAssetId(asset);
+    int restored = dao().undoTrashAsset(assetId);
+    // Only fire the restore event when a row was actually cleared. On a lost restore/purge race the asset was
+    // already purged (0 rows), so firing AssetRestoredEvent -- and its webhook/audit/metadata side effects --
+    // for a now-nonexistent asset would be misleading (NEXUS-55233).
+    if (restored > 0) {
+      postCommitEvent(() -> new AssetRestoredEvent(asset));
+    }
+    return restored;
+  }
+
+  /**
+   * Cascade trashs all assets belonging to a component.
+   */
+  @Transactional
+  public void trashComponentAssets(final Component component, final String deletedBy) {
+    int componentId = internalComponentId(component);
+    dao().trashComponentAssets(componentId, deletedBy);
+  }
+
+  /**
+   * Re-stamps assets individually trashed during a folder delete, aligning their timestamps
+   * with the component so they are hidden in Trash. Preserves true pre-existing individual deletes.
+   */
+  @Transactional
+  public void reTrashComponentAssets(
+      final Component component,
+      final String deletedBy,
+      final OffsetDateTime folderDeleteStarted)
+  {
+    int componentId = internalComponentId(component);
+    dao().reTrashComponentAssets(componentId, deletedBy, folderDeleteStarted);
+  }
+
+  /**
+   * Restores all trashed assets of a component. Under the subsume-all model the component owns every one
+   * of its trashed assets (including any deleted individually before the component), so they are all
+   * restored together with the component -- no timestamp guard, which would strand the earlier-deleted ones.
+   */
+  @Transactional
+  public void undoTrashComponentAssets(final Component component) {
+    int componentId = internalComponentId(component);
+    dao().undoTrashComponentAssets(componentId);
+  }
+
+  /**
+   * Aligns all trashed assets of a component with the component's own deleted_on (see
+   * {@link AssetDAO#alignTrashedAssetsWithComponent}). Used on the last-asset cascade so a component
+   * emptied piece-by-piece is treated as one cascade delete and restores as a whole (NEXUS-53984).
+   */
+  @Transactional
+  public void alignTrashedAssetsWithComponent(final Component component) {
+    int componentId = internalComponentId(component);
+    dao().alignTrashedAssetsWithComponent(componentId);
+  }
+
+  /**
+   * Reads a single trashed asset by its internal ID.
+   */
+  @Transactional
+  public Optional<Asset> readDeletedAsset(final int assetId) {
+    return dao().readDeletedAsset(assetId);
+  }
+
+  /**
+   * Browse trashed assets with optional repository filter.
+   */
+  @Transactional
+  public Continuation<Asset> browseDeletedAssets(
+      @Nullable final Integer repositoryId,
+      final int limit,
+      @Nullable final String continuationToken)
+  {
+    return dao().browseDeletedAssets(repositoryId, limit, continuationToken);
+  }
+
+  /**
+   * Browse all trashed assets including cascade-deleted ones (see
+   * {@link AssetDAO#browseAllDeletedAssets}). Used by format GC to protect content still referenced by
+   * trashed (restorable) components.
+   */
+  @Transactional
+  public Continuation<Asset> browseAllDeletedAssets(
+      @Nullable final Integer repositoryId,
+      final int limit,
+      @Nullable final String continuationToken)
+  {
+    // NEXUS-54969: unlike the other trash store methods (only reached from the trash plugin or
+    // the flag-gated DeleteFolderServiceImpl branch), this is called by Docker/OCI format GC on EVERY run,
+    // independent of the trash feature flag. With trash disabled the deleted_on column may not
+    // exist, so short-circuit here to avoid a "column deleted_on does not exist" failure during GC.
+    if (!trashAvailable()) {
+      return emptyContinuation();
+    }
+    return dao().browseAllDeletedAssets(repositoryId, limit, continuationToken);
+  }
+
+  /**
+   * Count trashed assets with optional repository filter.
+   */
+  @Transactional
+  public int countDeletedAssets(@Nullable final Integer repositoryId) {
+    return dao().countDeletedAssets(repositoryId);
+  }
+
+  /**
+   * Hard-delete assets that were trashed before the given cutoff.
+   */
+  @Transactional
+  public int purgeDeletedAssetsBefore(final OffsetDateTime cutoff) {
+    return dao().purgeDeletedAssetsBefore(cutoff, deleteBatchSize());
   }
 
   private int purgeAssets(final int[] assetIds) {
@@ -602,6 +842,24 @@ public class AssetStore<T extends AssetDAO>
     }
     else {
       return dao().purgeSelectedAssets(assetIds, clustered);
+    }
+  }
+
+  /**
+   * Empty {@link Continuation} returned by the deleted-asset browse methods when trash is disabled
+   * (NEXUS-54969), so callers iterate zero results without issuing SQL that references {@code deleted_on}.
+   */
+  private static Continuation<Asset> emptyContinuation() {
+    return new EmptyContinuation<>();
+  }
+
+  private static final class EmptyContinuation<E>
+      extends ArrayList<E>
+      implements Continuation<E>
+  {
+    @Override
+    public String nextContinuationToken() {
+      return null;
     }
   }
 }

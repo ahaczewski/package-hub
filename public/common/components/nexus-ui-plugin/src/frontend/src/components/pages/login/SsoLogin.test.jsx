@@ -13,11 +13,16 @@
 
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { ExtJS } from '@sonatype/nexus-ui-plugin';
+import { ExtJS } from '../../../interface/ExtJS';
 import { useRouter } from '@uirouter/react';
 import SsoLogin from './SsoLogin';
 
-jest.mock('@sonatype/nexus-ui-plugin');
+jest.mock('../../../interface/ExtJS', () => ({
+  ExtJS: {
+    useState: jest.fn(),
+    state: jest.fn(),
+  },
+}));
 jest.mock('@uirouter/react');
 
 describe('SsoLogin', () => {
@@ -45,6 +50,8 @@ describe('SsoLogin', () => {
       writable: true
     });
 
+    mockRouterParams.returnTo = undefined;
+    sessionStorage.clear();
     jest.clearAllMocks();
   });
 
@@ -53,7 +60,8 @@ describe('SsoLogin', () => {
       mockUseState
         .mockReturnValueOnce(true)  // samlEnabled
         .mockReturnValueOnce(false) // oauth2Enabled
-        .mockReturnValueOnce('/');  // contextPath
+        .mockReturnValueOnce('/')   // contextPath
+        .mockReturnValueOnce(false); // isCloud
 
       render(<SsoLogin />);
       expect(screen.getByRole('button', { name: /continue with sso/i })).toBeInTheDocument();
@@ -63,7 +71,8 @@ describe('SsoLogin', () => {
       mockUseState
         .mockReturnValueOnce(false) // samlEnabled
         .mockReturnValueOnce(true)  // oauth2Enabled
-        .mockReturnValueOnce('/');  // contextPath
+        .mockReturnValueOnce('/')   // contextPath
+        .mockReturnValueOnce(false); // isCloud
 
       render(<SsoLogin />);
       expect(screen.getByRole('button', { name: /continue with sso/i })).toBeInTheDocument();
@@ -71,9 +80,10 @@ describe('SsoLogin', () => {
 
     it('renders button when both SAML and OAuth2 are enabled', () => {
       mockUseState
-        .mockReturnValueOnce(true) // samlEnabled
-        .mockReturnValueOnce(true) // oauth2Enabled
-        .mockReturnValueOnce('/');  // contextPath
+        .mockReturnValueOnce(true)  // samlEnabled
+        .mockReturnValueOnce(true)  // oauth2Enabled
+        .mockReturnValueOnce('/')   // contextPath
+        .mockReturnValueOnce(false); // isCloud
 
       render(<SsoLogin />);
       expect(screen.getByRole('button', { name: /continue with sso/i })).toBeInTheDocument();
@@ -85,7 +95,8 @@ describe('SsoLogin', () => {
       mockUseState
         .mockReturnValueOnce(true)  // samlEnabled
         .mockReturnValueOnce(false) // oauth2Enabled
-        .mockReturnValueOnce('/');  // contextPath
+        .mockReturnValueOnce('/')   // contextPath
+        .mockReturnValueOnce(false); // isCloud
     });
 
     it('has correct attributes', () => {
@@ -94,12 +105,24 @@ describe('SsoLogin', () => {
 
       expect(button).toHaveAttribute('type', 'button');
       expect(button).toHaveAttribute('data-analytics-id', 'nxrm-login-sso');
-      expect(button).toHaveClass('sso-login-button');
+      expect(button).toHaveClass('login-submit');
     });
 
-    it('displays correct text when not loading', () => {
+    it('displays correct text when not loading (self-hosted)', () => {
       render(<SsoLogin />);
       expect(screen.getByText('Continue with SSO')).toBeInTheDocument();
+    });
+
+    it('displays "Login" text in cloud environment', () => {
+      mockUseState.mockReset();
+      mockUseState
+        .mockReturnValueOnce(true)  // samlEnabled
+        .mockReturnValueOnce(false) // oauth2Enabled
+        .mockReturnValueOnce('/')   // contextPath
+        .mockReturnValueOnce(true); // isCloud
+
+      render(<SsoLogin />);
+      expect(screen.getByText('Login')).toBeInTheDocument();
     });
   });
 
@@ -108,7 +131,8 @@ describe('SsoLogin', () => {
       mockUseState
         .mockReturnValueOnce(true)  // samlEnabled
         .mockReturnValueOnce(false) // oauth2Enabled
-        .mockReturnValueOnce('/');  // contextPath
+        .mockReturnValueOnce('/')   // contextPath
+        .mockReturnValueOnce(false); // isCloud
       mockRouterParams.returnTo = undefined;
 
       render(<SsoLogin />);
@@ -123,9 +147,10 @@ describe('SsoLogin', () => {
 
     it('redirects to /saml with hash parameter', async () => {
       mockUseState
-          .mockReturnValueOnce(true)  // samlEnabled
-          .mockReturnValueOnce(false) // oauth2Enabled
-          .mockReturnValueOnce('/');  // contextPath
+        .mockReturnValueOnce(true)  // samlEnabled
+        .mockReturnValueOnce(false) // oauth2Enabled
+        .mockReturnValueOnce('/')   // contextPath
+        .mockReturnValueOnce(false); // isCloud
       mockRouterParams.returnTo = '#admin/repository/repositories';
 
       render(<SsoLogin />);
@@ -140,9 +165,10 @@ describe('SsoLogin', () => {
 
     it('redirects to context path + /saml when context path is set', async () => {
       mockUseState
-          .mockReturnValueOnce(true)      // samlEnabled
-          .mockReturnValueOnce(false)     // oauth2Enabled
-          .mockReturnValueOnce('/nexus'); // contextPath
+        .mockReturnValueOnce(true)      // samlEnabled
+        .mockReturnValueOnce(false)     // oauth2Enabled
+        .mockReturnValueOnce('/nexus')  // contextPath
+        .mockReturnValueOnce(false);    // isCloud
       mockRouterParams.returnTo = undefined;
 
       render(<SsoLogin />);
@@ -157,9 +183,10 @@ describe('SsoLogin', () => {
 
     it('redirects to context path + /saml with hash parameter when context path is set', async () => {
       mockUseState
-          .mockReturnValueOnce(true)      // samlEnabled
-          .mockReturnValueOnce(false)     // oauth2Enabled
-          .mockReturnValueOnce('/nexus'); // contextPath
+        .mockReturnValueOnce(true)      // samlEnabled
+        .mockReturnValueOnce(false)     // oauth2Enabled
+        .mockReturnValueOnce('/nexus')  // contextPath
+        .mockReturnValueOnce(false);    // isCloud
       mockRouterParams.returnTo = '#admin/repository/repositories';
 
       render(<SsoLogin />);
@@ -178,7 +205,8 @@ describe('SsoLogin', () => {
       mockUseState
         .mockReturnValueOnce(false) // samlEnabled
         .mockReturnValueOnce(true)  // oauth2Enabled
-        .mockReturnValueOnce('/');  // contextPath
+        .mockReturnValueOnce('/')   // contextPath
+        .mockReturnValueOnce(false); // isCloud
       mockRouterParams.returnTo = undefined;
 
       render(<SsoLogin />);
@@ -193,9 +221,10 @@ describe('SsoLogin', () => {
 
     it('redirects to /oidc/login with hash parameter', async () => {
       mockUseState
-          .mockReturnValueOnce(false) // samlEnabled
-          .mockReturnValueOnce(true)  // oauth2Enabled
-          .mockReturnValueOnce('/');  // contextPath
+        .mockReturnValueOnce(false) // samlEnabled
+        .mockReturnValueOnce(true)  // oauth2Enabled
+        .mockReturnValueOnce('/')   // contextPath
+        .mockReturnValueOnce(false); // isCloud
       mockRouterParams.returnTo = '#admin/repository/repositories';
 
       render(<SsoLogin />);
@@ -210,9 +239,10 @@ describe('SsoLogin', () => {
 
     it('redirects to context path + /oidc/login when context path is set', async () => {
       mockUseState
-          .mockReturnValueOnce(false)     // samlEnabled
-          .mockReturnValueOnce(true)      // oauth2Enabled
-          .mockReturnValueOnce('/nexus'); // contextPath
+        .mockReturnValueOnce(false)     // samlEnabled
+        .mockReturnValueOnce(true)      // oauth2Enabled
+        .mockReturnValueOnce('/nexus')  // contextPath
+        .mockReturnValueOnce(false);    // isCloud
       mockRouterParams.returnTo = undefined;
 
       render(<SsoLogin />);
@@ -227,9 +257,10 @@ describe('SsoLogin', () => {
 
     it('redirects to context path + /oidc/login with hash parameter when context path is set', async () => {
       mockUseState
-          .mockReturnValueOnce(false)     // samlEnabled
-          .mockReturnValueOnce(true)      // oauth2Enabled
-          .mockReturnValueOnce('/nexus'); // contextPath
+        .mockReturnValueOnce(false)     // samlEnabled
+        .mockReturnValueOnce(true)      // oauth2Enabled
+        .mockReturnValueOnce('/nexus')  // contextPath
+        .mockReturnValueOnce(false);    // isCloud
       mockRouterParams.returnTo = '#admin/repository/repositories';
 
       render(<SsoLogin />);
@@ -246,9 +277,10 @@ describe('SsoLogin', () => {
   describe('SAML priority', () => {
     it('prefers SAML when both SAML and OAuth2 are enabled', async () => {
       mockUseState
-        .mockReturnValueOnce(true) // samlEnabled
-        .mockReturnValueOnce(true) // oauth2Enabled
-        .mockReturnValueOnce('/');  // contextPath
+        .mockReturnValueOnce(true)  // samlEnabled
+        .mockReturnValueOnce(true)  // oauth2Enabled
+        .mockReturnValueOnce('/')   // contextPath
+        .mockReturnValueOnce(false); // isCloud
       mockRouterParams.returnTo = undefined;
 
       render(<SsoLogin />);
@@ -262,12 +294,158 @@ describe('SsoLogin', () => {
     });
   });
 
+  describe('default-to-preview return target', () => {
+    it('injects preview hash when defaultToPreviewUi and loggedInEnabled are enabled and no returnTo', async () => {
+      mockUseState
+        .mockReturnValueOnce(true)   // samlEnabled
+        .mockReturnValueOnce(false)  // oauth2Enabled
+        .mockReturnValueOnce('/')    // contextPath
+        .mockReturnValueOnce(false); // isCloud
+      mockRouterParams.returnTo = undefined;
+      mockState.mockReturnValue({
+        getValue: (key, def) => ({ defaultToPreviewUi: true, loggedInEnabled: true }[key] ?? def)
+      });
+
+      render(<SsoLogin />);
+      fireEvent.click(screen.getByRole('button'));
+
+      const expectedHash = encodeURIComponent(btoa('#preview/browse/welcome'));
+      await waitFor(() => {
+        expect(window.location.assign).toHaveBeenCalledWith(`/saml?hash=${expectedHash}`);
+      });
+    });
+
+    it('clears a stale user_requested_legacy flag and injects preview hash', async () => {
+      sessionStorage.setItem('user_requested_legacy', 'true');
+      mockUseState
+        .mockReturnValueOnce(true)   // samlEnabled
+        .mockReturnValueOnce(false)  // oauth2Enabled
+        .mockReturnValueOnce('/')    // contextPath
+        .mockReturnValueOnce(false); // isCloud
+      mockRouterParams.returnTo = undefined;
+      mockState.mockReturnValue({
+        getValue: (key, def) => ({ defaultToPreviewUi: true, loggedInEnabled: true }[key] ?? def)
+      });
+
+      render(<SsoLogin />);
+      fireEvent.click(screen.getByRole('button'));
+
+      const expectedHash = encodeURIComponent(btoa('#preview/browse/welcome'));
+      await waitFor(() => {
+        expect(window.location.assign).toHaveBeenCalledWith(`/saml?hash=${expectedHash}`);
+      });
+      expect(sessionStorage.getItem('user_requested_legacy')).toBeNull();
+    });
+
+    it('overrides a Classic landing returnTo with the preview hash when defaultToPreviewUi is on', async () => {
+      mockUseState
+        .mockReturnValueOnce(true)   // samlEnabled
+        .mockReturnValueOnce(false)  // oauth2Enabled
+        .mockReturnValueOnce('/')    // contextPath
+        .mockReturnValueOnce(false); // isCloud
+      mockRouterParams.returnTo = btoa('#browse/welcome');
+      mockState.mockReturnValue({
+        getValue: (key, def) => ({ defaultToPreviewUi: true, loggedInEnabled: true }[key] ?? def)
+      });
+
+      render(<SsoLogin />);
+      fireEvent.click(screen.getByRole('button'));
+
+      const expectedHash = encodeURIComponent(btoa('#preview/browse/welcome'));
+      await waitFor(() => {
+        expect(window.location.assign).toHaveBeenCalledWith(`/saml?hash=${expectedHash}`);
+      });
+    });
+
+    it('preserves a Classic deep-link returnTo even when defaultToPreviewUi is on', async () => {
+      mockUseState
+        .mockReturnValueOnce(true)   // samlEnabled
+        .mockReturnValueOnce(false)  // oauth2Enabled
+        .mockReturnValueOnce('/')    // contextPath
+        .mockReturnValueOnce(false); // isCloud
+      const deepLink = btoa('#admin/security/users');
+      mockRouterParams.returnTo = deepLink;
+      mockState.mockReturnValue({
+        getValue: (key, def) => ({ defaultToPreviewUi: true, loggedInEnabled: true }[key] ?? def)
+      });
+
+      render(<SsoLogin />);
+      fireEvent.click(screen.getByRole('button'));
+
+      const expectedHash = encodeURIComponent(deepLink);
+      await waitFor(() => {
+        expect(window.location.assign).toHaveBeenCalledWith(`/saml?hash=${expectedHash}`);
+      });
+    });
+
+    it('honors a preview returnTo instead of overriding it', async () => {
+      mockUseState
+        .mockReturnValueOnce(true)   // samlEnabled
+        .mockReturnValueOnce(false)  // oauth2Enabled
+        .mockReturnValueOnce('/')    // contextPath
+        .mockReturnValueOnce(false); // isCloud
+      const previewReturnTo = btoa('#preview/admin/repository/repositories');
+      mockRouterParams.returnTo = previewReturnTo;
+      mockState.mockReturnValue({
+        getValue: (key, def) => ({ defaultToPreviewUi: true, loggedInEnabled: true }[key] ?? def)
+      });
+
+      render(<SsoLogin />);
+      fireEvent.click(screen.getByRole('button'));
+
+      const expectedHash = encodeURIComponent(previewReturnTo);
+      await waitFor(() => {
+        expect(window.location.assign).toHaveBeenCalledWith(`/saml?hash=${expectedHash}`);
+      });
+    });
+
+    it('does NOT inject preview hash when loggedInEnabled is off', async () => {
+      mockUseState
+        .mockReturnValueOnce(true)   // samlEnabled
+        .mockReturnValueOnce(false)  // oauth2Enabled
+        .mockReturnValueOnce('/')    // contextPath
+        .mockReturnValueOnce(false); // isCloud
+      mockRouterParams.returnTo = undefined;
+      mockState.mockReturnValue({
+        getValue: (key, def) => ({ defaultToPreviewUi: true, loggedInEnabled: false }[key] ?? def)
+      });
+
+      render(<SsoLogin />);
+      fireEvent.click(screen.getByRole('button'));
+
+      await waitFor(() => {
+        expect(window.location.assign).toHaveBeenCalledWith('/saml?');
+      });
+    });
+
+    it('preserves an explicit returnTo when defaultToPreviewUi is off', async () => {
+      mockUseState
+        .mockReturnValueOnce(true)   // samlEnabled
+        .mockReturnValueOnce(false)  // oauth2Enabled
+        .mockReturnValueOnce('/')    // contextPath
+        .mockReturnValueOnce(false); // isCloud
+      mockRouterParams.returnTo = '#admin/repository/repositories';
+      mockState.mockReturnValue({
+        getValue: (key, def) => ({ defaultToPreviewUi: false, loggedInEnabled: true }[key] ?? def)
+      });
+
+      render(<SsoLogin />);
+      fireEvent.click(screen.getByRole('button'));
+
+      await waitFor(() => {
+        expect(window.location.assign).toHaveBeenCalledWith('/saml?hash=%23admin%2Frepository%2Frepositories');
+      });
+    });
+
+  });
+
   describe('accessibility', () => {
     beforeEach(() => {
       mockUseState
         .mockReturnValueOnce(true)  // samlEnabled
         .mockReturnValueOnce(false) // oauth2Enabled
-        .mockReturnValueOnce('/');  // contextPath
+        .mockReturnValueOnce('/')   // contextPath
+        .mockReturnValueOnce(false); // isCloud
     });
 
     it('is keyboard accessible', () => {
@@ -285,7 +463,8 @@ describe('SsoLogin', () => {
       mockUseState
         .mockReturnValueOnce(true)  // samlEnabled
         .mockReturnValueOnce(false) // oauth2Enabled
-        .mockReturnValueOnce('/');  // contextPath
+        .mockReturnValueOnce('/')   // contextPath
+        .mockReturnValueOnce(false); // isCloud
     });
 
     it('has analytics attribute', () => {
@@ -302,7 +481,8 @@ describe('SsoLogin', () => {
       mockUseState
         .mockReturnValueOnce(true)  // samlEnabled
         .mockReturnValueOnce(false) // oauth2Enabled
-        .mockReturnValueOnce('/');  // contextPath
+        .mockReturnValueOnce('/')   // contextPath
+        .mockReturnValueOnce(false); // isCloud
 
       render(<SsoLogin />);
       const button = screen.getByRole('button');
@@ -317,7 +497,8 @@ describe('SsoLogin', () => {
       mockUseState
         .mockReturnValueOnce(true)  // samlEnabled
         .mockReturnValueOnce(false) // oauth2Enabled
-        .mockReturnValueOnce('/');  // contextPath
+        .mockReturnValueOnce('/')   // contextPath
+        .mockReturnValueOnce(false); // isCloud
 
       render(<SsoLogin />);
       const button = screen.getByRole('button');
@@ -335,9 +516,10 @@ describe('SsoLogin', () => {
   describe('edge cases', () => {
     it('handles returnTo with special characters', async () => {
       mockUseState
-          .mockReturnValueOnce(true)  // samlEnabled
-          .mockReturnValueOnce(false) // oauth2Enabled
-          .mockReturnValueOnce('/');  // contextPath
+        .mockReturnValueOnce(true)  // samlEnabled
+        .mockReturnValueOnce(false) // oauth2Enabled
+        .mockReturnValueOnce('/')   // contextPath
+        .mockReturnValueOnce(false); // isCloud
 
       useRouter.mockReturnValue({
         globals: {
@@ -363,7 +545,8 @@ describe('SsoLogin', () => {
       mockUseState
         .mockReturnValueOnce(true)  // samlEnabled
         .mockReturnValueOnce(false) // oauth2Enabled
-        .mockReturnValueOnce('/');  // contextPath
+        .mockReturnValueOnce('/')   // contextPath
+        .mockReturnValueOnce(false); // isCloud
     });
 
     it('always focuses button on mount', async () => {

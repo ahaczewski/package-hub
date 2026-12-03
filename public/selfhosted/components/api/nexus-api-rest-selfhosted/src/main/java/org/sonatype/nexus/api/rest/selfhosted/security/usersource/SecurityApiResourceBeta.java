@@ -14,15 +14,14 @@ package org.sonatype.nexus.api.rest.selfhosted.security.usersource;
 
 import java.util.List;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import javax.ws.rs.Path;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.ws.rs.Path;
 
 import org.sonatype.nexus.rest.APIConstants;
 import org.sonatype.nexus.security.internal.rest.SecurityApiConstants;
 import org.sonatype.nexus.security.user.UserManager;
 
-import io.swagger.annotations.Api;
+import io.swagger.v3.oas.annotations.Hidden;
 
 import org.springframework.stereotype.Component;
 
@@ -30,16 +29,15 @@ import org.springframework.stereotype.Component;
  * @since 3.26
  * @deprecated beta prefix is being phased out, prefer starting new APIs with {@link APIConstants#V1_API_PREFIX} instead
  */
-@Api(hidden = true)
+@Hidden
 @Component
-@Singleton
 @Path(SecurityApiConstants.BETA_RESOURCE_URI)
 @Deprecated
 public class SecurityApiResourceBeta
     extends SecurityApiResource
 {
 
-  @Inject
+  @Autowired
   public SecurityApiResourceBeta(final List<UserManager> userManagersList) {
     super(userManagersList);
   }

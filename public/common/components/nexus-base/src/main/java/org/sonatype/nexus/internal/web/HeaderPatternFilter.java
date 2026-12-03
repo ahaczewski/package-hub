@@ -21,25 +21,24 @@ import java.util.Properties;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
-import javax.servlet.Filter;
-import javax.servlet.FilterChain;
-import javax.servlet.FilterConfig;
-import javax.servlet.ServletException;
-import javax.servlet.ServletRequest;
-import javax.servlet.ServletResponse;
-import javax.servlet.annotation.WebFilter;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.Filter;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.FilterConfig;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
+import jakarta.servlet.annotation.WebFilter;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.app.WebFilterPriority;
 
-import com.google.common.base.Joiner;
 import com.google.common.base.Strings;
 import com.google.common.collect.ImmutableMap;
-import jakarta.inject.Singleton;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Filter for sanitizing http header values
@@ -49,11 +48,10 @@ import org.springframework.stereotype.Component;
 @Order(WebFilterPriority.WEB)
 @WebFilter("/*")
 @Component
-@Singleton
 public class HeaderPatternFilter
-    extends ComponentSupport
     implements Filter
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
 
   private static final String PATTERNS_PROPERTIES_FILE = "http-headers-patterns.properties";
 
@@ -94,7 +92,7 @@ public class HeaderPatternFilter
       for (Entry<String, Pattern> entry : validHeaderPatterns.entrySet()) {
         if (checkForBadHeader(httpRequest.getHeaders(entry.getKey()), entry.getValue())) {
           log.warn("rejecting request from {} due to invalid header '{}: {}'", request.getRemoteHost(), entry.getKey(),
-              Joiner.on(",").join(Collections.list(httpRequest.getHeaders(entry.getKey()))));
+              String.join(",", Collections.list(httpRequest.getHeaders(entry.getKey()))));
           httpResponse.setStatus(HttpServletResponse.SC_BAD_REQUEST);
           return;
         }

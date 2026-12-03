@@ -13,11 +13,9 @@
 package org.sonatype.nexus.internal.provisioning;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 
-import org.sonatype.goodies.common.ComponentSupport;
-import org.sonatype.goodies.common.Time;
+import org.sonatype.nexus.common.time.Time;
 import org.sonatype.nexus.CoreApi;
 import org.sonatype.nexus.capability.CapabilityRegistry;
 import org.sonatype.nexus.common.entity.EntityHelper;
@@ -36,9 +34,11 @@ import org.sonatype.nexus.internal.capability.DefaultCapabilityReference;
 import org.sonatype.nexus.security.UserIdHelper;
 
 import com.google.common.collect.ImmutableMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.httpclient.config.AuthenticationConfiguration.AUTHENTICATION_CONFIGURATION;
 import org.springframework.stereotype.Component;
 
@@ -46,31 +46,31 @@ import org.springframework.stereotype.Component;
  * @since 3.0
  */
 @Component
-@Singleton
 public class CoreApiImpl
-    extends ComponentSupport
     implements CoreApi
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final CapabilityRegistry capabilityRegistry;
 
   private final HttpClientManager httpClientManager;
 
   private final SecretsService secretsService;
 
-  @Inject
+  @Autowired
   public CoreApiImpl(
       final CapabilityRegistry capabilityRegistry,
       final HttpClientManager httpClientManager,
       final SecretsService secretsService)
   {
-    this.capabilityRegistry = checkNotNull(capabilityRegistry);
-    this.httpClientManager = checkNotNull(httpClientManager);
-    this.secretsService = checkNotNull(secretsService);
+    this.capabilityRegistry = requireNonNull(capabilityRegistry);
+    this.httpClientManager = requireNonNull(httpClientManager);
+    this.secretsService = requireNonNull(secretsService);
   }
 
   @Override
   public void baseUrl(final String url) {
-    checkNotNull(url);
+    requireNonNull(url);
     DefaultCapabilityReference existing = (DefaultCapabilityReference) capabilityRegistry.getAll()
         .stream()
         .filter(
@@ -111,7 +111,7 @@ public class CoreApiImpl
 
   @Override
   public void userAgentCustomization(final String userAgentSuffix) {
-    checkNotNull(userAgentSuffix);
+    requireNonNull(userAgentSuffix);
     HttpClientConfiguration configuration = detachedConfiguration();
     connection(configuration).setUserAgentSuffix(userAgentSuffix);
     httpClientManager.setConfiguration(configuration);
@@ -135,17 +135,17 @@ public class CoreApiImpl
 
   @Override
   public void httpProxy(final String host, final int port) {
-    checkNotNull(host);
+    requireNonNull(host);
     checkPort(port);
     configureProxy(host, port, false, null, null);
   }
 
   @Override
   public void httpProxyWithBasicAuth(final String host, final int port, final String username, final String password) {
-    checkNotNull(host);
+    requireNonNull(host);
     checkPort(port);
-    checkNotNull(username);
-    checkNotNull(password);
+    requireNonNull(username);
+    requireNonNull(password);
     UsernameAuthenticationConfiguration config = new UsernameAuthenticationConfiguration();
     config.setUsername(username);
     final Secret secret = encrypt(password);
@@ -166,12 +166,12 @@ public class CoreApiImpl
       final String ntlmHost,
       final String domain)
   {
-    checkNotNull(host);
+    requireNonNull(host);
     checkPort(port);
-    checkNotNull(username);
-    checkNotNull(password);
-    checkNotNull(ntlmHost);
-    checkNotNull(domain);
+    requireNonNull(username);
+    requireNonNull(password);
+    requireNonNull(ntlmHost);
+    requireNonNull(domain);
     NtlmAuthenticationConfiguration config = new NtlmAuthenticationConfiguration();
     config.setUsername(username);
     final Secret secret = encrypt(password);
@@ -192,17 +192,17 @@ public class CoreApiImpl
 
   @Override
   public void httpsProxy(final String host, final int port) {
-    checkNotNull(host);
+    requireNonNull(host);
     checkPort(port);
     configureProxy(host, port, true, null, null);
   }
 
   @Override
   public void httpsProxyWithBasicAuth(final String host, final int port, final String username, final String password) {
-    checkNotNull(host);
+    requireNonNull(host);
     checkPort(port);
-    checkNotNull(username);
-    checkNotNull(password);
+    requireNonNull(username);
+    requireNonNull(password);
     UsernameAuthenticationConfiguration config = new UsernameAuthenticationConfiguration();
     config.setUsername(username);
     final Secret secret = encrypt(password);
@@ -219,12 +219,12 @@ public class CoreApiImpl
       final String ntlmHost,
       final String domain)
   {
-    checkNotNull(host);
+    requireNonNull(host);
     checkPort(port);
-    checkNotNull(username);
-    checkNotNull(password);
-    checkNotNull(ntlmHost);
-    checkNotNull(domain);
+    requireNonNull(username);
+    requireNonNull(password);
+    requireNonNull(ntlmHost);
+    requireNonNull(domain);
     NtlmAuthenticationConfiguration config = new NtlmAuthenticationConfiguration();
     config.setUsername(username);
     final Secret secret = encrypt(password);

@@ -20,15 +20,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.stream.Collectors;
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.nexus.common.app.ApplicationDirectories;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.sonatype.nexus.bootstrap.entrypoint.configuration.ApplicationDirectories;
 import org.sonatype.nexus.common.app.ManagedLifecycle;
 import org.sonatype.nexus.common.entity.Continuation;
-import org.sonatype.nexus.common.event.EventManager;
 import org.sonatype.nexus.common.log.LoggerLevel;
-import org.sonatype.nexus.common.log.LoggerOverridesReloadEvent;
 import org.sonatype.nexus.internal.log.overrides.LogbackLoggerOverridesSupport;
 import org.sonatype.nexus.internal.log.LoggerOverrides;
 
@@ -37,7 +33,7 @@ import com.google.common.collect.ImmutableMap;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Primary;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.app.FeatureFlags.DATASTORE_CLUSTERED_ENABLED;
 import static org.sonatype.nexus.common.app.ManagedLifecycle.Phase.STORAGE;
 import org.springframework.stereotype.Component;
@@ -46,7 +42,6 @@ import org.springframework.stereotype.Component;
  * {@link LoggerOverrides} datastore implementation.
  */
 @Component
-@Singleton
 @Primary
 @ManagedLifecycle(phase = STORAGE)
 @ConditionalOnProperty(name = DATASTORE_CLUSTERED_ENABLED, havingValue = "true")
@@ -56,21 +51,17 @@ public class DatastoreLoggerOverrides
 {
   private final LoggingOverridesStore loggingLevelsStore;
 
-  private final EventManager eventManager;
-
   private final Map<String, LoggerLevel> loggerLevels = new ConcurrentHashMap<>();
 
   private final ReentrantReadWriteLock loggerLevelsLock = new ReentrantReadWriteLock();
 
-  @Inject
+  @Autowired
   public DatastoreLoggerOverrides(
       final ApplicationDirectories appDirectories,
-      final LoggingOverridesStore loggingLevelsStore,
-      final EventManager eventManager)
+      final LoggingOverridesStore loggingLevelsStore)
   {
     super(appDirectories);
-    this.loggingLevelsStore = checkNotNull(loggingLevelsStore);
-    this.eventManager = checkNotNull(eventManager);
+    this.loggingLevelsStore = requireNonNull(loggingLevelsStore);
   }
 
   @Override
@@ -90,6 +81,7 @@ public class DatastoreLoggerOverrides
   @Override
   protected void doStart() throws Exception {
     log.debug("Load overrides from datastore");
+    load();
     syncWithDBAndGet();
 
     // if override level is loaded from xml file but not presented in db - migrate it
@@ -100,8 +92,10 @@ public class DatastoreLoggerOverrides
         .map(entry -> new LoggingOverridesData(entry.getKey(), entry.getValue().toString()))
         .collect(Collectors.toList());
 
-    // notify overrides were reloaded
-    eventManager.post(new LoggerOverridesReloadEvent());
+    // Apply the freshly-synced overrides to logback directly, at this (STORAGE) phase. The store owns
+    // both loading and applying its overrides; it does not depend on LogbackLogManager or the EventManager
+    // (which is not available until EVENTS).
+    applyToLogback(loggerLevels);
 
     levelsMigrateToDb.forEach(loggingLevelsStore::create);
   }
@@ -109,10 +103,14 @@ public class DatastoreLoggerOverrides
   @Override
   public Map<String, LoggerLevel> syncWithDBAndGet() {
     loggerLevelsLock.writeLock().lock();
-    Continuation<LoggingOverridesData> levels = loggingLevelsStore.readRecords();
-    levels.forEach(data -> loggerLevels.put(data.getName(), LoggerLevel.valueOf(data.getLevel())));
-    loggerLevelsLock.writeLock().unlock();
-    return loggerLevels;
+    try {
+      Continuation<LoggingOverridesData> levels = loggingLevelsStore.readRecords();
+      levels.forEach(data -> loggerLevels.put(data.getName(), LoggerLevel.valueOf(data.getLevel())));
+      return loggerLevels;
+    }
+    finally {
+      loggerLevelsLock.writeLock().unlock();
+    }
   }
 
   @Override

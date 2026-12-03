@@ -31,9 +31,9 @@ import org.sonatype.nexus.repository.content.event.repository.ContentRepositoryP
 import org.sonatype.nexus.repository.content.facet.ContentFacetFinder;
 import org.sonatype.nexus.transaction.Transactional;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.repository.content.AttributesHelper.applyAttributeChange;
 
 /**
@@ -46,7 +46,7 @@ public class ContentRepositoryStore<T extends ContentRepositoryDAO>
 {
   private ContentFacetFinder contentFacetFinder;
 
-  @Inject
+  @Autowired
   public ContentRepositoryStore(
       final DataSessionSupplier sessionSupplier,
       final ContentFacetFinder contentFacetFinder,
@@ -54,7 +54,7 @@ public class ContentRepositoryStore<T extends ContentRepositoryDAO>
       final Class<T> daoClass)
   {
     super(sessionSupplier, contentStoreName, daoClass);
-    this.contentFacetFinder = checkNotNull(contentFacetFinder);
+    this.contentFacetFinder = requireNonNull(contentFacetFinder);
   }
 
   /**
@@ -111,7 +111,7 @@ public class ContentRepositoryStore<T extends ContentRepositoryDAO>
         contentFacetFinder.findRepository(this.format, contentRepository)
             .ifPresent(repository -> {
               String repoName = repository.getName();
-              postCommitEvent(() -> new ContentRepositoryAttributesDesEvent(repoName));
+              postCommitEvent(() -> new ContentRepositoryAttributesDesEvent(repoName, key));
             });
       }
     });

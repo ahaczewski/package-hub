@@ -14,7 +14,7 @@ package org.sonatype.nexus.repository.rest.api.model;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import io.swagger.annotations.ApiModelProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * REST API model for attributes applying to components.
@@ -23,14 +23,12 @@ import io.swagger.annotations.ApiModelProperty;
  */
 public class ComponentAttributes
 {
-  @ApiModelProperty(
-      value = "Components in this repository count as proprietary for namespace conflict attacks (requires Sonatype Nexus Firewall)")
+  @Schema(
+      description = "Components in this repository count as proprietary for namespace conflict attacks (requires Sonatype Nexus Firewall)")
   protected Boolean proprietaryComponents;
 
   @JsonCreator
-  public ComponentAttributes(
-      @JsonProperty(value = "proprietaryComponents", defaultValue = "false") final Boolean proprietaryComponents)
-  {
+  public ComponentAttributes(@JsonProperty(value = "proprietaryComponents") final Boolean proprietaryComponents) {
     this.proprietaryComponents = proprietaryComponents;
   }
 

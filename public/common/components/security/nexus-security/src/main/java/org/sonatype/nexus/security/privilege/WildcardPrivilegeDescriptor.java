@@ -14,22 +14,23 @@ package org.sonatype.nexus.security.privilege;
 
 import java.util.List;
 
-import jakarta.inject.Singleton;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response.Status;
 
-import org.sonatype.goodies.i18n.I18N;
-import org.sonatype.goodies.i18n.MessageBundle;
+import org.sonatype.nexus.common.i18n.I18N;
+import org.sonatype.nexus.common.i18n.MessageBundle;
 import org.sonatype.nexus.formfields.FormField;
 import org.sonatype.nexus.formfields.StringTextFormField;
+import org.sonatype.nexus.rest.WebApplicationMessageException;
 import org.sonatype.nexus.security.authz.WildcardPermission2;
 import org.sonatype.nexus.security.config.CPrivilege;
 import org.sonatype.nexus.security.config.CPrivilegeBuilder;
 import org.sonatype.nexus.security.privilege.rest.ApiPrivilegeWildcard;
 import org.sonatype.nexus.security.privilege.rest.ApiPrivilegeWildcardRequest;
 
-import com.google.common.collect.ImmutableList;
 import org.apache.shiro.authz.Permission;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Qualifier;
 
@@ -41,7 +42,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
  */
 @Component
 @Qualifier(WildcardPrivilegeDescriptor.TYPE)
-@Singleton
 public class WildcardPrivilegeDescriptor
     extends PrivilegeDescriptorSupport<ApiPrivilegeWildcard, ApiPrivilegeWildcardRequest>
 {
@@ -68,7 +68,7 @@ public class WildcardPrivilegeDescriptor
 
   public WildcardPrivilegeDescriptor() {
     super(TYPE);
-    this.formFields = ImmutableList.of(
+    this.formFields = List.of(
         new StringTextFormField(
             P_PATTERN,
             messages.pattern(),
@@ -78,7 +78,7 @@ public class WildcardPrivilegeDescriptor
 
   @Override
   public Permission createPermission(final CPrivilege privilege) {
-    checkNotNull(privilege);
+    requireNonNull(privilege);
     String pattern = readProperty(privilege, P_PATTERN);
     return new WildcardPermission2(pattern);
   }
@@ -116,6 +116,10 @@ public class WildcardPrivilegeDescriptor
 
   @Override
   public void validate(final ApiPrivilegeWildcardRequest apiPrivilege) {
-    // not validating anything in particular here
+    if (apiPrivilege.getPattern() == null || apiPrivilege.getPattern().isBlank()) {
+      throw new WebApplicationMessageException(Status.BAD_REQUEST,
+          "\"Wildcard privilege pattern must not be blank.\"",
+          MediaType.APPLICATION_JSON);
+    }
   }
 }

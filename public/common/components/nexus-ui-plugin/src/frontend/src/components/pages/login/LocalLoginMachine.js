@@ -14,147 +14,217 @@
  * of Sonatype, Inc. Apache Maven is a trademark of the Apache Software Foundation. M2eclipse is a trademark of the
  * Eclipse Foundation. All other trademarks are the property of their respective owners.
  */
-import { assign } from 'xstate';
+import { assign, createMachine } from 'xstate';
 import LoginPageStrings from '../../../constants/LoginPageStrings';
-import FormUtils from '../../../interface/FormUtils';
 import ValidationUtils from '../../../interface/ValidationUtils';
 import ExtJS from '../../../interface/ExtJS';
+import { parseRetryAfter } from '../../../utils/loginUtils';
 
 const BLANK_FIELD_ERROR = ' ';
 
-const localLoginMachine = FormUtils.buildFormMachine({
-  id: 'LoginFormMachine',
-  initial: 'loaded',
-  stateAfterSave: 'loaded',
-  config: (config) => {
-    const loadedState = config.states.loaded || {};
-    const loadedOn = loadedState.on || {};
+/**
+ * Extracts the error payload from an XState v4 invoke rejection. Depending on the shape of
+ * the rejected promise/observable, the error can land on `event.data` or `event.value`.
+ */
+function getError(event) {
+  return event.data || event.value;
+}
 
-    return {
-      ...config,
-      context: {
-        ...config.context,
-        data: { username: '', password: '' },
-        pristineData: { username: '', password: '' },
-        skipValidation: false
-      },
-      states: {
-        ...config.states,
-        loaded: {
-          ...loadedState,
-          on: {
-            ...loadedOn,
-            CLEAR_SAVE_ERROR: {
-              actions: ['clearSaveError'],
-              internal: true
-            }
+const localLoginMachine = createMachine(
+  {
+    id: 'LoginFormMachine',
+    predictableActionArguments: true,
+    initial: 'editing',
+    context: {
+      data: { username: '', password: '' },
+      validationErrors: {},
+      saveError: undefined,
+      saveErrors: {},
+      saveErrorData: {},
+      rateLimitWarning: false,
+      retryAfterSeconds: null,
+      skipValidation: false
+    },
+    states: {
+      editing: {
+        entry: 'validate',
+        on: {
+          UPDATE: {
+            target: 'editing',
+            actions: 'update',
+            internal: false
+          },
+          SUBMIT: {
+            target: 'authenticating',
+            cond: 'isValid'
+          },
+          CLEAR_SAVE_ERROR: {
+            actions: 'clearSaveError',
+            internal: true
           }
         }
+      },
+
+      authenticating: {
+        entry: 'clearSaveError',
+        invoke: {
+          src: 'saveData',
+          onDone: {
+            target: 'editing',
+            actions: 'onSaveSuccess'
+          },
+          onError: [
+            {
+              cond: 'isRateLimited',
+              target: 'rateLimited',
+              actions: ['setRateLimitState', 'logSaveError']
+            },
+            {
+              target: 'editing',
+              actions: ['setSaveError', 'logSaveError']
+            }
+          ]
+        }
+      },
+
+      rateLimited: {
+        invoke: {
+          src: () => (send) => {
+            const id = setInterval(() => send('TICK'), 1000);
+            return () => clearInterval(id);
+          }
+        },
+        on: {
+          TICK: [
+            {
+              cond: 'shouldContinueCountdown',
+              actions: 'decrementRetryAfter'
+            },
+            {
+              target: 'editing',
+              actions: 'clearRateLimit'
+            }
+          ]
+        }
       }
-    };
-  }
-}).withConfig({
-  actions: {
-    validate: assign({
-      validationErrors: ({ data, skipValidation }) => {
-        // Don't validate if we just had an auth error
-        if (skipValidation) {
-          return {};
-        }
-        return {
-          username: ValidationUtils.isBlank(data?.username) ? LoginPageStrings.ERRORS.USERNAME_REQUIRED : undefined,
-          password: ValidationUtils.isBlank(data?.password) ? LoginPageStrings.ERRORS.PASSWORD_REQUIRED : undefined
-        };
-      },
-      skipValidation: () => false  
-    }),
-
-    setSaveError: assign({
-      saveErrorData: ({ data }) => ({ ...(data ?? {}) }),
-      saveError: (_, event) => {
-        const error = event.data;
-
-        if (error.response?.status === 403) {
-          return LoginPageStrings.ERRORS.WRONG_CREDENTIALS;
-        }
-        return error.response?.status === 0
-          ? LoginPageStrings.ERRORS.CONNECTION_FAILED
-          : error.response?.data?.message || LoginPageStrings.ERRORS.AUTHENTICATION_FAILED;
-      },
-      saveErrors: (_, event) => {
-        if (event.data?.response?.status === 403) {
-          // Use empty string to show red border styling without error message text
-          return {
-            username: BLANK_FIELD_ERROR,
-            password: BLANK_FIELD_ERROR
-          };
-        }
-        return {};
-      },
-      data: ({ data }, event) => {
-        if (event.data?.response?.status === 403) {
-          return {
-            ...data,
-            password: ''
-          };
-        }
-        return data;
-      },
-      validationErrors: ({ validationErrors }, event) => {
-        if (event.data?.response?.status === 403) {
-          return {};
-        }
-        return validationErrors;
-      },
-      skipValidation: (_, event) => event.data?.response?.status === 403
-    }),
-
-    clearSaveError: assign({
-      saveErrorData: () => ({}),
-      saveError: () => undefined,
-      saveErrors: () => ({}),
-      skipValidation: () => true
-    }),
-
-    logSaveError: (_, event) => {
-      const error = event.data;
-      let errorMessage;
-
-      if (error.response?.status === 403) {
-        errorMessage = LoginPageStrings.ERRORS.WRONG_CREDENTIALS;
-      } else {
-        errorMessage =
-          error.response?.status === 0
-            ? LoginPageStrings.ERRORS.CONNECTION_FAILED
-            : error.response?.data?.message || LoginPageStrings.ERRORS.AUTHENTICATION_FAILED;
-      }
-
-      console.log(`Authentication Error: ${errorMessage}`);
-    },
-
-    logSaveSuccess: (_, event) => {
-      const payload = event?.data?.response ?? event?.data;
-      const serializedResponse = payload ? JSON.stringify(payload) : 'undefined';
-      console.log(`Authentication Success: ${serializedResponse}`);
-      // Suppress default success toast for login flow
-    },
-
-    setDirtyFlag: () => {
-      // No-op: LocalLogin does not track dirty state
-    },
-
-    clearDirtyFlag: () => {
-      // No-op: LocalLogin does not track dirty state
     }
   },
+  {
+    actions: {
+      validate: assign({
+        validationErrors: ({ data, skipValidation }) => {
+          if (skipValidation) {
+            return {};
+          }
+          return {
+            username: ValidationUtils.isBlank(data?.username) ? LoginPageStrings.ERRORS.USERNAME_REQUIRED : undefined,
+            password: ValidationUtils.isBlank(data?.password) ? LoginPageStrings.ERRORS.PASSWORD_REQUIRED : undefined
+          };
+        },
+        skipValidation: () => false
+      }),
 
-  services: {
-    saveData: ({ data }) =>
-      ExtJS.requestSession(data.username, data.password).then((result) => ({
-        response: result.response,
-        username: data.username
-      }))
+      update: assign({
+        data: ({ data }, event) => ({ ...data, [event.name]: event.value })
+      }),
+
+      setRateLimitState: assign({
+        rateLimitWarning: () => true,
+        retryAfterSeconds: (_, event) => {
+          const error = getError(event);
+          const headers = error?.response?.headers || {};
+          return parseRetryAfter(headers['retry-after']);
+        },
+        saveError: () => undefined,
+        saveErrors: () => ({})
+      }),
+
+      clearRateLimit: assign({
+        rateLimitWarning: () => false,
+        retryAfterSeconds: () => null
+      }),
+
+      decrementRetryAfter: assign({
+        retryAfterSeconds: ({ retryAfterSeconds }) => retryAfterSeconds - 1
+      }),
+
+      setSaveError: assign({
+        saveErrorData: ({ data }) => ({ ...(data ?? {}) }),
+        saveError: (_, event) => {
+          const error = getError(event);
+          const status = error?.response?.status;
+
+          if (status === 403) {
+            return LoginPageStrings.ERRORS.WRONG_CREDENTIALS;
+          }
+          return status === 0
+            ? LoginPageStrings.ERRORS.CONNECTION_FAILED
+            : error?.response?.data?.message || LoginPageStrings.ERRORS.AUTHENTICATION_FAILED;
+        },
+        saveErrors: (_, event) => {
+          const error = getError(event);
+          if (error?.response?.status === 403) {
+            return {
+              username: BLANK_FIELD_ERROR,
+              password: BLANK_FIELD_ERROR
+            };
+          }
+          return {};
+        },
+        data: ({ data }, event) => {
+          const error = getError(event);
+          if (error?.response?.status === 403) {
+            return {
+              ...data,
+              password: ''
+            };
+          }
+          return data;
+        },
+        validationErrors: ({ validationErrors }, event) => {
+          const error = getError(event);
+          if (error?.response?.status === 403) {
+            return {};
+          }
+          return validationErrors;
+        },
+        skipValidation: (_, event) => {
+          const error = getError(event);
+          return error?.response?.status === 403;
+        }
+      }),
+
+      clearSaveError: assign({
+        saveErrorData: () => ({}),
+        saveError: () => undefined,
+        saveErrors: () => ({}),
+        rateLimitWarning: () => false,
+        retryAfterSeconds: () => null,
+        skipValidation: () => true
+      }),
+
+      onSaveSuccess: () => {
+        // Intentionally left blank for the component to override (needs router access)
+      },
+      logSaveError: () => {
+        // Intentionally left blank for the component to override (reports non-403/429 errors)
+      }
+    },
+
+    guards: {
+      isValid: ({ validationErrors }) => !validationErrors?.username && !validationErrors?.password,
+      isRateLimited: (_, event) => getError(event)?.response?.status === 429,
+      shouldContinueCountdown: ({ retryAfterSeconds }) => retryAfterSeconds !== null && retryAfterSeconds > 1
+    },
+
+    services: {
+      saveData: ({ data }) =>
+        ExtJS.requestSession(data.username, data.password).then((result) => ({
+          response: result.response,
+          username: data.username
+        }))
+    }
   }
-});
+);
 
 export default localLoginMachine;

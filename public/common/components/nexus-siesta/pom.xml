@@ -20,7 +20,7 @@
   <parent>
     <groupId>org.sonatype.nexus.common.components</groupId>
     <artifactId>nexus-common-components-parent</artifactId>
-    <version>3.89.0-09</version>
+    <version>3.98.1-01</version>
   </parent>
 
   <artifactId>nexus-siesta</artifactId>
@@ -37,6 +37,23 @@
       <artifactId>nexus-servlet</artifactId>
     </dependency>
 
+    <!-- NEXUS-46395: explicit jakarta.servlet-api now that RESTEasy 7 requires Jakarta
+         servlet types. Previously came in transitively via javax.servlet-api. -->
+    <dependency>
+      <groupId>jakarta.servlet</groupId>
+      <artifactId>jakarta.servlet-api</artifactId>
+      <scope>provided</scope>
+    </dependency>
+
+    <!-- NEXUS-46395: explicit jakarta.validation-api 3.0.x for RESTEasy 7's
+         ResteasyViolationException, which extends jakarta.validation.ConstraintViolationException.
+         The transitive 2.0.x lurking in the dep tree must be overridden by the dep-mgmt
+         pin in buildsupport/rest. -->
+    <dependency>
+      <groupId>jakarta.validation</groupId>
+      <artifactId>jakarta.validation-api</artifactId>
+    </dependency>
+
     <dependency>
       <groupId>org.sonatype.nexus.common.components</groupId>
       <artifactId>nexus-rest</artifactId>
@@ -49,18 +66,13 @@
 
     <dependency>
       <groupId>org.jboss.resteasy</groupId>
-      <artifactId>resteasy-jaxrs</artifactId>
+      <artifactId>resteasy-core</artifactId>
       <exclusions>
         <exclusion>
           <groupId>org.jboss.resteasy</groupId>
           <artifactId>jaxrs-api</artifactId>
         </exclusion>
       </exclusions>
-    </dependency>
-
-    <dependency>
-      <groupId>org.jboss.resteasy</groupId>
-      <artifactId>resteasy-validator-provider</artifactId>
     </dependency>
 
     <dependency>
@@ -91,22 +103,10 @@
 
 
     <dependency>
-      <groupId>org.eclipse.jetty.ee8</groupId>
-      <artifactId>jetty-ee8-servlet</artifactId>
+      <groupId>org.eclipse.jetty.ee10</groupId>
+      <artifactId>jetty-ee10-servlet</artifactId>
       <scope>test</scope>
     </dependency>
-
-    <!--
-    HACK: Needed for ServletTester that moved into src/test in 9.3.x :-(
-    -->
-    <!--
-    <dependency>
-      <groupId>org.eclipse.jetty</groupId>
-      <artifactId>jetty-servlet</artifactId>
-      <classifier>tests</classifier>
-      <scope>test</scope>
-    </dependency>
-    -->
 
     <dependency>
       <groupId>org.sonatype.nexus.common.components</groupId>

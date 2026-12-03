@@ -12,17 +12,17 @@
  */
 package org.sonatype.nexus.selector;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import javax.validation.ConstraintViolationException;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.ConstraintViolationException;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.validation.ConstraintViolationFactory;
 
 import com.google.common.collect.ImmutableSet;
 import org.apache.commons.jexl3.JexlException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.lang.String.format;
 import static org.sonatype.nexus.common.text.Strings2.upper;
 import static org.sonatype.nexus.selector.CselValidator.validateCselExpression;
@@ -35,20 +35,20 @@ import org.springframework.stereotype.Component;
  * @since 3.16
  */
 @Component
-@Singleton
 public class SelectorFactory
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final JexlEngine jexlEngine = new JexlEngine();
 
   private final ConstraintViolationFactory constraintViolationFactory;
 
   private final CselToSql cselToSql;
 
-  @Inject
+  @Autowired
   public SelectorFactory(final ConstraintViolationFactory constraintViolationFactory, final CselToSql cselToSql) {
-    this.constraintViolationFactory = checkNotNull(constraintViolationFactory);
-    this.cselToSql = checkNotNull(cselToSql);
+    this.constraintViolationFactory = requireNonNull(constraintViolationFactory);
+    this.cselToSql = requireNonNull(cselToSql);
   }
 
   /**

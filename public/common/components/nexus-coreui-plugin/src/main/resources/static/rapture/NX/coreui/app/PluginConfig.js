@@ -52,6 +52,12 @@ Ext.define('NX.coreui.app.PluginConfig', {
       }
     },
     {
+      id: 'NX.coreui.controller.PreviewUiSettings',
+      active: function() {
+        return NX.app.Application.bundleActive('nexus-coreui-plugin');
+      }
+    },
+    {
       id: 'NX.coreui.controller.ComponentAssetTree',
       active: function () {
         return NX.app.Application.bundleActive('nexus-coreui-plugin') &&
@@ -98,13 +104,6 @@ Ext.define('NX.coreui.app.PluginConfig', {
       id: 'NX.coreui.controller.LdapServers',
       active: function () {
         return NX.app.Application.bundleActive('nexus-ldap-plugin');
-      }
-    },
-    {
-      id: 'NX.coreui.migration.Controller',
-      active: function () {
-        return NX.State.getValue('migration', {})['enabled'] &&
-            NX.app.Application.bundleActive('nexus-migration-plugin');
       }
     },
     {
@@ -165,6 +164,12 @@ Ext.define('NX.coreui.app.PluginConfig', {
       id: 'NX.coreui.controller.SearchConda',
       active: function () {
         return NX.app.Application.bundleActive('nexus-repository-conda');
+      }
+    },
+    {
+      id: 'NX.coreui.controller.SearchPub',
+      active: function () {
+        return NX.app.Application.bundleActive('nexus-repository-pub');
       }
     },
     {
@@ -252,6 +257,12 @@ Ext.define('NX.coreui.app.PluginConfig', {
       }
     },
     {
+      id: 'NX.coreui.controller.SearchOpenVSX',
+      active: function () {
+        return NX.app.Application.bundleActive('nexus-repository-openvsx');
+      }
+    },
+    {
       id: 'NX.coreui.controller.SearchP2',
       active: function () {
         return NX.app.Application.bundleActive('nexus-repository-p2');
@@ -300,10 +311,22 @@ Ext.define('NX.coreui.app.PluginConfig', {
       }
     },
     {
+      id: 'NX.coreui.controller.SearchAnsiblegalaxy',
+      active: function() {
+        return NX.app.Application.bundleActive('nexus-repository-ansible-galaxy');
+      }
+    },
+    {
           id: 'NX.coreui.controller.SearchTerraform',
           active: function() {
               return NX.app.Application.bundleActive('nexus-repository-terraform');
           }
+      },
+    {
+      id: 'NX.coreui.controller.SearchSwift',
+      active: function() {
+        return NX.app.Application.bundleActive('nexus-repository-swift');
       }
+    }
   ]
 });

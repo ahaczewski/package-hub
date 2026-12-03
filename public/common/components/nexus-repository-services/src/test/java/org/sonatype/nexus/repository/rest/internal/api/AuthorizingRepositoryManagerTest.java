@@ -13,7 +13,9 @@
 
 package org.sonatype.nexus.repository.rest.internal.api;
 
-import org.sonatype.goodies.testsupport.TestSupport;
+import java.util.Collections;
+import java.util.Optional;
+
 import org.sonatype.nexus.common.event.EventManager;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.cache.NegativeCacheFacet;
@@ -36,8 +38,14 @@ import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.ExpectedException;
+import org.junit.runner.RunWith;
 import org.mockito.Mock;
+import org.mockito.junit.MockitoJUnitRunner;
 
+import static java.util.Collections.singletonList;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -48,8 +56,8 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.sonatype.nexus.security.BreadActions.EDIT;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class AuthorizingRepositoryManagerTest
-    extends TestSupport
 {
   @Rule
   public ExpectedException expectedException = ExpectedException.none();
@@ -77,8 +85,7 @@ public class AuthorizingRepositoryManagerTest
     when(repositoryManager.get(anyString())).thenReturn(repository);
     when(repositoryManager.get(eq("absent"))).thenReturn(null);
 
-    RepositoryCacheInvalidationService repositoryCacheInvalidationService =
-        new RepositoryCacheInvalidationService(repositoryManager, eventManager);
+    RepositoryCacheInvalidationService repositoryCacheInvalidationService = new RepositoryCacheInvalidationService();
     authorizingRepositoryManager = new AuthorizingRepositoryManagerImpl(
         repositoryManager, repositoryPermissionChecker, taskScheduler, repositoryCacheInvalidationService);
   }
@@ -202,16 +209,16 @@ public class AuthorizingRepositoryManagerTest
   @Test
   public void invalidateCacheProxyRepository() throws Exception {
     when(repository.getType()).thenReturn(new ProxyType());
-    ProxyFacet proxyFacet = mock(ProxyFacet.class);
-    when(repository.facet(ProxyFacet.class)).thenReturn(proxyFacet);
-    NegativeCacheFacet negativeCacheFacet = mock(NegativeCacheFacet.class);
-    when(repository.facet(NegativeCacheFacet.class)).thenReturn(negativeCacheFacet);
+    ProxyFacet proxyFacet = mock();
+    when(repository.optionalFacet(ProxyFacet.class)).thenReturn(Optional.of(proxyFacet));
+    NegativeCacheFacet negativeCacheFacet = mock();
+    when(repository.optionalFacet(NegativeCacheFacet.class)).thenReturn(Optional.of(negativeCacheFacet));
 
     authorizingRepositoryManager.invalidateCache("repository");
 
     verify(repositoryManager).get(eq("repository"));
     verify(repositoryPermissionChecker).ensureUserCanAdmin(eq(EDIT), eq(repository));
-    verify(repository).facet(ProxyFacet.class);
+    verify(repository).optionalFacet(ProxyFacet.class);
     verify(proxyFacet).invalidateProxyCaches();
     verifyNoMoreInteractions(repositoryManager, repositoryPermissionChecker, proxyFacet);
   }
@@ -220,14 +227,50 @@ public class AuthorizingRepositoryManagerTest
   public void invalidateCacheGroupRepository() throws Exception {
     when(repository.getType()).thenReturn(new GroupType());
     GroupFacet groupFacet = mock(GroupFacet.class);
-    when(repository.facet(GroupFacet.class)).thenReturn(groupFacet);
+    when(repository.optionalFacet(GroupFacet.class)).thenReturn(Optional.of(groupFacet));
 
     authorizingRepositoryManager.invalidateCache("repository");
 
     verify(repositoryManager).get(eq("repository"));
     verify(repositoryPermissionChecker).ensureUserCanAdmin(eq(EDIT), eq(repository));
-    verify(repository).facet(GroupFacet.class);
+    verify(repository).optionalFacet(GroupFacet.class);
     verify(groupFacet).invalidateGroupCaches();
     verifyNoMoreInteractions(repositoryManager, repositoryPermissionChecker, groupFacet);
+  }
+
+  @Test
+  public void getRepositoryWithAdminEditShouldReturnRepositoryWhenUserHasEditPermission() {
+    when(repositoryPermissionChecker.userHasRepositoryAdminPermission(eq(singletonList(repository)), eq(EDIT)))
+        .thenReturn(singletonList(repository));
+
+    Optional<Repository> result = authorizingRepositoryManager.getRepositoryWithAdminEdit("repository");
+
+    assertTrue(result.isPresent());
+    assertSame(repository, result.get());
+    verify(repositoryManager).get(eq("repository"));
+    verify(repositoryPermissionChecker).userHasRepositoryAdminPermission(eq(singletonList(repository)), eq(EDIT));
+    verifyNoMoreInteractions(repositoryManager, repositoryPermissionChecker);
+  }
+
+  @Test
+  public void getRepositoryWithAdminEditShouldReturnEmptyWhenUserLacksEditPermission() {
+    when(repositoryPermissionChecker.userHasRepositoryAdminPermission(eq(singletonList(repository)), eq(EDIT)))
+        .thenReturn(Collections.<Repository>emptyList());
+
+    Optional<Repository> result = authorizingRepositoryManager.getRepositoryWithAdminEdit("repository");
+
+    assertFalse(result.isPresent());
+    verify(repositoryManager).get(eq("repository"));
+    verify(repositoryPermissionChecker).userHasRepositoryAdminPermission(eq(singletonList(repository)), eq(EDIT));
+    verifyNoMoreInteractions(repositoryManager, repositoryPermissionChecker);
+  }
+
+  @Test
+  public void getRepositoryWithAdminEditShouldReturnEmptyWhenRepositoryAbsent() {
+    Optional<Repository> result = authorizingRepositoryManager.getRepositoryWithAdminEdit("absent");
+
+    assertFalse(result.isPresent());
+    verify(repositoryManager).get(eq("absent"));
+    verifyNoMoreInteractions(repositoryManager, repositoryPermissionChecker);
   }
 }

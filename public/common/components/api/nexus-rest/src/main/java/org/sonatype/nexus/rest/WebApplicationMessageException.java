@@ -12,13 +12,13 @@
  */
 package org.sonatype.nexus.rest;
 
-import javax.ws.rs.WebApplicationException;
-import javax.ws.rs.core.GenericEntity;
-import javax.ws.rs.core.Response;
-import javax.ws.rs.core.Response.Status;
+import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.core.GenericEntity;
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.Response.Status;
 
-import static com.google.common.base.Preconditions.checkNotNull;
-import static javax.ws.rs.core.MediaType.TEXT_PLAIN;
+import static java.util.Objects.requireNonNull;
+import static jakarta.ws.rs.core.MediaType.TEXT_PLAIN;
 
 /**
  * {@link WebApplicationException} with {@link Status} and a text message.
@@ -33,15 +33,36 @@ public class WebApplicationMessageException
   }
 
   public WebApplicationMessageException(final Status status, final Object message, final String mediaType) {
-    super(Response.status(checkNotNull(status))
-        .entity(new GenericEntity<>(new ValidationErrorXO(checkNotNull(message).toString()), ValidationErrorXO.class))
+    super(Response.status(requireNonNull(status))
+        .entity(new GenericEntity<>(new ValidationErrorXO(requireNonNull(message).toString()), ValidationErrorXO.class))
+        .type(mediaType)
+        .build());
+  }
+
+  public WebApplicationMessageException(
+      final Status status,
+      final String id,
+      final Object message,
+      final String mediaType)
+  {
+    super(Response.status(requireNonNull(status))
+        .entity(
+            new GenericEntity<>(new ValidationErrorXO(id, requireNonNull(message).toString()), ValidationErrorXO.class))
         .type(mediaType)
         .build());
   }
 
   public WebApplicationMessageException(int status, final Object message, final String mediaType) {
     super(Response.status(status)
-        .entity(new GenericEntity<>(new ValidationErrorXO(checkNotNull(message).toString()), ValidationErrorXO.class))
+        .entity(new GenericEntity<>(new ValidationErrorXO(requireNonNull(message).toString()), ValidationErrorXO.class))
+        .type(mediaType)
+        .build());
+  }
+
+  public WebApplicationMessageException(int status, final String id, final Object message, final String mediaType) {
+    super(Response.status(status)
+        .entity(
+            new GenericEntity<>(new ValidationErrorXO(id, requireNonNull(message).toString()), ValidationErrorXO.class))
         .type(mediaType)
         .build());
   }

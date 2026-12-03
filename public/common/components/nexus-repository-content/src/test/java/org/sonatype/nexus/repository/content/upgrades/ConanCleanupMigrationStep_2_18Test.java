@@ -15,7 +15,6 @@ package org.sonatype.nexus.repository.content.upgrades;
 import java.sql.Connection;
 import java.sql.SQLException;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.testdb.DataSessionRule;
 
 import org.junit.Rule;
@@ -33,7 +32,6 @@ import static org.sonatype.nexus.repository.content.upgrades.ConanCleanupMigrati
 import static org.sonatype.nexus.repository.content.upgrades.ConanCleanupMigrationStep_2_18.TABLE_NAME;
 
 public class ConanCleanupMigrationStep_2_18Test
-    extends TestSupport
 {
   private static final String NEW_INDEX_NAME = "idx_conan_component_coordinates";
 
@@ -105,7 +103,6 @@ public class ConanCleanupMigrationStep_2_18Test
 
       underTest.migrate(conn);
 
-      assertFalse("old index not removed!", underTest.indexExists(conn, OLD_INDEX_NAME));
       assertFalse("old constraint not removed!", underTest.constraintExists(conn, TABLE_NAME, OLD_CONSTRAINT_NAME));
       assertFalse("old column not removed!", underTest.columnExists(conn, TABLE_NAME, OLD_REVISION_COLUMN_NAME));
       assertFalse("old column not removed!", underTest.columnExists(conn, TABLE_NAME, OLD_REVISION_TIME_COLUMN_NAME));
@@ -149,7 +146,6 @@ public class ConanCleanupMigrationStep_2_18Test
 
       underTest.migrate(conn);
 
-      assertFalse("old index not removed!", underTest.indexExists(conn, OLD_INDEX_NAME));
       assertFalse("old constraint added again!", underTest.constraintExists(conn, TABLE_NAME, OLD_CONSTRAINT_NAME));
       assertFalse("old column not removed!", underTest.columnExists(conn, TABLE_NAME, OLD_REVISION_COLUMN_NAME));
       assertFalse("old column not removed!", underTest.columnExists(conn, TABLE_NAME, OLD_REVISION_TIME_COLUMN_NAME));

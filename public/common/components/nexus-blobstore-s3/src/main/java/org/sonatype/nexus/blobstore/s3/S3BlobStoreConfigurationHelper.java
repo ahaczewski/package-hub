@@ -20,16 +20,18 @@ import java.util.Optional;
 import javax.annotation.Nullable;
 
 import org.sonatype.nexus.blobstore.api.BlobStoreConfiguration;
+import org.sonatype.nexus.blobstore.s3.internal.S3BlobStore;
 import org.sonatype.nexus.common.collect.NestedAttributesMap;
 
-import software.amazon.awssdk.regions.providers.DefaultAwsRegionProviderChain;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Predicates;
 import com.google.common.base.Strings;
 import com.google.common.collect.Iterables;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import software.amazon.awssdk.regions.providers.DefaultAwsRegionProviderChain;
 
+import static org.sonatype.nexus.blobstore.s3.internal.S3BlobStore.ENDPOINT_KEY;
 import static org.sonatype.nexus.blobstore.s3.internal.S3BlobStore.REGION_KEY;
 
 /**
@@ -52,6 +54,16 @@ public class S3BlobStoreConfigurationHelper
 
   public static final String CONFIG_KEY = "s3";
 
+  public static final String CLOUDFRONT_KEY = "cloudFront";
+
+  public static final String CLOUDFRONT_DISTRIBUTION_URL_KEY = "distributionUrl";
+
+  public static final String CLOUDFRONT_KEY_PAIR_ID_KEY = "keyPairId";
+
+  public static final String CLOUDFRONT_PRIVATE_KEY_KEY = "privateKey";
+
+  public static final String TRANSFER_ACCELERATION_ENABLED_KEY = "transferAccelerationEnabled";
+
   private S3BlobStoreConfigurationHelper() {
     // empty
   }
@@ -73,6 +85,29 @@ public class S3BlobStoreConfigurationHelper
    */
   public static String getConfiguredRegion(final BlobStoreConfiguration blobStoreConfiguration) {
     return Iterables.getOnlyElement(getBucketConfiguration(blobStoreConfiguration).keySet());
+  }
+
+  /**
+   * Returns the configured endpoint for the configuration.
+   */
+  @Nullable
+  public static String getConfiguredEndpoint(final BlobStoreConfiguration blobStoreConfiguration) {
+    return blobStoreConfiguration.attributes(CONFIG_KEY).get(ENDPOINT_KEY, String.class);
+  }
+
+  /**
+   * Returns whether the configuration is an S3 blob store with CloudFront or S3 Transfer Acceleration configured.
+   */
+  public static boolean isGlobalDistributionEnabled(final BlobStoreConfiguration blobStoreConfiguration) {
+    if (!S3BlobStore.TYPE.equals(blobStoreConfiguration.getType())) {
+      return false;
+    }
+    NestedAttributesMap s3Attributes = blobStoreConfiguration.attributes(CONFIG_KEY);
+    if (s3Attributes.get(TRANSFER_ACCELERATION_ENABLED_KEY, Boolean.class, false)) {
+      return true;
+    }
+    return s3Attributes.contains(CLOUDFRONT_KEY) && !Strings.isNullOrEmpty(
+        s3Attributes.child(CLOUDFRONT_KEY).get(CLOUDFRONT_DISTRIBUTION_URL_KEY, String.class));
   }
 
   private static Map<String, String> getBucketConfiguration(final BlobStoreConfiguration blobStoreConfiguration) {

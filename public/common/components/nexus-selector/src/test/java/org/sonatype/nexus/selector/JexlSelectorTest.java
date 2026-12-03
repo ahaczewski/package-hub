@@ -15,8 +15,6 @@ package org.sonatype.nexus.selector;
 import java.util.HashMap;
 import java.util.Map;
 
-import org.sonatype.goodies.testsupport.TestSupport;
-
 import org.apache.commons.jexl3.JexlException;
 import org.apache.commons.jexl3.JexlInfo;
 import org.junit.Before;
@@ -31,7 +29,6 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 
 public class JexlSelectorTest
-    extends TestSupport
 {
   private JexlEngine engine = new JexlEngine();
 
@@ -172,6 +169,43 @@ public class JexlSelectorTest
   @Test(expected = JexlException.class)
   public void testWriteBlocked() {
     Selector selector = buildSelector("writeableObj.foo = 'xxx'");
+
+    selector.evaluate(source);
+  }
+
+  @Test
+  public void testMapPropertyReadAllowed() {
+    // Map property access via dot notation should still work
+    Selector selector = buildSelector("someMap.a == 'alfa'");
+    assertTrue(selector.evaluate(source));
+  }
+
+  @Test(expected = JexlException.class)
+  public void testMapValuePropertyReadBlocked() {
+    // After legitimate Map access, property reads on non-Map values should be blocked
+    Selector selector = buildSelector("someMap.a.class");
+
+    selector.evaluate(source);
+  }
+
+  @Test(expected = JexlException.class)
+  public void testPropertyReadBlockedOnNonMapObjects() {
+    Selector selector = buildSelector("writeableObj.class");
+
+    selector.evaluate(source);
+  }
+
+  @Test(expected = JexlException.class)
+  public void testPropertyReadBlockedOnString() {
+    Selector selector = buildSelector("someString.class");
+
+    selector.evaluate(source);
+  }
+
+  @Test(expected = JexlException.class)
+  public void testComponentFormatClassBlocked() {
+    // Replicates the actual vulnerability: component.format.class
+    Selector selector = buildSelector("component.format.class");
 
     selector.evaluate(source);
   }

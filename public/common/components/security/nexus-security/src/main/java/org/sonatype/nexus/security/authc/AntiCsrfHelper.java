@@ -12,25 +12,19 @@
  */
 package org.sonatype.nexus.security.authc;
 
-import java.util.List;
 import java.util.Optional;
 
-import javax.annotation.Nullable;
-import javax.servlet.http.Cookie;
-import javax.servlet.http.HttpServletRequest;
-import javax.ws.rs.HttpMethod;
-import javax.ws.rs.core.MediaType;
-
-import org.sonatype.goodies.common.ComponentSupport;
-import org.sonatype.nexus.common.text.Strings2;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.ws.rs.HttpMethod;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.net.HttpHeaders;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
 import org.apache.shiro.SecurityUtils;
-import org.apache.shiro.authz.UnauthorizedException;
 import org.apache.shiro.subject.Subject;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -38,10 +32,10 @@ import org.springframework.stereotype.Component;
  * @since 3.16
  */
 @Component
-@Singleton
 public class AntiCsrfHelper
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   public static final String ENABLED = "nexus.security.anticsrftoken.enabled";
 
   public static final String SEC_FETCH_SITE_HEADER_ENABLED = "nexus.security.anticsrftoken.secFetchSite.enabled";
@@ -50,63 +44,88 @@ public class AntiCsrfHelper
 
   public static final String ANTI_CSRF_TOKEN_NAME = "NX-ANTI-CSRF-TOKEN";
 
-  private final boolean enabled;
+  /** Prefix under which repository content is served. */
+  private static final String REPOSITORY_PATH_PREFIX = "/repository";
 
-  private final List<CsrfExemption> csrfExemptPaths;
+  private final boolean enabled;
 
   private final boolean secFetchHeaderEnabled;
 
-  @Inject
+  @Autowired
   public AntiCsrfHelper(
       @Value("${" + ENABLED + ":true}") final boolean enabled,
-      @Value("${" + SEC_FETCH_SITE_HEADER_ENABLED + ":true}") final boolean secFetchHeaderEnabled,
-      final List<CsrfExemption> csrfExemptPaths)
+      @Value("${" + SEC_FETCH_SITE_HEADER_ENABLED + ":true}") final boolean secFetchHeaderEnabled)
   {
     this.enabled = enabled;
     this.secFetchHeaderEnabled = secFetchHeaderEnabled;
-    this.csrfExemptPaths = csrfExemptPaths;
   }
 
   /**
    * Checks the request for CSRF if the token is invalid.
    *
-   * @return true if the token is valid or if the token does not require validation. Requests with a multipart form
-   *         content type should call {@link requireValidToken} once the field is extracted.
+   * @return true if the token is valid or if the token does not require validation.
    */
   public boolean isAccessAllowed(final HttpServletRequest httpRequest) {
     if (!enabled) {
       return true;
     }
     boolean safeHttpMethod = isSafeHttpMethod(httpRequest);
-    if (!safeHttpMethod && isCrossSiteRequest(httpRequest)) {
+    if (!safeHttpMethod && !isRepositoryPath(httpRequest) && isCrossSiteRequest(httpRequest)) {
       log.debug("Blocking cross-site request header Sec-Fetch-Site:{}",
           httpRequest.getHeader(HttpHeaders.SEC_FETCH_SITE));
       return false;
     }
 
     return safeHttpMethod
-        || isMultiPartFormDataPost(httpRequest) // token is passed as a form field instead of a custom header
-                                                // and is validated in the directnjine code so we just needed
-                                                // to create the cookie above
         || !isSessionAuthentication() // non-session auth
-        || isExemptRequest(httpRequest)
         || isAntiCsrfTokenValid(httpRequest, Optional.ofNullable(httpRequest.getHeader(ANTI_CSRF_TOKEN_NAME)));
   }
 
   /**
-   * Validate that the token passed as an argument matches the cookie in the request (if the request requires
-   * validation)
+   * Repository content endpoints, which are a machine-facing API rather than the session-backed UI.
    *
-   * @throws UnauthorizedException when the provided token is missing or does not match the request
+   * <p>
+   * These are exempt from the {@code Sec-Fetch-Site} check because that check cannot distinguish a
+   * legitimate non-browser client from a forged browser request, and it blocks the legitimate case: VS
+   * Code and its derivatives render the extension gallery in a Chromium view whose origin is
+   * {@code vscode-file://vscode-app}, so every gallery call carries
+   * {@code Sec-Fetch-Site: cross-site} and was rejected before the credential logic was reached.
+   *
+   * <p>
+   * <strong>The anti-CSRF token check is what protects these endpoints, and this exemption does not
+   * weaken it.</strong> {@link #isAccessAllowed} falls through to
+   * {@code !isSessionAuthentication() || isAntiCsrfTokenValid(...)}, so a session-authenticated
+   * cross-site POST is still rejected on the token whether or not the header check ran. Removing that
+   * fall-through would leave repository endpoints with no CSRF protection at all.
+   *
+   * <p>
+   * An earlier version of this comment claimed the session cookie is issued {@code SameSite=Lax} and
+   * therefore would not be attached to a cross-site POST. That is not true of this codebase:
+   * {@code JwtHelper.createCookie} sets only {@code Max-Age}, {@code Path}, {@code HttpOnly} and
+   * {@code Secure}, and no {@code SameSite} attribute is configured anywhere. Browsers default an
+   * unspecified cookie to {@code Lax} in current versions, but that is a browser default rather than
+   * something asserted here, and it must not be relied on as the reason this exemption is safe.
+   *
+   * <p>
+   * Token- and basic-authenticated repository calls are unaffected either way; they do not rely on a
+   * session, so CSRF does not apply to them.
+   *
+   * <p>
+   * Scoped to the path prefix rather than to a repository format on purpose: this filter runs in the
+   * servlet chain, before the repository is looked up, so no format is known here. A URL segment names
+   * a repository, not a format, and repository names are user-chosen — keying a security decision on
+   * one would be keying it on a naming convention.
    */
-  public void requireValidToken(final HttpServletRequest httpRequest, @Nullable final String token) {
-    Optional<String> optToken = token == null
-        ? Optional.ofNullable(httpRequest.getHeader(ANTI_CSRF_TOKEN_NAME))
-        : Optional.of(token);
-    if (!enabled || !isSessionAuthentication() || isAntiCsrfTokenValid(httpRequest, optToken)) {
-      return;
+  private static boolean isRepositoryPath(final HttpServletRequest request) {
+    String uri = request.getRequestURI();
+    if (uri == null) {
+      return false;
     }
-    throw new UnauthorizedException(ERROR_MESSAGE_TOKEN_MISMATCH);
+    String contextPath = request.getContextPath();
+    if (contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath)) {
+      uri = uri.substring(contextPath.length());
+    }
+    return uri.equals(REPOSITORY_PATH_PREFIX) || uri.startsWith(REPOSITORY_PATH_PREFIX + "/");
   }
 
   @VisibleForTesting
@@ -126,21 +145,26 @@ public class AntiCsrfHelper
     };
   }
 
+  /**
+   * Methods that cannot mutate state, and so cannot be a cross-site request forgery vector.
+   *
+   * <p>
+   * {@code OPTIONS} is included because a CORS preflight carries no credentials and no body, and the
+   * browser discards its response body — there is nothing for an attacker to forge or to read back.
+   * Treating it as unsafe breaks every browser-based client on a cross-site origin: the preflight is
+   * rejected with a 401 before any downstream handler runs, and because a failed preflight stops the
+   * browser from sending the real request at all, the failure reaches the user only as an unexplained
+   * CORS error with no server-side trace of the request that was never sent.
+   *
+   * <p>
+   * Observed with VS Code and its derivatives, whose renderer origin is {@code vscode-file://vscode-app}
+   * and which therefore send {@code Sec-Fetch-Site: cross-site} on every extension gallery call.
+   */
   private static boolean isSafeHttpMethod(final HttpServletRequest request) {
     String method = request.getMethod();
-    return HttpMethod.GET.equals(method) || HttpMethod.HEAD.equals(method);
-  }
-
-  private boolean isMultiPartFormDataPost(final HttpServletRequest request) {
-    String contentType = request.getContentType();
-    try {
-      return HttpMethod.POST.equals(request.getMethod()) && !Strings2.isBlank(contentType)
-          && MediaType.MULTIPART_FORM_DATA_TYPE.isCompatible(MediaType.valueOf(contentType));
-    }
-    catch (IllegalArgumentException e) {
-      log.debug("Failed to parse mediatype {}", contentType, e);
-      return false;
-    }
+    return HttpMethod.GET.equals(method)
+        || HttpMethod.HEAD.equals(method)
+        || HttpMethod.OPTIONS.equals(method);
   }
 
   private static boolean isSessionAuthentication() {
@@ -169,13 +193,6 @@ public class AntiCsrfHelper
     Optional<String> cookie = getAntiCsrfTokenCookie(request);
 
     return token.isPresent() && token.equals(cookie);
-  }
-
-  private boolean isExemptRequest(final HttpServletRequest request) {
-    String requestPath = request.getRequestURI();
-    return csrfExemptPaths.stream()
-        .map(CsrfExemption::getPath)
-        .anyMatch(requestPath::contains);
   }
 
   /**

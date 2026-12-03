@@ -14,11 +14,10 @@ package org.sonatype.nexus.security;
 
 import java.util.Collection;
 
-import jakarta.inject.Singleton;
-import javax.servlet.ServletRequest;
-import javax.servlet.ServletResponse;
-import javax.servlet.annotation.WebFilter;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
+import jakarta.servlet.annotation.WebFilter;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.shiro.web.servlet.AdviceFilter;
 
@@ -32,7 +31,6 @@ import org.springframework.stereotype.Component;
  */
 @WebFilter("/service/rapture/session")
 @Component
-@Singleton
 public class CookieFilter
     extends AdviceFilter
 {

@@ -14,21 +14,20 @@ package org.sonatype.nexus.api.rest.selfhosted.blobstore;
 
 import java.util.List;
 import java.util.Map;
-import javax.validation.Valid;
-import javax.validation.constraints.NotNull;
-import javax.ws.rs.Consumes;
-import javax.ws.rs.DELETE;
-import javax.ws.rs.GET;
-import javax.ws.rs.POST;
-import javax.ws.rs.Path;
-import javax.ws.rs.PathParam;
-import javax.ws.rs.Produces;
-import javax.ws.rs.WebApplicationException;
-import javax.ws.rs.core.Response;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.core.Response;
 
-import org.sonatype.goodies.common.ComponentSupport;
-import org.sonatype.goodies.i18n.I18N;
-import org.sonatype.goodies.i18n.MessageBundle;
+import org.sonatype.nexus.common.i18n.I18N;
+import org.sonatype.nexus.common.i18n.MessageBundle;
 import org.sonatype.nexus.api.rest.common.blobstore.BlobStoreResourceUtil;
 import org.sonatype.nexus.api.rest.common.blobstore.model.BlobStoreConnectionXO;
 import org.sonatype.nexus.api.rest.common.blobstore.model.BlobStoreQuotaResultXO;
@@ -47,13 +46,15 @@ import org.sonatype.nexus.validation.Validate;
 
 import org.apache.shiro.authz.annotation.RequiresAuthentication;
 import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.lang.String.format;
 import static java.util.stream.Collectors.toList;
-import static javax.ws.rs.core.MediaType.APPLICATION_JSON;
-import static javax.ws.rs.core.Response.Status.BAD_REQUEST;
-import static javax.ws.rs.core.Response.Status.NOT_FOUND;
+import static jakarta.ws.rs.core.MediaType.APPLICATION_JSON;
+import static jakarta.ws.rs.core.Response.Status.BAD_REQUEST;
+import static jakarta.ws.rs.core.Response.Status.NOT_FOUND;
 
 /**
  * @since 3.14
@@ -61,9 +62,10 @@ import static javax.ws.rs.core.Response.Status.NOT_FOUND;
 @Produces(APPLICATION_JSON)
 @Consumes(APPLICATION_JSON)
 public class BlobStoreResource
-    extends ComponentSupport
     implements Resource, BlobStoreResourceDoc
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final BlobStoreManager blobStoreManager;
 
   private final BlobStoreConfigurationStore store;
@@ -87,9 +89,9 @@ public class BlobStoreResource
       final BlobStoreQuotaService quotaService,
       final List<ConnectionChecker> connectionCheckersList)
   {
-    this.blobStoreManager = checkNotNull(blobStoreManager);
-    this.store = checkNotNull(store);
-    this.quotaService = checkNotNull(quotaService);
+    this.blobStoreManager = requireNonNull(blobStoreManager);
+    this.store = requireNonNull(store);
+    this.quotaService = requireNonNull(quotaService);
     this.connectionCheckers = QualifierUtil.buildQualifierBeanMap(connectionCheckersList);
   }
 
@@ -149,7 +151,7 @@ public class BlobStoreResource
   @Validate
   public void verifyConnection(final @NotNull @Valid BlobStoreConnectionXO blobStoreConnectionXO) {
     try {
-      ConnectionChecker conChecker = checkNotNull(connectionCheckers.get(blobStoreConnectionXO.getType()));
+      ConnectionChecker conChecker = requireNonNull(connectionCheckers.get(blobStoreConnectionXO.getType()));
       conChecker.verifyConnection(blobStoreConnectionXO.getName(), blobStoreConnectionXO.getAttributes());
     }
     catch (BlobStoreConnectionException ce) { // NOSONAR

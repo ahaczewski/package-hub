@@ -18,17 +18,16 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
-import javax.ws.rs.Consumes;
-import javax.ws.rs.DELETE;
-import javax.ws.rs.GET;
-import javax.ws.rs.Path;
-import javax.ws.rs.PathParam;
-import javax.ws.rs.Produces;
-import javax.ws.rs.QueryParam;
-import javax.ws.rs.core.MediaType;
-import javax.ws.rs.core.Response.Status;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response.Status;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.rest.Resource;
 import org.sonatype.nexus.rest.ValidationErrorsException;
 import org.sonatype.nexus.rest.WebApplicationMessageException;
@@ -44,11 +43,14 @@ import org.sonatype.nexus.security.user.UserNotFoundException;
 import org.sonatype.nexus.security.user.UserSearchCriteria;
 
 import com.google.common.annotations.VisibleForTesting;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.apache.shiro.authz.annotation.RequiresAuthentication;
 import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
+import static org.sonatype.nexus.security.user.UserSearchCriteria.FALL_BACK_USER_LIMIT_TO_AVOID_OOM;
 
 /**
  * Resource for REST API to perform operations on the user.
@@ -58,9 +60,10 @@ import static com.google.common.base.Preconditions.checkNotNull;
 @Consumes(MediaType.APPLICATION_JSON)
 @Produces(MediaType.APPLICATION_JSON)
 public class UserApiResource
-    extends ComponentSupport
     implements Resource, UserApiResourceDoc
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final String SAML_SOURCE = "SAML";
 
   private static final String OAUTH2_SOURCE = "OAuth2";
@@ -70,11 +73,11 @@ public class UserApiResource
 
   private final SecuritySystem securitySystem;
 
-  @Inject
+  @Autowired
   public UserApiResource(
       final SecuritySystem securitySystem)
   {
-    this.securitySystem = checkNotNull(securitySystem);
+    this.securitySystem = requireNonNull(securitySystem);
   }
 
   @Override
@@ -87,8 +90,16 @@ public class UserApiResource
   {
     UserSearchCriteria criteria = new UserSearchCriteria(userId, null, source);
 
-    if (!UserManager.DEFAULT_SOURCE.equals(source)) {
-      // we limit the number of users here to avoid issues with remote sources
+    if (UserManager.SAML_SOURCE.equals(source)) {
+      // This limit was chosen to prevent OOM while not inconveniencing users
+      // https://sonatype.atlassian.net/browse/NEXUS-44226?focusedCommentId=826355
+      // Ideally we would implement pagination around this endpoint
+      criteria.setLimit(FALL_BACK_USER_LIMIT_TO_AVOID_OOM);
+    }
+    else if (!UserManager.DEFAULT_SOURCE.equals(source)) {
+      // We limit the number of users here to avoid issues with remote sources.
+      // Note: The way we currently implement LDAP the limit will be 100 * number of configured LDAP servers
+      // https://github.com/sonatype/nexus-internal/blob/3520164540301bc0a9d09c8d880e6287abfebf55/private/plugins/nexus-ldap-plugin/src/main/java/org/sonatype/nexus/ldap/internal/realms/EnterpriseLdapManager.java#L332
       criteria.setLimit(100);
     }
 

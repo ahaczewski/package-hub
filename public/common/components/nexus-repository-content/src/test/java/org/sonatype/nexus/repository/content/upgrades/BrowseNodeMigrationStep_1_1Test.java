@@ -30,18 +30,20 @@ import org.sonatype.nexus.repository.content.store.ContentRepositoryData;
 import org.sonatype.nexus.repository.content.store.ExampleContentTestSupport;
 import org.sonatype.nexus.repository.content.store.InternalIds;
 import org.sonatype.nexus.repository.content.store.example.TestContentRepositoryDAO;
-import org.sonatype.nexus.testdb.TestTable;
+import org.sonatype.nexus.testdb.DatabaseTest;
+import org.sonatype.nexus.upgrade.datastore.UpgradeContext;
 
-import org.assertj.db.type.Table;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.db.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.sonatype.nexus.datastore.api.DataStoreManager.DEFAULT_DATASTORE_NAME;
 
+@ExtendWith(MockitoExtension.class)
 class BrowseNodeMigrationStep_1_1Test
     extends ExampleContentTestSupport
 {
@@ -53,10 +55,7 @@ class BrowseNodeMigrationStep_1_1Test
   private Format fakeFormat;
 
   @Mock
-  private RebuildBrowseNodesManager rebuildBrowseNodesManager;
-
-  @TestTable(table = "test_browse_node")
-  Table testBrowseNodeTable;
+  private UpgradeContext upgradeContext;
 
   private BrowseNodeMigrationStep_1_1 upgradeStep;
 
@@ -66,23 +65,22 @@ class BrowseNodeMigrationStep_1_1Test
   void setup() {
     sessionRule.register(TestBrowseNodeDAO.class);
     when(fakeFormat.getValue()).thenReturn("test");
-    upgradeStep = new BrowseNodeMigrationStep_1_1(Collections.singletonList(fakeFormat), rebuildBrowseNodesManager);
+    upgradeStep = new BrowseNodeMigrationStep_1_1(Collections.singletonList(fakeFormat), upgradeContext);
     store = sessionRule.getDataStore(DEFAULT_DATASTORE_NAME);
   }
 
-  @Test
+  @DatabaseTest
   void testUnknownFormat() throws Exception {
     when(fakeFormat.getValue()).thenReturn("foo");
     BrowseNodeMigrationStep_1_1 upgradeStep =
-        new BrowseNodeMigrationStep_1_1(Collections.singletonList(fakeFormat), rebuildBrowseNodesManager);
+        new BrowseNodeMigrationStep_1_1(Collections.singletonList(fakeFormat), upgradeContext);
 
     try (Connection conn = store.openConnection()) {
       upgradeStep.migrate(conn);
     }
-    // no assertions, not blowing up is the expectation
   }
 
-  @Test
+  @DatabaseTest
   void testMigration() throws Exception {
     generatePaths(10);
     generateNamespaces(10);
@@ -96,9 +94,9 @@ class BrowseNodeMigrationStep_1_1Test
       upgradeStep.migrate(conn);
     }
 
-    assertThat(testBrowseNodeTable).isEmpty();
+    assertThat(sessionRule.table("test_browse_node")).isEmpty();
 
-    verify(rebuildBrowseNodesManager).setRebuildOnSart(true);
+    verify(upgradeContext).setFlag(RebuildBrowseNodesManager.REBUILD_BROWSE_NODES_ON_START);
   }
 
   private void insert(

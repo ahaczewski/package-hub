@@ -14,31 +14,43 @@ package org.sonatype.nexus.internal.jwt.datastore;
 
 import java.time.OffsetDateTime;
 
+import org.sonatype.nexus.common.db.DatabaseCheck;
 import org.sonatype.nexus.datastore.ConfigStoreSupport;
 import org.sonatype.nexus.datastore.api.DataSessionSupplier;
 import org.sonatype.nexus.security.jwt.JwtSessionRevocationService;
 import org.sonatype.nexus.transaction.Transactional;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Named;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
 
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.app.FeatureFlags.JWT_ENABLED;
 
 /**
  * Store for managing revoked JWT sessions.
  */
-@Named
-@Singleton
+@Component
 @ConditionalOnProperty(name = JWT_ENABLED, havingValue = "true")
 public class JwtSessionStore
     extends ConfigStoreSupport<JwtSessionDAO>
     implements JwtSessionRevocationService
 {
-  @Inject
-  public JwtSessionStore(final DataSessionSupplier sessionSupplier) {
+  private static final String TYPE_COLUMN_VERSION = "2.127";
+
+  private final DatabaseCheck databaseCheck;
+
+  private volatile boolean typeColumnAvailable = false;
+
+  @Autowired
+  public JwtSessionStore(final DataSessionSupplier sessionSupplier, final DatabaseCheck databaseCheck) {
     super(sessionSupplier);
+    this.databaseCheck = requireNonNull(databaseCheck);
+  }
+
+  private boolean hasTypeColumn() {
+    typeColumnAvailable = typeColumnAvailable || databaseCheck.isAtLeast(TYPE_COLUMN_VERSION);
+    return typeColumnAvailable;
   }
 
   /**
@@ -49,7 +61,7 @@ public class JwtSessionStore
    * @param userSource the user source/realm (e.g., "default", "LDAP", "SAML")
    * @param expiresAt when the JWT expires
    */
-  @Transactional
+  @Override
   public void revokeSession(
       final String userSessionId,
       final String username,
@@ -66,9 +78,82 @@ public class JwtSessionStore
     session.setRevokedAt(OffsetDateTime.now());
     session.setExpiresAt(expiresAt);
 
-    dao().revokeSession(session);
+    if (hasTypeColumn()) {
+      session.setType(JwtSessionData.TYPE_SESSION);
+      doRevokeSession(session);
+    }
+    else {
+      doRevokeSessionLegacy(session);
+    }
 
     log.trace("Successfully recorded JWT session revocation in database for sessionId={}", userSessionId);
+  }
+
+  @Transactional
+  void doRevokeSession(final JwtSessionData session) {
+    dao().revokeSession(session);
+  }
+
+  @Transactional
+  void doRevokeSessionLegacy(final JwtSessionData session) {
+    dao().revokeSessionLegacy(session);
+  }
+
+  @Override
+  public void invalidateUser(
+      final String username,
+      final String userSource,
+      final OffsetDateTime cutoff,
+      final OffsetDateTime validUntil)
+  {
+    if (!hasTypeColumn()) {
+      log.debug("Skipping user-wide JWT invalidation - database schema pre-{}", TYPE_COLUMN_VERSION);
+      return;
+    }
+
+    log.debug("Recording user-wide JWT invalidation: username={}, userSource={}, cutoff={}, validUntil={}",
+        username, userSource, cutoff, validUntil);
+
+    JwtSessionData session = new JwtSessionData();
+    session.setUserSessionId(java.util.UUID.randomUUID().toString());
+    session.setUsername(username);
+    session.setUserSource(userSource);
+    session.setRevokedAt(cutoff);
+    session.setExpiresAt(validUntil);
+    session.setType(JwtSessionData.TYPE_USER_INVALIDATION);
+
+    doInvalidateUser(session);
+
+    log.debug("Successfully recorded user-wide JWT invalidation for username={}, userSource={}",
+        username, userSource);
+  }
+
+  @Transactional
+  void doInvalidateUser(final JwtSessionData session) {
+    dao().invalidateUser(session);
+  }
+
+  @Override
+  public boolean isUserInvalidatedAfter(final String username, final OffsetDateTime iat) {
+    if (username == null || username.isEmpty() || iat == null) {
+      log.debug("isUserInvalidatedAfter check skipped - missing required argument");
+      return false;
+    }
+
+    if (!hasTypeColumn()) {
+      log.debug("isUserInvalidatedAfter check skipped - database schema pre-{}", TYPE_COLUMN_VERSION);
+      return false;
+    }
+
+    boolean invalidated = doIsUserInvalidatedAfter(username, iat);
+    log.debug("User invalidation check: username={}, iat={}, invalidated={}", username, iat, invalidated);
+
+    return invalidated;
+  }
+
+  @Transactional
+  boolean doIsUserInvalidatedAfter(final String username, final OffsetDateTime iat) {
+    return dao().isUserInvalidatedAfter(username, iat);
   }
 
   /**
@@ -77,17 +162,27 @@ public class JwtSessionStore
    * @param userSessionId the unique session identifier from JWT claim
    * @return true if the session is revoked, false otherwise
    */
-  @Transactional
+  @Override
   public boolean isRevoked(final String userSessionId) {
     if (userSessionId == null || userSessionId.isEmpty()) {
       log.trace("isRevoked check skipped - userSessionId is null or empty");
       return false;
     }
 
-    boolean revoked = dao().isRevoked(userSessionId);
+    boolean revoked = hasTypeColumn() ? doIsRevoked(userSessionId) : doIsRevokedLegacy(userSessionId);
     log.trace("JWT session revocation check: sessionId={}, isRevoked={}", userSessionId, revoked);
 
     return revoked;
+  }
+
+  @Transactional
+  boolean doIsRevoked(final String userSessionId) {
+    return dao().isRevoked(userSessionId);
+  }
+
+  @Transactional
+  boolean doIsRevokedLegacy(final String userSessionId) {
+    return dao().isRevokedLegacy(userSessionId);
   }
 
   /**
@@ -96,6 +191,7 @@ public class JwtSessionStore
    *
    * @return the number of expired revocations deleted
    */
+  @Override
   @Transactional
   public int deleteExpiredSessions() {
     log.debug("Starting cleanup of expired JWT session revocations");

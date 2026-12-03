@@ -12,16 +12,18 @@
  */
 package org.sonatype.nexus.httpclient.config;
 
+import java.util.List;
 import java.util.Map;
 
 import org.sonatype.nexus.crypto.secrets.Secret;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonSubTypes.Type;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.google.common.collect.ImmutableMap;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Authentication configuration.
@@ -55,7 +57,7 @@ public abstract class AuthenticationConfiguration
   private boolean preemptive;
 
   public AuthenticationConfiguration(final String type) {
-    this.type = checkNotNull(type);
+    this.type = requireNonNull(type);
   }
 
   public String getType() {
@@ -71,6 +73,13 @@ public abstract class AuthenticationConfiguration
   }
 
   public abstract Secret getSecret();
+
+  /**
+   * Returns the field names that contain secret values in the JSON representation.
+   * Used for placeholder detection when validating authentication changes.
+   */
+  @JsonIgnore
+  public abstract List<String> getSecretFieldNames();
 
   public AuthenticationConfiguration copy() {
     try {

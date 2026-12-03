@@ -12,10 +12,11 @@
  */
 package org.sonatype.nexus.repository.maven.tasks;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.repository.Format;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.RepositoryTaskSupport;
@@ -30,9 +31,10 @@ import org.sonatype.nexus.scheduling.TaskConfiguration;
 
 import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 import org.mockito.Mock;
+import org.mockito.junit.MockitoJUnitRunner;
 
-import static com.google.common.collect.Lists.newArrayList;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -43,8 +45,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.sonatype.nexus.repository.RepositoryTaskSupport.ALL_REPOSITORIES;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class RemoveSnapshotsTaskTest
-    extends TestSupport
+
 {
   @Mock
   private RepositoryManager repositoryManager;
@@ -77,9 +80,9 @@ public class RemoveSnapshotsTaskTest
   public void testGroupMembersProcessed() throws Exception {
     Repository repo1 = mockRepo();
     Repository repo2 = mockRepo();
-    Repository repoGroup = mockGroup(newArrayList(repo1, repo2));
+    Repository repoGroup = mockGroup(new ArrayList<>(Arrays.asList(repo1, repo2)));
 
-    when(repositoryManager.browse()).thenReturn(newArrayList(repoGroup));
+    when(repositoryManager.browse()).thenReturn(new ArrayList<>(Arrays.asList(repoGroup)));
 
     taskUnderTest.execute();
 
@@ -95,10 +98,10 @@ public class RemoveSnapshotsTaskTest
     Repository repo1 = mockRepo();
     Repository repo2 = mockRepo();
 
-    Repository group2 = mockGroup(newArrayList(repo2));
-    Repository group1 = mockGroup(newArrayList(repo1, group2));
+    Repository group2 = mockGroup(new ArrayList<>(Arrays.asList(repo2)));
+    Repository group1 = mockGroup(new ArrayList<>(Arrays.asList(repo1, group2)));
 
-    when(repositoryManager.browse()).thenReturn(newArrayList(group1));
+    when(repositoryManager.browse()).thenReturn(new ArrayList<>(Arrays.asList(group1)));
 
     taskUnderTest.execute();
 
@@ -114,10 +117,10 @@ public class RemoveSnapshotsTaskTest
     Repository repo1 = mockRepo();
     Repository repo2 = mockRepo();
 
-    Repository group1 = mockGroup(newArrayList(repo1));
-    Repository group2 = mockGroup(newArrayList(repo1, repo2));
+    Repository group1 = mockGroup(new ArrayList<>(Arrays.asList(repo1)));
+    Repository group2 = mockGroup(new ArrayList<>(Arrays.asList(repo1, repo2)));
 
-    when(repositoryManager.browse()).thenReturn(newArrayList(group1, group2, repo1, repo2));
+    when(repositoryManager.browse()).thenReturn(new ArrayList<>(Arrays.asList(group1, group2, repo1, repo2)));
 
     taskUnderTest.execute();
 
@@ -132,11 +135,11 @@ public class RemoveSnapshotsTaskTest
     Repository repo1 = mockRepo();
     Repository repo2 = mockRepo();
 
-    Repository group2 = mockGroup(newArrayList(repo1, repo2));
-    Repository group1 = mockGroup(newArrayList(repo1, group2));
-    Repository group3 = mockGroup(newArrayList(group1, group2, repo1, repo2));
+    Repository group2 = mockGroup(new ArrayList<>(Arrays.asList(repo1, repo2)));
+    Repository group1 = mockGroup(new ArrayList<>(Arrays.asList(repo1, group2)));
+    Repository group3 = mockGroup(new ArrayList<>(Arrays.asList(group1, group2, repo1, repo2)));
 
-    when(repositoryManager.browse()).thenReturn(newArrayList(group1, group2, group3, repo1, repo2));
+    when(repositoryManager.browse()).thenReturn(new ArrayList<>(Arrays.asList(group1, group2, group3, repo1, repo2)));
 
     taskUnderTest.execute();
 

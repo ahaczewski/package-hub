@@ -16,21 +16,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import jakarta.inject.Inject;
-import javax.ws.rs.Consumes;
-import javax.ws.rs.GET;
-import javax.ws.rs.Produces;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Produces;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.rest.api.model.AbstractApiRepository;
 import org.sonatype.nexus.rest.Resource;
 
 import org.apache.shiro.authz.annotation.RequiresAuthentication;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
-import static javax.ws.rs.core.MediaType.APPLICATION_JSON;
+import static java.util.Objects.requireNonNull;
+import static jakarta.ws.rs.core.MediaType.APPLICATION_JSON;
 import org.springframework.beans.factory.annotation.Qualifier;
 
 /**
@@ -39,24 +40,25 @@ import org.springframework.beans.factory.annotation.Qualifier;
 @Produces(APPLICATION_JSON)
 @Consumes(APPLICATION_JSON)
 public class RepositorySettingsApiResource
-    extends ComponentSupport
     implements Resource, RepositorySettingsApiResourceDoc
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final AuthorizingRepositoryManager authorizingRepositoryManager;
 
   private final Map<String, ApiRepositoryAdapter> convertersByFormat;
 
   private final ApiRepositoryAdapter defaultAdapter;
 
-  @Inject
+  @Autowired
   public RepositorySettingsApiResource(
       final AuthorizingRepositoryManager authorizingRepositoryManager,
       @Qualifier("default") final ApiRepositoryAdapter defaultAdapter,
       final List<ApiRepositoryAdapter> convertersByFormatList)
   {
-    this.authorizingRepositoryManager = checkNotNull(authorizingRepositoryManager);
-    this.defaultAdapter = checkNotNull(defaultAdapter);
-    this.convertersByFormat = QualifierUtil.buildQualifierBeanMap(checkNotNull(convertersByFormatList));
+    this.authorizingRepositoryManager = requireNonNull(authorizingRepositoryManager);
+    this.defaultAdapter = requireNonNull(defaultAdapter);
+    this.convertersByFormat = QualifierUtil.buildQualifierBeanMap(requireNonNull(convertersByFormatList));
   }
 
   @Override
@@ -70,6 +72,7 @@ public class RepositorySettingsApiResource
   }
 
   private AbstractApiRepository convert(final Repository repository) {
-    return convertersByFormat.getOrDefault(repository.getFormat().toString(), defaultAdapter).adapt(repository);
+    return convertersByFormat.getOrDefault(repository.getFormat().toString(), defaultAdapter)
+        .adaptDecorated(repository);
   }
 }

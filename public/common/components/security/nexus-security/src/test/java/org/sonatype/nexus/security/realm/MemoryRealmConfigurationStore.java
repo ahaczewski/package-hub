@@ -12,16 +12,15 @@
  */
 package org.sonatype.nexus.security.realm;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import javax.annotation.Nullable;
-
-import org.sonatype.goodies.common.ComponentSupport;
-
-import com.google.common.collect.Lists;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * In-memory {@link RealmConfigurationStore}.
@@ -30,9 +29,10 @@ import static com.google.common.base.Preconditions.checkNotNull;
  */
 @Qualifier("memory")
 public class MemoryRealmConfigurationStore
-    extends ComponentSupport
     implements RealmConfigurationStore
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private RealmConfiguration model;
 
   @Override
@@ -48,7 +48,7 @@ public class MemoryRealmConfigurationStore
 
   @Override
   public synchronized void save(final RealmConfiguration configuration) {
-    this.model = checkNotNull(configuration);
+    this.model = requireNonNull(configuration);
   }
 
   /**
@@ -79,7 +79,7 @@ public class MemoryRealmConfigurationStore
       try {
         MemoryRealmConfiguration copy = (MemoryRealmConfiguration) clone();
         if (realmNames != null) {
-          copy.realmNames = Lists.newArrayList(realmNames);
+          copy.realmNames = new ArrayList<>(realmNames);
         }
         return copy;
       }

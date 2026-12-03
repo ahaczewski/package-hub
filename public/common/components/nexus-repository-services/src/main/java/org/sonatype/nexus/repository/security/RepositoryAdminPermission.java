@@ -18,9 +18,7 @@ import java.util.List;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.security.authz.WildcardPermission2;
 
-import com.google.common.collect.ImmutableList;
-
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Repository administration permission.
@@ -41,11 +39,11 @@ public class RepositoryAdminPermission
   private final List<String> actions;
 
   public RepositoryAdminPermission(final String format, final String name, final List<String> actions) {
-    this.format = checkNotNull(format);
-    this.name = checkNotNull(name);
-    this.actions = checkNotNull(actions);
+    this.format = requireNonNull(format);
+    this.name = requireNonNull(name);
+    this.actions = requireNonNull(actions);
 
-    setParts(ImmutableList.of(SYSTEM, DOMAIN, format, name), actions);
+    setParts(List.of(SYSTEM, DOMAIN, format, name), actions);
   }
 
   public RepositoryAdminPermission(final String format, final String name, final String... actions) {

@@ -19,7 +19,6 @@ import java.util.List;
 
 import jakarta.inject.Provider;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.common.app.BaseUrlManager;
 import org.sonatype.nexus.common.event.EventManager;
 import org.sonatype.nexus.quartz.internal.QuartzSchedulerSPI;
@@ -37,13 +36,15 @@ import org.mockito.Mock;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.Mockito.when;
+import org.junit.runner.RunWith;
+import org.mockito.junit.MockitoJUnitRunner;
 
 /**
  * Tests for {@link QuartzTaskJob} focusing on the isTrulyBlocking method
  * which enables concurrent execution of blob store compact tasks for different blob stores.
  */
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class QuartzTaskJobTest
-    extends TestSupport
 {
   @Mock
   private Task task;
@@ -184,6 +185,66 @@ public class QuartzTaskJobTest
     List<TaskInfo> blockedTasks = invokeBlockedBy();
 
     assertThat("Different task types should not block even with same blob store", blockedTasks.size(), is(0));
+  }
+
+  @Test
+  public void testIsTrulyBlocking_sameRepository_shouldBlock() throws Exception {
+    when(currentTaskConfig.getTypeId()).thenReturn("healthcheck");
+    when(otherTaskConfig.getTypeId()).thenReturn("healthcheck");
+    when(currentTaskConfig.getString("blobstoreName")).thenReturn(null);
+    when(otherTaskConfig.getString("blobstoreName")).thenReturn(null);
+    when(currentTaskConfig.getString("repositoryName")).thenReturn("maven-central");
+    when(otherTaskConfig.getString("repositoryName")).thenReturn("maven-central");
+    when(quartzSchedulerSPI.listsTasks()).thenReturn(Collections.singletonList(otherTask));
+
+    List<TaskInfo> blockedTasks = invokeBlockedBy();
+
+    assertThat("Same repository should block execution", blockedTasks.size(), is(1));
+  }
+
+  @Test
+  public void testIsTrulyBlocking_differentRepositories_shouldNotBlock() throws Exception {
+    when(currentTaskConfig.getTypeId()).thenReturn("healthcheck");
+    when(otherTaskConfig.getTypeId()).thenReturn("healthcheck");
+    when(currentTaskConfig.getString("blobstoreName")).thenReturn(null);
+    when(otherTaskConfig.getString("blobstoreName")).thenReturn(null);
+    when(currentTaskConfig.getString("repositoryName")).thenReturn("maven-central");
+    when(otherTaskConfig.getString("repositoryName")).thenReturn("npm-proxy");
+    when(quartzSchedulerSPI.listsTasks()).thenReturn(Collections.singletonList(otherTask));
+
+    List<TaskInfo> blockedTasks = invokeBlockedBy();
+
+    assertThat("Different repositories should NOT block execution", blockedTasks.size(), is(0));
+  }
+
+  @Test
+  public void testIsTrulyBlocking_currentTaskNoRepository_shouldBlock() throws Exception {
+    when(currentTaskConfig.getTypeId()).thenReturn("healthcheck");
+    when(otherTaskConfig.getTypeId()).thenReturn("healthcheck");
+    when(currentTaskConfig.getString("blobstoreName")).thenReturn(null);
+    when(otherTaskConfig.getString("blobstoreName")).thenReturn(null);
+    when(currentTaskConfig.getString("repositoryName")).thenReturn(null);
+    when(otherTaskConfig.getString("repositoryName")).thenReturn("maven-central");
+    when(quartzSchedulerSPI.listsTasks()).thenReturn(Collections.singletonList(otherTask));
+
+    List<TaskInfo> blockedTasks = invokeBlockedBy();
+
+    assertThat("Task without repository should block all same-type tasks", blockedTasks.size(), is(1));
+  }
+
+  @Test
+  public void testIsTrulyBlocking_otherTaskNoRepository_shouldNotBlock() throws Exception {
+    when(currentTaskConfig.getTypeId()).thenReturn("healthcheck");
+    when(otherTaskConfig.getTypeId()).thenReturn("healthcheck");
+    when(currentTaskConfig.getString("blobstoreName")).thenReturn(null);
+    when(otherTaskConfig.getString("blobstoreName")).thenReturn(null);
+    when(currentTaskConfig.getString("repositoryName")).thenReturn("maven-central");
+    when(otherTaskConfig.getString("repositoryName")).thenReturn(null);
+    when(quartzSchedulerSPI.listsTasks()).thenReturn(Collections.singletonList(otherTask));
+
+    List<TaskInfo> blockedTasks = invokeBlockedBy();
+
+    assertThat("Task with repository should not block task without repository", blockedTasks.size(), is(0));
   }
 
   private List<TaskInfo> invokeBlockedBy() throws Exception {

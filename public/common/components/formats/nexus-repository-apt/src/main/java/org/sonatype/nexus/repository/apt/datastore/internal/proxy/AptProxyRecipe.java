@@ -19,7 +19,11 @@ import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.Type;
 import org.sonatype.nexus.repository.apt.AptFormat;
 import org.sonatype.nexus.repository.apt.datastore.AptContentFacet;
+import org.sonatype.nexus.repository.apt.datastore.internal.data.AptKeyValueFacet;
+import org.sonatype.nexus.repository.apt.datastore.internal.metadata.AptMetadataRebuildSchedulerFacet;
+import org.sonatype.nexus.repository.apt.datastore.internal.proxy.metadata.AptProxyMetadataFacet;
 import org.sonatype.nexus.repository.apt.internal.AptSecurityFacet;
+import org.sonatype.nexus.repository.apt.internal.gpg.AptSigningFacet;
 import org.sonatype.nexus.repository.apt.internal.snapshot.AptSnapshotHandler;
 import org.sonatype.nexus.repository.cache.NegativeCacheFacet;
 import org.sonatype.nexus.repository.cache.NegativeCacheHandler;
@@ -45,9 +49,8 @@ import org.sonatype.nexus.repository.view.handlers.LastDownloadedHandler;
 import org.sonatype.nexus.repository.view.handlers.TimingHandler;
 import org.sonatype.nexus.repository.view.matchers.AlwaysMatcher;
 
-import jakarta.inject.Inject;
 import jakarta.inject.Provider;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
@@ -61,85 +64,133 @@ import static org.sonatype.nexus.repository.http.HttpHandlers.notFound;
 @AvailabilityVersion(from = "1.0")
 @Component
 @Qualifier(AptProxyRecipe.NAME)
-@Singleton
 public class AptProxyRecipe
     extends RecipeSupport
 {
   public static final String NAME = "apt-proxy";
 
-  @Inject
-  Provider<AptSecurityFacet> securityFacet;
+  private final Provider<AptSecurityFacet> securityFacet;
 
-  @Inject
-  Provider<ConfigurableViewFacet> viewFacet;
+  private final Provider<ConfigurableViewFacet> viewFacet;
 
-  @Inject
-  Provider<HttpClientFacet> httpClientFacet;
+  private final Provider<HttpClientFacet> httpClientFacet;
 
-  @Inject
-  Provider<NegativeCacheFacet> negativeCacheFacet;
+  private final Provider<NegativeCacheFacet> negativeCacheFacet;
 
-  @Inject
-  Provider<AptProxyFacet> proxyFacet;
+  private final Provider<AptProxyFacet> proxyFacet;
 
-  @Inject
-  Provider<AptProxySnapshotFacet> proxySnapshotFacet;
+  private final Provider<AptProxySnapshotFacet> proxySnapshotFacet;
 
-  @Inject
-  Provider<PurgeUnusedFacet> purgeUnusedFacet;
+  private final Provider<PurgeUnusedFacet> purgeUnusedFacet;
 
-  @Qualifier(AptFormat.NAME)
-  @Inject
-  Provider<LastAssetMaintenanceFacet> lastAssetMaintenanceFacet;
+  private final Provider<LastAssetMaintenanceFacet> lastAssetMaintenanceFacet;
 
-  @Inject
-  Provider<AptContentFacet> aptContentFacet;
+  private final Provider<AptContentFacet> aptContentFacet;
 
-  @Inject
-  Provider<SearchFacet> searchFacet;
+  private final Provider<SearchFacet> searchFacet;
 
-  @Inject
-  Provider<BrowseFacet> browseFacet;
+  private final Provider<BrowseFacet> browseFacet;
 
-  @Inject
-  ExceptionHandler exceptionHandler;
+  private final Provider<AptKeyValueFacet> keyValueFacet;
 
-  @Inject
-  TimingHandler timingHandler;
+  private final Provider<AptProxyMetadataFacet> proxyMetadataFacet;
 
-  @Inject
-  SecurityHandler securityHandler;
+  private final Provider<AptSigningFacet> signingFacet;
 
-  @Inject
-  NegativeCacheHandler negativeCacheHandler;
+  private final Provider<AptMetadataRebuildSchedulerFacet> aptMetadataRebuildSchedulerFacet;
 
-  @Inject
-  PartialFetchHandler partialFetchHandler;
+  private final ExceptionHandler exceptionHandler;
 
-  @Inject
-  ProxyHandler proxyHandler;
+  private final TimingHandler timingHandler;
 
-  @Inject
-  ConditionalRequestHandler conditionalRequestHandler;
+  private final SecurityHandler securityHandler;
 
-  @Inject
-  ContentHeadersHandler contentHeadersHandler;
+  private final NegativeCacheHandler negativeCacheHandler;
 
-  @Inject
-  AptSnapshotHandler snapshotHandler;
+  private final PartialFetchHandler partialFetchHandler;
 
-  @Inject
-  LastDownloadedHandler lastDownloadedHandler;
+  private final ProxyHandler proxyHandler;
 
-  @Inject
-  RoutingRuleHandler routingRuleHandler;
+  private final ConditionalRequestHandler conditionalRequestHandler;
 
-  @Inject
-  HandlerContributor handlerContributor;
+  private final ContentHeadersHandler contentHeadersHandler;
 
-  @Inject
-  public AptProxyRecipe(@Qualifier(ProxyType.NAME) final Type type, @Qualifier(AptFormat.NAME) final Format format) {
+  private final AptSnapshotHandler snapshotHandler;
+
+  private final AptDistributionValidationHandler distributionValidationHandler;
+
+  private final AptProxyMetadataHandler proxyMetadataHandler;
+
+  private final LastDownloadedHandler lastDownloadedHandler;
+
+  private final RoutingRuleHandler routingRuleHandler;
+
+  private final HandlerContributor handlerContributor;
+
+  @Autowired
+  public AptProxyRecipe(
+      @Qualifier(ProxyType.NAME) final Type type,
+      @Qualifier(AptFormat.NAME) final Format format,
+      final Provider<AptSecurityFacet> securityFacet,
+      final Provider<ConfigurableViewFacet> viewFacet,
+      final Provider<HttpClientFacet> httpClientFacet,
+      final Provider<NegativeCacheFacet> negativeCacheFacet,
+      final Provider<AptProxyFacet> proxyFacet,
+      final Provider<AptProxySnapshotFacet> proxySnapshotFacet,
+      final Provider<PurgeUnusedFacet> purgeUnusedFacet,
+      @Qualifier(AptFormat.NAME) final Provider<LastAssetMaintenanceFacet> lastAssetMaintenanceFacet,
+      final Provider<AptContentFacet> aptContentFacet,
+      final Provider<SearchFacet> searchFacet,
+      final Provider<BrowseFacet> browseFacet,
+      @Qualifier(AptFormat.NAME) final Provider<AptKeyValueFacet> keyValueFacet,
+      @Qualifier(AptFormat.NAME + "-proxy") final Provider<AptProxyMetadataFacet> proxyMetadataFacet,
+      final Provider<AptSigningFacet> signingFacet,
+      final Provider<AptMetadataRebuildSchedulerFacet> aptMetadataRebuildSchedulerFacet,
+      final ExceptionHandler exceptionHandler,
+      final TimingHandler timingHandler,
+      final SecurityHandler securityHandler,
+      final NegativeCacheHandler negativeCacheHandler,
+      final PartialFetchHandler partialFetchHandler,
+      final ProxyHandler proxyHandler,
+      final ConditionalRequestHandler conditionalRequestHandler,
+      final ContentHeadersHandler contentHeadersHandler,
+      final AptSnapshotHandler snapshotHandler,
+      final AptDistributionValidationHandler distributionValidationHandler,
+      final AptProxyMetadataHandler proxyMetadataHandler,
+      final LastDownloadedHandler lastDownloadedHandler,
+      final RoutingRuleHandler routingRuleHandler,
+      final HandlerContributor handlerContributor)
+  {
     super(type, format);
+    this.securityFacet = securityFacet;
+    this.viewFacet = viewFacet;
+    this.httpClientFacet = httpClientFacet;
+    this.negativeCacheFacet = negativeCacheFacet;
+    this.proxyFacet = proxyFacet;
+    this.proxySnapshotFacet = proxySnapshotFacet;
+    this.purgeUnusedFacet = purgeUnusedFacet;
+    this.lastAssetMaintenanceFacet = lastAssetMaintenanceFacet;
+    this.aptContentFacet = aptContentFacet;
+    this.searchFacet = searchFacet;
+    this.browseFacet = browseFacet;
+    this.keyValueFacet = keyValueFacet;
+    this.proxyMetadataFacet = proxyMetadataFacet;
+    this.signingFacet = signingFacet;
+    this.aptMetadataRebuildSchedulerFacet = aptMetadataRebuildSchedulerFacet;
+    this.exceptionHandler = exceptionHandler;
+    this.timingHandler = timingHandler;
+    this.securityHandler = securityHandler;
+    this.negativeCacheHandler = negativeCacheHandler;
+    this.partialFetchHandler = partialFetchHandler;
+    this.proxyHandler = proxyHandler;
+    this.conditionalRequestHandler = conditionalRequestHandler;
+    this.contentHeadersHandler = contentHeadersHandler;
+    this.snapshotHandler = snapshotHandler;
+    this.distributionValidationHandler = distributionValidationHandler;
+    this.proxyMetadataHandler = proxyMetadataHandler;
+    this.lastDownloadedHandler = lastDownloadedHandler;
+    this.routingRuleHandler = routingRuleHandler;
+    this.handlerContributor = handlerContributor;
   }
 
   @Override
@@ -148,13 +199,17 @@ public class AptProxyRecipe
     repository.attach(configure(viewFacet.get()));
     repository.attach(httpClientFacet.get());
     repository.attach(negativeCacheFacet.get());
+    repository.attach(aptContentFacet.get());
     repository.attach(proxyFacet.get());
     repository.attach(proxySnapshotFacet.get());
-    repository.attach(aptContentFacet.get());
     repository.attach(browseFacet.get());
     repository.attach(lastAssetMaintenanceFacet.get());
     repository.attach(purgeUnusedFacet.get());
     repository.attach(searchFacet.get());
+    repository.attach(keyValueFacet.get());
+    repository.attach(signingFacet.get());
+    repository.attach(proxyMetadataFacet.get());
+    repository.attach(aptMetadataRebuildSchedulerFacet.get());
   }
 
   private ViewFacet configure(final ConfigurableViewFacet facet) {
@@ -166,12 +221,14 @@ public class AptProxyRecipe
         .handler(routingRuleHandler)
         .handler(exceptionHandler)
         .handler(handlerContributor)
+        .handler(distributionValidationHandler)
         .handler(negativeCacheHandler)
         .handler(conditionalRequestHandler)
         .handler(partialFetchHandler)
         .handler(contentHeadersHandler)
         .handler(snapshotHandler)
         .handler(lastDownloadedHandler)
+        .handler(proxyMetadataHandler)
         .handler(proxyHandler)
         .create());
 

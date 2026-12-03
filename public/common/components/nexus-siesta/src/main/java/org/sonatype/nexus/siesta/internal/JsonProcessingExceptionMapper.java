@@ -12,11 +12,10 @@
  */
 package org.sonatype.nexus.siesta.internal;
 
-import jakarta.inject.Singleton;
-import javax.ws.rs.core.GenericEntity;
-import javax.ws.rs.core.MediaType;
-import javax.ws.rs.core.Response;
-import javax.ws.rs.core.Response.Status;
+import jakarta.ws.rs.core.GenericEntity;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.Response.Status;
 
 import org.sonatype.nexus.rest.ExceptionMapperSupport;
 import org.sonatype.nexus.rest.ValidationErrorXO;
@@ -30,7 +29,6 @@ import org.springframework.stereotype.Component;
  * @since 3.19
  */
 @Component
-@Singleton
 public class JsonProcessingExceptionMapper
     extends ExceptionMapperSupport<JsonProcessingException>
 {

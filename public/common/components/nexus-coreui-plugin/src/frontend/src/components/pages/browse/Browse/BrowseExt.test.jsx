@@ -20,13 +20,20 @@ jest.mock( '../../../widgets/ExtJsContainer/useExtComponent', () => ({
   useExtComponent: jest.fn()
 }));
 
+// Phase 1: Mock ExtJS loader to return loaded state in tests
+jest.mock('../../../../utils/extJsLoader', () => ({
+  isExtJSLoaded: jest.fn(() => true),
+  loadExtJS: jest.fn(() => Promise.resolve()),
+  onExtJSLoad: jest.fn((callback) => callback())
+}));
+
 describe("BrowseExt", () => {
   beforeEach(() => {
     givenExtJSState();
     givenBundleActiveStates();
 
     jest.spyOn(ExtJS, 'useUser').mockReturnValue({ administrator: true });
-    jest.spyOn(ExtJS, 'isProEdition').mockReturnValue(true);
+    jest.spyOn(ExtJS, 'isLicensedEdition').mockReturnValue(true);
 
     const date = new Date('2024-12-02');
     jest.useFakeTimers().setSystemTime(date);
@@ -47,7 +54,7 @@ describe("BrowseExt", () => {
     expect(main).toBeVisible();
     const alert = within(main).getByRole('alert', { name: 'Malicious Components Found' })
     expect(alert).toBeVisible();
-    expect(within(alert).getByRole('heading', { name: '24 Malware Components Found'})).toBeVisible();
+    expect(within(alert).getByRole('heading', { name: '24 Malicious Packages Found'})).toBeVisible();
   });
 
   function givenExtJSState(values = getDefaultExtJSStateValues()) {

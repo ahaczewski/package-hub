@@ -12,10 +12,7 @@
  */
 package org.sonatype.nexus.internal.log;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.event.EventManager;
 import org.sonatype.nexus.common.log.LogManager;
 import org.sonatype.nexus.common.log.LogMarkInsertedEvent;
@@ -23,8 +20,10 @@ import org.sonatype.nexus.common.log.LogMarker;
 import org.sonatype.nexus.common.log.LoggerLevel;
 
 import com.google.common.base.Strings;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -33,19 +32,19 @@ import org.springframework.stereotype.Component;
  * @since 3.1
  */
 @Component
-@Singleton
 public class LogMarkerImpl
-    extends ComponentSupport
     implements LogMarker
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final LogManager logManager;
 
   private final EventManager eventManager;
 
-  @Inject
+  @Autowired
   public LogMarkerImpl(final LogManager logManager, final EventManager eventManager) {
-    this.logManager = checkNotNull(logManager);
-    this.eventManager = checkNotNull(eventManager);
+    this.logManager = requireNonNull(logManager);
+    this.eventManager = requireNonNull(eventManager);
   }
 
   @Override

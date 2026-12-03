@@ -13,10 +13,8 @@
 package org.sonatype.nexus.content.maven.internal.recipe;
 
 import javax.annotation.Nonnull;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.inject.Provider;
-import jakarta.inject.Singleton;
-
 import org.sonatype.nexus.common.upgrade.AvailabilityVersion;
 import org.sonatype.nexus.content.maven.internal.index.MavenContentHostedIndexFacet;
 import org.sonatype.nexus.repository.Format;
@@ -30,7 +28,7 @@ import org.sonatype.nexus.repository.view.ConfigurableViewFacet;
 import org.sonatype.nexus.repository.view.Router;
 import org.sonatype.nexus.repository.view.ViewFacet;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.repository.http.HttpHandlers.notFound;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -41,7 +39,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 @AvailabilityVersion(from = "1.0")
 @Component
 @Qualifier(Maven2HostedRecipe.NAME)
-@Singleton
 public class MavenHostedRecipe
     extends MavenRecipeSupport
     implements Maven2HostedRecipe
@@ -50,7 +47,7 @@ public class MavenHostedRecipe
 
   private final Provider<PurgeUnusedSnapshotsFacet> mavenPurgeSnapshotsFacet;
 
-  @Inject
+  @Autowired
   public MavenHostedRecipe(
       @Qualifier(HostedType.NAME) final Type type,
       @Qualifier(Maven2Format.NAME) final Format format,
@@ -58,8 +55,8 @@ public class MavenHostedRecipe
       final Provider<PurgeUnusedSnapshotsFacet> mavenPurgeSnapshotsFacet)
   {
     super(type, format);
-    this.mavenIndexFacet = checkNotNull(mavenIndexFacet);
-    this.mavenPurgeSnapshotsFacet = checkNotNull(mavenPurgeSnapshotsFacet);
+    this.mavenIndexFacet = requireNonNull(mavenIndexFacet);
+    this.mavenPurgeSnapshotsFacet = requireNonNull(mavenPurgeSnapshotsFacet);
   }
 
   @Override

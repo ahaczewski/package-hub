@@ -13,23 +13,21 @@
 package org.sonatype.nexus.quartz.internal.bulkread;
 
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.Map;
 import java.util.stream.IntStream;
 
-import org.sonatype.goodies.testsupport.Test5Support;
 import org.sonatype.nexus.quartz.internal.datastore.QuartzDAO;
 import org.sonatype.nexus.quartz.internal.datastore.QuartzJobDataTypeHandler;
 import org.sonatype.nexus.quartz.internal.store.ConfigStoreConnectionProvider;
 import org.sonatype.nexus.testdb.DataSessionConfiguration;
-import org.sonatype.nexus.testdb.DatabaseExtension;
+import org.sonatype.nexus.testdb.DatabaseTest;
 import org.sonatype.nexus.testdb.TestDataSessionSupplier;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestReporter;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.quartz.CronScheduleBuilder;
 import org.quartz.CronTrigger;
 import org.quartz.Job;
@@ -68,9 +66,7 @@ import static org.sonatype.nexus.datastore.api.DataStoreManager.DEFAULT_DATASTOR
 /**
  * Unit tests for {@link BulkReadSchedulerImpl}.
  */
-@ExtendWith(DatabaseExtension.class)
-public class BulkReadSchedulerImplTest
-    extends Test5Support
+class BulkReadSchedulerImplTest
 {
   private static final String SCHEDULER_NAME = "nexus-test";
 
@@ -83,13 +79,15 @@ public class BulkReadSchedulerImplTest
 
   private Scheduler underlyingScheduler;
 
+  private ConfigStoreConnectionProvider connectionProvider;
+
   @BeforeEach
-  public void setup() throws Exception {
+  void setup() throws Exception {
     // Create the Quartz schema
     sessionSupplier.openSession(DEFAULT_DATASTORE_NAME).access(QuartzDAO.class).createSchema();
 
     // Setup the scheduler with BulkReadScheduler wrapper
-    ConfigStoreConnectionProvider connectionProvider = new ConfigStoreConnectionProvider(sessionSupplier);
+    connectionProvider = new ConfigStoreConnectionProvider(sessionSupplier);
     DBConnectionManager.getInstance().addConnectionProvider("testDS", connectionProvider);
 
     JobStoreTX jobStore = new JobStoreTX();
@@ -108,22 +106,95 @@ public class BulkReadSchedulerImplTest
   }
 
   @AfterEach
-  public void afterEach() throws Exception {
+  void afterEach() throws Exception {
     if (underlyingScheduler != null) {
       underlyingScheduler.shutdown();
     }
   }
 
-  @Test
-  public void testGetJobDetailsForGroup_empty() throws Exception {
+  @DatabaseTest
+  void testGetJobDetailsForGroup_empty() throws Exception {
     Map<JobKey, JobDetail> result = bulkReadScheduler.getJobDetailsForGroup(TEST_GROUP);
 
     assertThat(result, notNullValue());
     assertThat(result.entrySet(), hasSize(0));
   }
 
-  @Test
-  public void testGetJobDetailsForGroup_singleJob() throws Exception {
+  @DatabaseTest
+  void testGetExecutingInstanceIdsForGroup_empty() throws Exception {
+    Map<JobKey, String> result = bulkReadScheduler.getExecutingInstanceIdsForGroup(TEST_GROUP);
+
+    assertThat(result, notNullValue());
+    assertThat(result.entrySet(), hasSize(0));
+  }
+
+  @DatabaseTest
+  void testGetExecutingInstanceIdsForGroup_reportsExecutingJobsWithTheirInstance() throws Exception {
+    insertSchedulerState("node-a", System.currentTimeMillis(), 7500L);
+    insertFiredTrigger("entry-1", "executing-job", TEST_GROUP, "node-a", "EXECUTING");
+
+    Map<JobKey, String> result = bulkReadScheduler.getExecutingInstanceIdsForGroup(TEST_GROUP);
+
+    assertThat(result.entrySet(), hasSize(1));
+    assertThat(result.get(jobKey("executing-job", TEST_GROUP)), is("node-a"));
+  }
+
+  // an acquired trigger has not fired, so its job is not in flight yet
+  @DatabaseTest
+  void testGetExecutingInstanceIdsForGroup_ignoresAcquiredTriggers() throws Exception {
+    insertSchedulerState("node-a", System.currentTimeMillis(), 7500L);
+    insertFiredTrigger("entry-1", "acquired-job", TEST_GROUP, "node-a", "ACQUIRED");
+
+    Map<JobKey, String> result = bulkReadScheduler.getExecutingInstanceIdsForGroup(TEST_GROUP);
+
+    assertThat(result.entrySet(), hasSize(0));
+  }
+
+  // NEXUS-54368: counting a dead node's leftover record would suppress a genuine interruption
+  @DatabaseTest
+  void testGetExecutingInstanceIdsForGroup_ignoresRecordsOfAnInstanceNoLongerCheckingIn() throws Exception {
+    long stale = System.currentTimeMillis() - 60_000L;
+    insertSchedulerState("dead-node", stale, 7500L);
+    insertFiredTrigger("entry-1", "abandoned-job", TEST_GROUP, "dead-node", "EXECUTING");
+
+    Map<JobKey, String> result = bulkReadScheduler.getExecutingInstanceIdsForGroup(TEST_GROUP);
+
+    assertThat(result.entrySet(), hasSize(0));
+  }
+
+  // recovery may delete the state row before the fired-trigger rows; Quartz calls those orphans failed
+  @DatabaseTest
+  void testGetExecutingInstanceIdsForGroup_ignoresRecordsWithNoSchedulerState() throws Exception {
+    insertFiredTrigger("entry-1", "orphaned-job", TEST_GROUP, "vanished-node", "EXECUTING");
+
+    Map<JobKey, String> result = bulkReadScheduler.getExecutingInstanceIdsForGroup(TEST_GROUP);
+
+    assertThat(result.entrySet(), hasSize(0));
+  }
+
+  // older than the interval but inside the grace, so still alive
+  @DatabaseTest
+  void testGetExecutingInstanceIdsForGroup_reportsInstanceWithinCheckinGrace() throws Exception {
+    insertSchedulerState("slow-node", System.currentTimeMillis() - 8_000L, 7500L);
+    insertFiredTrigger("entry-1", "slow-job", TEST_GROUP, "slow-node", "EXECUTING");
+
+    Map<JobKey, String> result = bulkReadScheduler.getExecutingInstanceIdsForGroup(TEST_GROUP);
+
+    assertThat(result.get(jobKey("slow-job", TEST_GROUP)), is("slow-node"));
+  }
+
+  @DatabaseTest
+  void testGetExecutingInstanceIdsForGroup_ignoresOtherGroups() throws Exception {
+    insertSchedulerState("node-a", System.currentTimeMillis(), 7500L);
+    insertFiredTrigger("entry-1", "other-job", "other-group", "node-a", "EXECUTING");
+
+    Map<JobKey, String> result = bulkReadScheduler.getExecutingInstanceIdsForGroup(TEST_GROUP);
+
+    assertThat(result.entrySet(), hasSize(0));
+  }
+
+  @DatabaseTest
+  void testGetJobDetailsForGroup_singleJob() throws Exception {
     // Create a job
     JobDetail job = JobBuilder.newJob(TestJob.class)
         .withIdentity("job1", TEST_GROUP)
@@ -143,8 +214,8 @@ public class BulkReadSchedulerImplTest
     assertJobDetailEqual(result.get(jobKey("job1", TEST_GROUP)), "job1", TEST_GROUP, "Test Job 1");
   }
 
-  @Test
-  public void testGetJobDetailsForGroup_multipleJobs() throws Exception {
+  @DatabaseTest
+  void testGetJobDetailsForGroup_multipleJobs() throws Exception {
     // Create multiple jobs using helper
     createJobs(5, "job", "Test Job");
 
@@ -155,16 +226,16 @@ public class BulkReadSchedulerImplTest
     assertJobDetails(result, 5, "job", "Test Job");
   }
 
-  @Test
-  public void testGetTriggersForGroup_empty() throws Exception {
+  @DatabaseTest
+  void testGetTriggersForGroup_empty() throws Exception {
     Map<TriggerKey, Trigger> result = bulkReadScheduler.getTriggersForGroup(TEST_GROUP);
 
     assertThat(result, notNullValue());
     assertThat(result.entrySet(), hasSize(0));
   }
 
-  @Test
-  public void testGetTriggersForGroup_cronTrigger() throws Exception {
+  @DatabaseTest
+  void testGetTriggersForGroup_cronTrigger() throws Exception {
     // Create a cron trigger using helper
     String cronExpression = "0 0 12 * * ?";
     createCronTriggers(1, "job", "trigger", cronExpression);
@@ -176,8 +247,8 @@ public class BulkReadSchedulerImplTest
     assertTriggers(result, 1, 0, "job", null, "trigger", "trigger", cronExpression, 0);
   }
 
-  @Test
-  public void testGetTriggersForGroup_simpleTrigger() throws Exception {
+  @DatabaseTest
+  void testGetTriggersForGroup_simpleTrigger() throws Exception {
     // Create a simple trigger using helper
     int intervalInSeconds = 60;
     createSimpleTriggers(1, "simple-job", "trigger", intervalInSeconds);
@@ -189,8 +260,8 @@ public class BulkReadSchedulerImplTest
     assertTriggers(result, 0, 1, null, "simple-job", "trigger", "trigger", "", intervalInSeconds * 1000L);
   }
 
-  @Test
-  public void testGetTriggersForGroup_multipleTriggers() throws Exception {
+  @DatabaseTest
+  void testGetTriggersForGroup_multipleTriggers() throws Exception {
     // Create 2 simple triggers and 1 cron trigger using helpers
     String cronExpression = "0 0 12 * * ?";
     int simpleInterval = 60;
@@ -206,8 +277,8 @@ public class BulkReadSchedulerImplTest
         simpleInterval * 1000L);
   }
 
-  @Test
-  public void testBulkReadPerformance(TestReporter testReporter) throws Exception {
+  @DatabaseTest
+  void testBulkReadPerformance(TestReporter testReporter) throws Exception {
     // Create 100 jobs and triggers using helpers
     String cronExpression = "0 0 12 * * ?";
     createCronTriggers(100, "job", "trigger", cronExpression);
@@ -229,8 +300,8 @@ public class BulkReadSchedulerImplTest
         "Bulk read 100 jobs in " + jobsTime + "ms, 100 triggers in " + triggersTime + "ms");
   }
 
-  @Test
-  public void testDelegateMethodsWorkCorrectly() throws Exception {
+  @DatabaseTest
+  void testDelegateMethodsWorkCorrectly() throws Exception {
     // Test that delegate methods still work
     assertThat(bulkReadScheduler.getSchedulerName(), equalTo(SCHEDULER_NAME));
     assertThat(bulkReadScheduler.isStarted(), is(false));
@@ -242,8 +313,8 @@ public class BulkReadSchedulerImplTest
     assertThat(bulkReadScheduler.isInStandbyMode(), is(true));
   }
 
-  @Test
-  public void testBulkReadMatchesStandardQuartzAPI_jobs() throws Exception {
+  @DatabaseTest
+  void testBulkReadMatchesStandardQuartzAPI_jobs() throws Exception {
     // Create test jobs using standard API
     String cronExpression = "0 0 12 * * ?";
     createCronTriggers(5, "job", "trigger", cronExpression);
@@ -261,8 +332,8 @@ public class BulkReadSchedulerImplTest
     }
   }
 
-  @Test
-  public void testBulkReadMatchesStandardQuartzAPI_cronTriggers() throws Exception {
+  @DatabaseTest
+  void testBulkReadMatchesStandardQuartzAPI_cronTriggers() throws Exception {
     // Create test cron triggers using standard API
     String cronExpression = "0 0 12 * * ?";
     createCronTriggers(3, "job", "trigger", cronExpression);
@@ -281,8 +352,8 @@ public class BulkReadSchedulerImplTest
     }
   }
 
-  @Test
-  public void testBulkReadMatchesStandardQuartzAPI_simpleTriggers() throws Exception {
+  @DatabaseTest
+  void testBulkReadMatchesStandardQuartzAPI_simpleTriggers() throws Exception {
     // Create test simple triggers using standard API
     int intervalInSeconds = 60;
     createSimpleTriggers(3, "job", "trigger", intervalInSeconds);
@@ -301,8 +372,8 @@ public class BulkReadSchedulerImplTest
     }
   }
 
-  @Test
-  public void testJobDataMapDeserialization() throws Exception {
+  @DatabaseTest
+  void testJobDataMapDeserialization() throws Exception {
     // Create a job with complex JobDataMap
     JobDataMap originalData = new JobDataMap();
     originalData.put("stringKey", "testValue");
@@ -617,7 +688,53 @@ public class BulkReadSchedulerImplTest
   /**
    * Simple test job for testing purposes.
    */
-  public static class TestJob
+  private void insertSchedulerState(
+      final String instanceName,
+      final long lastCheckinTime,
+      final long checkinInterval) throws SQLException
+  {
+    try (Connection conn = connectionProvider.getConnection();
+        PreparedStatement ps = conn.prepareStatement(
+            "INSERT INTO qrtz_scheduler_state (sched_name, instance_name, last_checkin_time, checkin_interval) " +
+                "VALUES (?, ?, ?, ?)")) {
+      ps.setString(1, SCHEDULER_NAME);
+      ps.setString(2, instanceName);
+      ps.setLong(3, lastCheckinTime);
+      ps.setLong(4, checkinInterval);
+      ps.executeUpdate();
+    }
+  }
+
+  private void insertFiredTrigger(
+      final String entryId,
+      final String jobName,
+      final String jobGroup,
+      final String instanceName,
+      final String state) throws SQLException
+  {
+    try (Connection conn = connectionProvider.getConnection();
+        PreparedStatement ps = conn.prepareStatement(
+            "INSERT INTO qrtz_fired_triggers (sched_name, entry_id, trigger_name, trigger_group, instance_name, " +
+                "fired_time, sched_time, priority, state, job_name, job_group, is_nonconcurrent, requests_recovery) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+      ps.setString(1, SCHEDULER_NAME);
+      ps.setString(2, entryId);
+      ps.setString(3, jobName);
+      ps.setString(4, jobGroup);
+      ps.setString(5, instanceName);
+      ps.setLong(6, 1L);
+      ps.setLong(7, 1L);
+      ps.setInt(8, 5);
+      ps.setString(9, state);
+      ps.setString(10, jobName);
+      ps.setString(11, jobGroup);
+      ps.setBoolean(12, true);
+      ps.setBoolean(13, false);
+      ps.executeUpdate();
+    }
+  }
+
+  static class TestJob
       implements Job
   {
     @Override

@@ -35,6 +35,14 @@ public interface ApiKeyStore
   Collection<ApiKeyInternal> browseByCreatedDate(String domain, OffsetDateTime date);
 
   /**
+   * Browse all tokens across all domains (paginated).
+   *
+   * @param page 0-based page number
+   * @param pageSize maximum number of results per page
+   */
+  Collection<ApiKeyInternal> browseAll(int page, int pageSize);
+
+  /**
    * Browse tokens in the domain (paginated)
    */
   Collection<ApiKeyInternal> browsePaginated(String domain, int page, int pageSize);
@@ -45,7 +53,7 @@ public interface ApiKeyStore
   int count(String domain);
 
   /**
-   * Deletes the API-Key associated with the given principals in given domain.
+   * Deletes every API-Key associated with the given principals in the given domain.
    */
   int deleteApiKey(String domain, PrincipalCollection principals);
 
@@ -98,9 +106,59 @@ public interface ApiKeyStore
   void persistApiKey(String domain, PrincipalCollection principals, char[] apiKey, @Nullable OffsetDateTime created);
 
   /**
+   * Persists an API-Key with creator tracking.
+   */
+  default void persistApiKey(
+      String domain,
+      PrincipalCollection principals,
+      char[] apiKey,
+      @Nullable OffsetDateTime created,
+      @Nullable String creatorUserId,
+      @Nullable String creatorRealm)
+  {
+    persistApiKey(domain, principals, apiKey, created);
+  }
+
+  /**
    * Updates an existing API-key.
    */
   void updateApiKey(ApiKeyInternal from, PrincipalCollection newPrincipal);
 
   Iterable<PrincipalCollection> browsePrincipals();
+
+  /**
+   * Browse tokens in the domain with filtering and pagination.
+   *
+   * @param domain the domain
+   * @param realm optional realm filter (null for all realms)
+   * @param username optional username filter (null for all users)
+   * @param skip number of records to skip
+   * @param limit maximum number of records to return
+   * @return filtered and paginated collection
+   */
+  Collection<ApiKeyInternal> browseFiltered(
+      String domain,
+      @Nullable String realm,
+      @Nullable String username,
+      int skip,
+      int limit);
+
+  /**
+   * Browse the tokens of a user across several domains.
+   *
+   * @param domains the domains to search
+   * @param username the user name (primary principal) the tokens belong to
+   * @return every token of the user in any of the domains, whatever its realms
+   */
+  Collection<ApiKeyInternal> browseByUserAndDomains(Collection<String> domains, String username);
+
+  /**
+   * Count tokens in the domain matching the filters.
+   *
+   * @param domain the domain
+   * @param realm optional realm filter (null for all realms)
+   * @param username optional username filter (null for all users)
+   * @return count of matching tokens
+   */
+  int countFiltered(String domain, @Nullable String realm, @Nullable String username);
 }

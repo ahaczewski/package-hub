@@ -15,7 +15,7 @@ package org.sonatype.nexus.internal.capability.storage;
 import java.util.Map;
 import java.util.Optional;
 
-import org.sonatype.goodies.lifecycle.Lifecycle;
+import org.sonatype.nexus.common.lifecycle.Lifecycle;
 import org.sonatype.nexus.capability.CapabilityIdentity;
 import org.sonatype.nexus.common.entity.EntityId;
 
@@ -64,6 +64,14 @@ public interface CapabilityStorage
    * @return capabilities (never null)
    */
   Map<CapabilityIdentity, CapabilityStorageItem> getAll();
+
+  /**
+   * Retrieves only the stored capabilities of the given {@code type}, so a caller that needs a single
+   * capability type does not read the entire table.
+   *
+   * @return capabilities of that type (never null)
+   */
+  Map<CapabilityIdentity, CapabilityStorageItem> getAllByType(String type);
 
   /**
    * @since 3.20

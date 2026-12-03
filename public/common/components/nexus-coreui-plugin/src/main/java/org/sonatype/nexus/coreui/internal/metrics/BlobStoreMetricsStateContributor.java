@@ -15,10 +15,7 @@ package org.sonatype.nexus.coreui.internal.metrics;
 import java.util.Map;
 import java.util.Set;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.rapture.StateContributor;
 import org.sonatype.nexus.scheduling.TaskScheduler;
 import org.sonatype.nexus.scheduling.TaskState;
@@ -26,6 +23,8 @@ import org.sonatype.nexus.scheduling.internal.upgrade.datastore.UpgradeTaskStore
 
 import com.google.common.collect.ImmutableMap;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import static java.util.Objects.requireNonNull;
 
@@ -36,11 +35,11 @@ import static java.util.Objects.requireNonNull;
  * @since 3.87
  */
 @Component
-@Singleton
 public class BlobStoreMetricsStateContributor
-    extends ComponentSupport
     implements StateContributor
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   public static final String BLOBSTORE_METRICS_CALCULATING = "nexus.datastore.blobstore.metrics.calculating";
 
   private static final Set<String> METRIC_TASK_IDS = Set.of(
@@ -53,7 +52,7 @@ public class BlobStoreMetricsStateContributor
 
   private final TaskScheduler taskScheduler;
 
-  @Inject
+  @Autowired
   public BlobStoreMetricsStateContributor(
       final UpgradeTaskStore upgradeTaskStore,
       final TaskScheduler taskScheduler)

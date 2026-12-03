@@ -14,7 +14,7 @@ package org.sonatype.nexus.repository.internal.blobstore.secrets.migration;
 
 import java.util.List;
 import java.util.Map;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import org.sonatype.nexus.blobstore.api.BlobStore;
 import org.sonatype.nexus.blobstore.api.BlobStoreConfiguration;
@@ -27,7 +27,7 @@ import org.sonatype.nexus.security.secrets.SecretsMigrator;
 
 import com.google.common.annotations.VisibleForTesting;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
@@ -49,10 +49,10 @@ public class BlobStoreConfigSecretsMigrator
 
   private final SecretsService secretsService;
 
-  @Inject
+  @Autowired
   public BlobStoreConfigSecretsMigrator(final BlobStoreManager blobStoreManager, final SecretsService secretsService) {
-    this.blobStoreManager = checkNotNull(blobStoreManager);
-    this.secretsService = checkNotNull(secretsService);
+    this.blobStoreManager = requireNonNull(blobStoreManager);
+    this.secretsService = requireNonNull(secretsService);
   }
 
   @Override

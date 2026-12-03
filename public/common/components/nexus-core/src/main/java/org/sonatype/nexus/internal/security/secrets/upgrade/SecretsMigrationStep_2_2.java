@@ -14,15 +14,14 @@ package org.sonatype.nexus.internal.security.secrets.upgrade;
 
 import java.sql.Connection;
 import java.util.Optional;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.internal.security.secrets.task.SecretsMigrationTaskDescriptor;
 import org.sonatype.nexus.scheduling.UpgradeTaskScheduler;
 import org.sonatype.nexus.upgrade.datastore.DatabaseMigrationStep;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.crypto.secrets.SecretsService.SECRETS_MIGRATION_VERSION;
 import org.springframework.stereotype.Component;
 
@@ -31,16 +30,16 @@ import org.springframework.stereotype.Component;
  * IV/Salt & custom encryption key)
  */
 @Component
-@Singleton
 public class SecretsMigrationStep_2_2
-    extends ComponentSupport
     implements DatabaseMigrationStep
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final UpgradeTaskScheduler startupScheduler;
 
-  @Inject
+  @Autowired
   public SecretsMigrationStep_2_2(final UpgradeTaskScheduler startupScheduler) {
-    this.startupScheduler = checkNotNull(startupScheduler);
+    this.startupScheduler = requireNonNull(startupScheduler);
   }
 
   @Override

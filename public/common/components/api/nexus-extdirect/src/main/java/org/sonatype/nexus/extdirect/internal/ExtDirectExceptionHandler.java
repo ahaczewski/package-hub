@@ -17,12 +17,10 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
-import jakarta.inject.Singleton;
-import javax.validation.ConstraintViolation;
-import javax.validation.ConstraintViolationException;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
 
 import org.apache.shiro.authz.AuthorizationException;
-import org.sonatype.nexus.common.app.FrozenException;
 import org.sonatype.nexus.common.app.ManagedLifecycle;
 import org.sonatype.nexus.extdirect.model.Response;
 import org.sonatype.nexus.rest.ValidationErrorsException;
@@ -44,7 +42,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ManagedLifecycle(phase = SERVICES)
-@Singleton
 public class ExtDirectExceptionHandler
 {
   private static final Logger log = LoggerFactory.getLogger(ExtDirectExceptionHandler.class);
@@ -76,10 +73,6 @@ public class ExtDirectExceptionHandler
       if (violations != null && !violations.isEmpty()) {
         return invalid(cause);
       }
-    }
-
-    if (e instanceof FrozenException || e.getCause() instanceof FrozenException) {
-      return error(new Exception("Nexus Repository Manager is in read-only mode"));
     }
 
     // exception logging for all non-suppressed exceptions

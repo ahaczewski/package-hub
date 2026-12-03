@@ -13,8 +13,9 @@
 package org.sonatype.nexus.api.rest.selfhosted.security.anonymous;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
 
-import org.sonatype.goodies.testsupport.Test5Support;
 import org.sonatype.nexus.api.rest.selfhosted.security.anonymous.model.AnonymousAccessSettingsXO;
 import org.sonatype.nexus.rest.ValidationErrorsException;
 import org.sonatype.nexus.security.TestAnonymousConfiguration;
@@ -22,15 +23,16 @@ import org.sonatype.nexus.security.anonymous.AnonymousConfiguration;
 import org.sonatype.nexus.security.anonymous.AnonymousManager;
 import org.sonatype.nexus.testcommon.extensions.AuthenticationExtension;
 import org.sonatype.nexus.testcommon.extensions.AuthenticationExtension.WithUser;
+import org.sonatype.nexus.testcommon.validation.ValidationExtension;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.google.common.collect.Lists;
 import org.apache.shiro.mgt.RealmSecurityManager;
 import org.apache.shiro.realm.Realm;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
@@ -39,10 +41,11 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+@ExtendWith(MockitoExtension.class)
+@ExtendWith(ValidationExtension.class)
 @ExtendWith(AuthenticationExtension.class)
 @WithUser
 class AnonymousAccessApiResourceTest
-    extends Test5Support
 {
   @Mock
   private AnonymousManager anonymousManager;
@@ -65,7 +68,7 @@ class AnonymousAccessApiResourceTest
 
     Realm realm = mock(Realm.class);
     lenient().when(realm.getName()).thenReturn(AnonymousConfiguration.DEFAULT_REALM_NAME);
-    lenient().when(realmSecurityManager.getRealms()).thenReturn(Lists.newArrayList(realm));
+    lenient().when(realmSecurityManager.getRealms()).thenReturn(new ArrayList<>(Arrays.asList(realm)));
 
     underTest = new AnonymousAccessApiResource(anonymousManager, realmSecurityManager);
   }

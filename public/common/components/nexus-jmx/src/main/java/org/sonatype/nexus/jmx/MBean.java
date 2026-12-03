@@ -26,12 +26,12 @@ import javax.management.MBeanInfo;
 import javax.management.ReflectionException;
 import javax.management.ServiceNotFoundException;
 
-import org.sonatype.goodies.common.ComponentSupport;
-
 import com.google.common.base.Throwables;
 import com.google.common.collect.ImmutableMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Dynamic MBean.
@@ -41,9 +41,10 @@ import static com.google.common.base.Preconditions.checkNotNull;
  * @since 3.0
  */
 public class MBean
-    extends ComponentSupport
     implements DynamicMBean
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final MBeanInfo info;
 
   private final Map<String, MBeanAttribute> attributes;
@@ -55,7 +56,7 @@ public class MBean
       final Collection<MBeanAttribute> attributes,
       final Collection<MBeanOperation> operations)
   {
-    this.info = checkNotNull(info);
+    this.info = requireNonNull(info);
 
     // build attributes lookup map
     ImmutableMap.Builder<String, MBeanAttribute> attrs = ImmutableMap.builder();
@@ -85,7 +86,7 @@ public class MBean
    * Lookup attribute by name.
    */
   private MBeanAttribute attribute(final String name) throws AttributeNotFoundException {
-    checkNotNull(name);
+    requireNonNull(name);
     MBeanAttribute attribute = attributes.get(name);
     if (attribute == null) {
       throw new AttributeNotFoundException(name);
@@ -101,7 +102,7 @@ public class MBean
    * Lookup operation by key.
    */
   private MBeanOperation operation(final OperationKey key) throws ServiceNotFoundException {
-    checkNotNull(key);
+    requireNonNull(key);
     MBeanOperation operation = operations.get(key);
     if (operation == null) {
       throw new ServiceNotFoundException("Missing operation: " + key);

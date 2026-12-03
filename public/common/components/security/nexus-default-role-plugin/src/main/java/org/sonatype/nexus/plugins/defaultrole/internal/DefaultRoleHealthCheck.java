@@ -12,9 +12,7 @@
  */
 package org.sonatype.nexus.plugins.defaultrole.internal;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.plugins.defaultrole.DefaultRoleRealm;
 import org.sonatype.nexus.security.SecuritySystem;
 import org.sonatype.nexus.security.realm.RealmManager;
@@ -22,7 +20,7 @@ import org.sonatype.nexus.security.role.Role;
 
 import com.codahale.metrics.health.HealthCheck;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.security.user.UserManager.DEFAULT_SOURCE;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -34,7 +32,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
  */
 @Component
 @Qualifier("DefaultRoleRealm")
-@Singleton
 public class DefaultRoleHealthCheck
     extends HealthCheck
 {
@@ -44,15 +41,15 @@ public class DefaultRoleHealthCheck
 
   private final SecuritySystem securitySystem;
 
-  @Inject
+  @Autowired
   public DefaultRoleHealthCheck(
       final RealmManager realmManager,
       final DefaultRoleRealm defaultRoleRealm,
       final SecuritySystem securitySystem)
   {
-    this.realmManager = checkNotNull(realmManager);
-    this.defaultRoleRealm = checkNotNull(defaultRoleRealm);
-    this.securitySystem = checkNotNull(securitySystem);
+    this.realmManager = requireNonNull(realmManager);
+    this.defaultRoleRealm = requireNonNull(defaultRoleRealm);
+    this.securitySystem = requireNonNull(securitySystem);
   }
 
   @Override

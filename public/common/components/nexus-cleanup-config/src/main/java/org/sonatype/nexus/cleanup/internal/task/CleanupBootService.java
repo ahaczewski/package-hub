@@ -17,10 +17,8 @@ import java.util.List;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.lifecycle.LifecycleSupport;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.sonatype.nexus.common.lifecycle.LifecycleSupport;
 import org.sonatype.nexus.common.app.ManagedLifecycle;
 import org.sonatype.nexus.scheduling.TaskConfiguration;
 import org.sonatype.nexus.scheduling.TaskInfo;
@@ -30,7 +28,7 @@ import org.sonatype.nexus.scheduling.schedule.Schedule;
 
 import com.google.common.annotations.VisibleForTesting;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.app.ManagedLifecycle.Phase.TASKS;
 import org.springframework.stereotype.Component;
 
@@ -40,7 +38,6 @@ import org.springframework.stereotype.Component;
  * @since 3.14
  */
 @Component
-@Singleton
 @ManagedLifecycle(phase = TASKS)
 public class CleanupBootService
     extends LifecycleSupport
@@ -53,9 +50,9 @@ public class CleanupBootService
 
   private final TaskScheduler taskScheduler;
 
-  @Inject
+  @Autowired
   public CleanupBootService(final TaskScheduler taskScheduler) {
-    this.taskScheduler = checkNotNull(taskScheduler);
+    this.taskScheduler = requireNonNull(taskScheduler);
   }
 
   @Override

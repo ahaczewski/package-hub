@@ -17,21 +17,21 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.sonatype.goodies.common.ComponentSupport;
-import org.sonatype.goodies.common.OID;
+import org.sonatype.nexus.common.text.OID;
 import org.sonatype.nexus.common.text.Plural;
 import org.sonatype.nexus.upgrade.plan.DependencySource.DependsOnAware;
 import org.sonatype.nexus.upgrade.plan.DependencySource.UnresolvedDependencyAware;
 
 import com.google.common.collect.HashMultimap;
-import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMultimap;
 import com.google.common.collect.Multimap;
 import org.codehaus.plexus.util.dag.CycleDetectedException;
 import org.codehaus.plexus.util.dag.DAG;
 import org.codehaus.plexus.util.dag.TopologicalSorter;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static com.google.common.base.Preconditions.checkState;
 
 /**
@@ -40,8 +40,9 @@ import static com.google.common.base.Preconditions.checkState;
  * @since 3.1
  */
 public class DependencyResolver<T extends DependencySource<T>>
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   boolean warnOnMissingDependencies;
 
   /**
@@ -61,7 +62,7 @@ public class DependencyResolver<T extends DependencySource<T>>
    */
   @SafeVarargs
   public final void add(final T... sources) {
-    checkNotNull(sources);
+    requireNonNull(sources);
     for (T source : sources) {
       // object equality is important for label generation ATM, so complain if there are duplicates
       checkState(!this.sources.containsValue(source), "Duplicate source: %s", source);
@@ -73,7 +74,7 @@ public class DependencyResolver<T extends DependencySource<T>>
    * Add sources.
    */
   public void add(final Collection<T> sources) {
-    checkNotNull(sources);
+    requireNonNull(sources);
     for (T source : sources) {
       add(source);
     }
@@ -89,7 +90,7 @@ public class DependencyResolver<T extends DependencySource<T>>
     final Multimap<T, T> dependsOn;
 
     Resolution(final List<T> ordered, final Multimap<T, T> dependsOn) {
-      this.ordered = ImmutableList.copyOf(ordered);
+      this.ordered = List.copyOf(ordered);
       this.dependsOn = ImmutableMultimap.copyOf(dependsOn);
     }
 
@@ -199,7 +200,7 @@ public class DependencyResolver<T extends DependencySource<T>>
     private final transient List<?> cycle;
 
     CyclicDependencyException(final List<?> cycle) {
-      this.cycle = ImmutableList.copyOf(cycle);
+      this.cycle = List.copyOf(cycle);
     }
 
     @Override

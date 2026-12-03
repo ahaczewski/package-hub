@@ -14,8 +14,6 @@ package org.sonatype.nexus.repository.apt.internal.cleanup;
 
 import java.util.Map;
 
-import jakarta.inject.Singleton;
-
 import org.sonatype.nexus.cleanup.config.CleanupPolicyConfiguration;
 import org.sonatype.nexus.repository.apt.AptFormat;
 
@@ -27,21 +25,26 @@ import static org.sonatype.nexus.cleanup.config.CleanupPolicyConstants.IS_PREREL
 import static org.sonatype.nexus.cleanup.config.CleanupPolicyConstants.LAST_BLOB_UPDATED_KEY;
 import static org.sonatype.nexus.cleanup.config.CleanupPolicyConstants.LAST_DOWNLOADED_KEY;
 import static org.sonatype.nexus.cleanup.config.CleanupPolicyConstants.REGEX_KEY;
+import static org.sonatype.nexus.cleanup.config.CleanupPolicyConstants.RETAIN_KEY;
+import static org.sonatype.nexus.cleanup.config.CleanupPolicyConstants.RETAIN_SORT_BY_KEY;
 
 /**
  * @since 3.19
  */
 @Component
 @Qualifier(AptFormat.NAME)
-@Singleton
 public class AptCleanupPolicyConfiguration
     implements CleanupPolicyConfiguration
 {
   @Override
   public Map<String, Boolean> getConfiguration() {
-    return ImmutableMap.of(LAST_BLOB_UPDATED_KEY, true,
-        LAST_DOWNLOADED_KEY, true,
-        IS_PRERELEASE_KEY, false,
-        REGEX_KEY, true);
+    return ImmutableMap.<String, Boolean>builder()
+        .put(LAST_BLOB_UPDATED_KEY, true)
+        .put(LAST_DOWNLOADED_KEY, true)
+        .put(IS_PRERELEASE_KEY, true)
+        .put(REGEX_KEY, true)
+        .put(RETAIN_KEY, true)
+        .put(RETAIN_SORT_BY_KEY, true)
+        .build();
   }
 }

@@ -12,15 +12,17 @@
  */
 package org.sonatype.nexus.security;
 
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Date;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
-import javax.servlet.ServletRequest;
-import javax.servlet.ServletResponse;
-import javax.servlet.annotation.WebFilter;
-import javax.servlet.http.Cookie;
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
+import jakarta.servlet.annotation.WebFilter;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
 
 import org.sonatype.nexus.audit.AuditData;
 import org.sonatype.nexus.audit.AuditRecorder;
@@ -30,8 +32,7 @@ import org.sonatype.nexus.security.jwt.JwtVerificationException;
 
 import com.auth0.jwt.interfaces.Claim;
 import com.auth0.jwt.interfaces.DecodedJWT;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.apache.shiro.session.mgt.SimpleSession;
 import org.apache.shiro.subject.PrincipalCollection;
 import org.apache.shiro.subject.SimplePrincipalCollection;
@@ -44,7 +45,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.util.Arrays.stream;
 import static org.sonatype.nexus.common.app.FeatureFlags.JWT_ENABLED;
 import static org.sonatype.nexus.security.JwtHelper.JWT_COOKIE_NAME;
@@ -59,7 +60,6 @@ import static org.sonatype.nexus.security.JwtHelper.USER_SESSION_ID;
  */
 @WebFilter("/*")
 @ConditionalOnProperty(value = JWT_ENABLED, havingValue = "true")
-@Singleton
 public class JwtSecurityFilter
     extends SecurityFilter
 {
@@ -71,7 +71,7 @@ public class JwtSecurityFilter
 
   private static final Logger log = LoggerFactory.getLogger(JwtSecurityFilter.class);
 
-  @Inject
+  @Autowired
   public JwtSecurityFilter(
       final WebSecurityManager webSecurityManager,
       final FilterChainResolver filterChainResolver,
@@ -80,9 +80,9 @@ public class JwtSecurityFilter
       final AuditRecorder auditRecorder)
   {
     super(webSecurityManager, filterChainResolver);
-    this.jwtHelper = checkNotNull(jwtHelper);
-    this.jwtSessionRevocationService = checkNotNull(jwtSessionRevocationService);
-    this.auditRecorder = checkNotNull(auditRecorder);
+    this.jwtHelper = requireNonNull(jwtHelper);
+    this.jwtSessionRevocationService = requireNonNull(jwtSessionRevocationService);
+    this.auditRecorder = requireNonNull(auditRecorder);
   }
 
   @Override
@@ -113,37 +113,45 @@ public class JwtSecurityFilter
             return super.createSubject(request, response);
           }
 
-          // Check if the session has been revoked (logged out)
           Claim userSessionIdClaim = decodedJwt.getClaim(USER_SESSION_ID);
-          if (!userSessionIdClaim.isNull()) {
-            String userSessionId = userSessionIdClaim.asString();
-            if (jwtSessionRevocationService.isRevoked(userSessionId)) {
-              Claim userClaim = decodedJwt.getClaim(USER);
-              String username = userClaim != null ? userClaim.asString() : "unknown";
-              String remoteAddr = request.getRemoteAddr();
-              String remoteHost = request.getRemoteHost();
+          String userSessionId = userSessionIdClaim != null && !userSessionIdClaim.isNull()
+              ? userSessionIdClaim.asString()
+              : null;
+          Claim userClaim = decodedJwt.getClaim(USER);
+          String username = userClaim != null && !userClaim.isNull() ? userClaim.asString() : null;
+          Claim realmClaim = decodedJwt.getClaim(REALM);
+          String realmName = realmClaim != null && !realmClaim.isNull() ? realmClaim.asString() : null;
 
-              log.warn("SECURITY: Attempt to use revoked JWT token detected and blocked. " +
-                  "Username: {}, Session ID: {}, Remote IP: {}, Remote Host: {}",
-                  username, userSessionId, remoteAddr, remoteHost);
+          // Session-level revocation (logout)
+          if (userSessionId != null && jwtSessionRevocationService.isRevoked(userSessionId)) {
+            return rejectAndFallback(request, response, cookie, username, userSessionId,
+                "Attempt to use revoked JWT token detected and blocked.");
+          }
 
-              // Record audit event for revoked token usage attempt
-              recordRevokedTokenAudit(username, userSessionId, remoteAddr, remoteHost);
-
-              cookie.setValue("");
-              cookie.setMaxAge(0);
-              WebUtils.toHttp(response).addCookie(cookie);
-
-              return super.createSubject(request, response);
+          // User-level invalidation covers password change, user deletion and user deactivation:
+          // DefaultSecuritySystem invokes SessionInvalidator on each of these paths, which records
+          // a cutoff timestamp read here. Any JWT issued before that cutoff is rejected without a
+          // per-request lookup against the user store.
+          Date issuedAt = decodedJwt.getIssuedAt();
+          if (username != null && issuedAt != null) {
+            OffsetDateTime iat = issuedAt.toInstant().atOffset(ZoneOffset.UTC);
+            if (jwtSessionRevocationService.isUserInvalidatedAfter(username, iat)) {
+              return rejectAndFallback(request, response, cookie, username,
+                  userSessionId != null ? userSessionId : "unknown",
+                  "Attempt to use JWT token issued before user invalidation "
+                      + "(password change, user deletion, or user deactivation).");
             }
           }
 
-          Claim user = decodedJwt.getClaim(USER);
-          Claim realm = decodedJwt.getClaim(REALM);
+          if (username == null || realmName == null) {
+            log.debug("Invalid JWT token: missing user or realm claim");
+            cookie.setValue("");
+            cookie.setMaxAge(0);
+            WebUtils.toHttp(response).addCookie(cookie);
+            return super.createSubject(request, response);
+          }
 
-          PrincipalCollection principals = new SimplePrincipalCollection(
-              user.asString(),
-              realm.asString());
+          PrincipalCollection principals = new SimplePrincipalCollection(username, realmName);
 
           session.setTimeout(TimeUnit.SECONDS.toMillis(jwtHelper.getExpirySeconds()));
           session.setAttribute(JWT_COOKIE_NAME, jwt);
@@ -164,15 +172,25 @@ public class JwtSecurityFilter
   }
 
   /**
-   * Record audit event for attempted use of a revoked JWT token.
-   * This creates a permanent audit trail of security events.
+   * Common handling when a JWT must not be accepted: log a security-warn line, emit an audit
+   * record, clear the JWT cookie on the response, and return the fallback unauthenticated
+   * subject from the super filter. Covers both per-session revocation (logout) and per-user
+   * invalidation (password change) so the two paths share the same observable behavior.
    */
-  private void recordRevokedTokenAudit(
+  private WebSubject rejectAndFallback(
+      final ServletRequest request,
+      final ServletResponse response,
+      final Cookie cookie,
       final String username,
       final String sessionId,
-      final String remoteAddr,
-      final String remoteHost)
+      final String reason)
   {
+    String remoteAddr = request.getRemoteAddr();
+    String remoteHost = request.getRemoteHost();
+
+    log.warn("SECURITY: {} Username: {}, Session ID: {}, Remote IP: {}, Remote Host: {}",
+        reason, username, sessionId, remoteAddr, remoteHost);
+
     if (auditRecorder.isEnabled()) {
       AuditData data = new AuditData();
       data.setDomain("security.jwt");
@@ -188,5 +206,11 @@ public class JwtSecurityFilter
 
       auditRecorder.record(data);
     }
+
+    cookie.setValue("");
+    cookie.setMaxAge(0);
+    WebUtils.toHttp(response).addCookie(cookie);
+
+    return super.createSubject(request, response);
   }
 }

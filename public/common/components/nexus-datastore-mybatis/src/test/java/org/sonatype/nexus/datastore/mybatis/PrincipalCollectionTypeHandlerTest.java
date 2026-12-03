@@ -16,9 +16,10 @@ import java.sql.CallableStatement;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.crypto.LegacyCipherFactory.PbeCipher;
 import org.sonatype.nexus.datastore.mybatis.handlers.PrincipalCollectionTypeHandler;
+import org.sonatype.nexus.security.NexusSimplePrincipalCollection;
+import org.sonatype.nexus.security.RealmCaseMapping;
 
 import org.apache.shiro.subject.PrincipalCollection;
 import org.apache.shiro.subject.SimplePrincipalCollection;
@@ -34,9 +35,11 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.junit.runner.RunWith;
+import org.mockito.junit.MockitoJUnitRunner;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class PrincipalCollectionTypeHandlerTest
-    extends TestSupport
 {
   private static final byte[] PRINCIPAL_COLLECTION_BYTES = {8, 5, 11, 110};
 
@@ -135,5 +138,20 @@ public class PrincipalCollectionTypeHandlerTest
     final PrincipalCollection result = principalCollectionTypeHandler.getNullableResult(callableStatement, AN_INDEX);
 
     assertThat(result, is(principalCollection));
+  }
+
+  @Test
+  public void shouldRoundTripLegacyOrientPrincipalCollection() throws Exception {
+    NexusSimplePrincipalCollection legacy =
+        new NexusSimplePrincipalCollection("p1", new RealmCaseMapping("r1", true));
+    byte[] legacyBytes = serialize(legacy);
+    when(databaseCipher.decrypt(legacyBytes)).thenReturn(legacyBytes);
+    when(resultSet.getBytes(AN_INDEX)).thenReturn(legacyBytes);
+
+    PrincipalCollection result = principalCollectionTypeHandler.getNullableResult(resultSet, AN_INDEX);
+
+    assertThat(result, is(legacy));
+    // and it is interchangeable with what a modern login produces
+    assertThat(result, is(new SimplePrincipalCollection("p1", "r1")));
   }
 }

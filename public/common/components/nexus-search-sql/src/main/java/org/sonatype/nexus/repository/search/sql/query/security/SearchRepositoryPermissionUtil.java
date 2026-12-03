@@ -19,10 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.repository.manager.RepositoryManager;
 import org.sonatype.nexus.repository.security.RepositoryViewPermission;
 import org.sonatype.nexus.security.SecurityHelper;
@@ -30,9 +27,11 @@ import org.sonatype.nexus.selector.SelectorConfiguration;
 import org.sonatype.nexus.selector.SelectorManager;
 
 import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
 import static java.util.Collections.emptyList;
+import static java.util.Objects.requireNonNull;
 import static java.util.Optional.ofNullable;
 import static java.util.stream.Collectors.toList;
 import static org.apache.commons.lang3.StringUtils.EMPTY;
@@ -44,25 +43,25 @@ import org.springframework.stereotype.Component;
  * Checks repositories for 'BROWSE' permissions, fetches active content selectors for specified repositories.
  */
 @Component
-@Singleton
 public class SearchRepositoryPermissionUtil
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final RepositoryManager repositoryManager;
 
   private final SecurityHelper securityHelper;
 
   private final SelectorManager selectorManager;
 
-  @Inject
+  @Autowired
   public SearchRepositoryPermissionUtil(
       final RepositoryManager repositoryManager,
       final SecurityHelper securityHelper,
       final SelectorManager selectorManager)
   {
-    this.repositoryManager = checkNotNull(repositoryManager);
-    this.securityHelper = checkNotNull(securityHelper);
-    this.selectorManager = checkNotNull(selectorManager);
+    this.repositoryManager = requireNonNull(repositoryManager);
+    this.securityHelper = requireNonNull(securityHelper);
+    this.selectorManager = requireNonNull(selectorManager);
   }
 
   public Set<String> browsableAndUnknownRepositories(final Set<String> repositories) {

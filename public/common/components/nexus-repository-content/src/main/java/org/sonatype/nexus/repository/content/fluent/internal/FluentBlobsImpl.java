@@ -23,9 +23,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Provider;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.blobstore.api.Blob;
 import org.sonatype.nexus.blobstore.api.BlobRef;
 import org.sonatype.nexus.blobstore.api.BlobStore;
@@ -46,9 +44,12 @@ import org.sonatype.nexus.security.ClientInfo;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableMap.Builder;
 import com.google.common.hash.HashCode;
+import jakarta.inject.Provider;
 import org.apache.commons.io.IOUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.util.Optional.ofNullable;
 import static org.sonatype.nexus.blobstore.api.BlobStore.BLOB_NAME_HEADER;
 import static org.sonatype.nexus.blobstore.api.BlobStore.CONTENT_TYPE_HEADER;
@@ -65,9 +66,10 @@ import static org.sonatype.nexus.repository.view.ContentTypes.APPLICATION_OCTET_
  * @since 3.24
  */
 public class FluentBlobsImpl
-    extends ComponentSupport
     implements FluentBlobs
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final String SYSTEM = "system";
 
   private final ContentFacetSupport facet;
@@ -75,8 +77,8 @@ public class FluentBlobsImpl
   private final Provider<BlobStore> blobStore;
 
   public FluentBlobsImpl(final ContentFacetSupport facet, final Provider<BlobStore> blobStore) {
-    this.facet = checkNotNull(facet);
-    this.blobStore = checkNotNull(blobStore);
+    this.facet = requireNonNull(facet);
+    this.blobStore = requireNonNull(blobStore);
   }
 
   @Override
@@ -90,7 +92,7 @@ public class FluentBlobsImpl
       @Nullable final String contentType,
       final Iterable<HashAlgorithm> hashing)
   {
-    return ingest(in, contentType, ImmutableMap.of(), hashing);
+    return ingest(in, contentType, Map.of(), hashing);
   }
 
   @Override
@@ -165,20 +167,35 @@ public class FluentBlobsImpl
   }
 
   @Override
-  public TempBlob ingest(final Payload payload, final Iterable<HashAlgorithm> hashing) {
+  public TempBlob ingest(
+      final Payload payload,
+      final Map<String, String> headers,
+      final Iterable<HashAlgorithm> hashing)
+  {
     if (payload instanceof Content) {
-      return ingest(((Content) payload).getPayload(), hashing);
+      return ingest(((Content) payload).getPayload(), headers, hashing);
     }
     else if (payload instanceof TempBlobPayload) {
       return ((TempBlobPayload) payload).getTempBlob();
     }
     else if (payload instanceof DetachedBlobPayload) {
       DetachedBlobPayload detachedBlobPayload = (DetachedBlobPayload) payload;
-      Map<HashAlgorithm, HashCode> hashes = hashes(payload, hashing);
-      return new AttachableBlob(detachedBlobPayload.getBlob(), hashes, true, blobStore.get());
+      BlobStore sourceBlobStore = detachedBlobPayload.getSourceBlobStore();
+      BlobStore targetBlobStore = blobStore.get();
+
+      // If source blobstore is null (backward compatibility) or matches the target, re-attach in place
+      if (sourceBlobStore == null || isSameBlobStore(sourceBlobStore, targetBlobStore)) {
+        Map<HashAlgorithm, HashCode> hashes = hashes(payload, hashing);
+        return new AttachableBlob(detachedBlobPayload.getBlob(), hashes, true, targetBlobStore);
+      }
+      // Source blobstore differs from target - fall through to re-ingest the blob into the correct blobstore
+      log.debug("Blob {} is in blobstore '{}' but repository uses '{}', re-ingesting into correct blobstore",
+          detachedBlobPayload.getBlob().getId(),
+          sourceBlobStore.getBlobStoreConfiguration().getName(),
+          targetBlobStore.getBlobStoreConfiguration().getName());
     }
     try (InputStream in = payload.openInputStream()) {
-      return ingest(in, cleanupContentType(payload.getContentType()), hashing);
+      return ingest(in, cleanupContentType(payload.getContentType()), headers, hashing);
     }
     catch (IOException e) {
       throw new UncheckedIOException(e);
@@ -192,8 +209,10 @@ public class FluentBlobsImpl
     String contentType = srcBlob.getHeaders().get(CONTENT_TYPE_HEADER);
 
     if (destination.getBlobStoreConfiguration().getName().equals(srcStore.getBlobStoreConfiguration().getName())) {
-      Blob blob = destination.copy(srcBlob.getId(), tempHeaders(srcBlob.getHeaders(), contentType));
-      return new TempBlob(blob, hashes, false, srcStore);
+      // Re-attach the blob in place rather than using copy()
+      // S3 does not allow copying an object to itself without changing properties
+      // Using AttachableBlob avoids the S3 "copy to itself" error while preserving the blob UUID
+      return new AttachableBlob(srcBlob, hashes, false, srcStore);
     }
 
     try (InputStream in = srcBlob.getInputStream()) {
@@ -208,7 +227,7 @@ public class FluentBlobsImpl
    * We often use Content-Type and MIME type interchangeably throughout NXRM.
    * https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Type
    * This method transforms the content type into the mime type that we expect
-   * 
+   *
    * @param contentType
    * @return just the mime type, which is what we mean when we say content type
    */
@@ -268,5 +287,11 @@ public class FluentBlobsImpl
     catch (IOException e) {
       throw new UncheckedIOException(e);
     }
+  }
+
+  private static boolean isSameBlobStore(final BlobStore source, final BlobStore target) {
+    return source.getBlobStoreConfiguration()
+        .getName()
+        .equals(target.getBlobStoreConfiguration().getName());
   }
 }

@@ -15,21 +15,20 @@ package org.sonatype.nexus.internal.security.apikey.upgrade;
 import java.sql.Connection;
 import java.util.Optional;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.upgrade.datastore.DatabaseMigrationStep;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Updates api_key table to add principals to the primary key
  */
 @Component
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class ApiKeyUpgrade_1_31
-    extends ComponentSupport
     implements DatabaseMigrationStep
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final String DROP_CONSTRAINT =
       "ALTER TABLE api_key DROP CONSTRAINT pk_api_key_primaryprincipal_domain;";
 
@@ -45,12 +44,12 @@ public class ApiKeyUpgrade_1_31
   @Override
   public void migrate(final Connection connection) throws Exception {
     boolean tableExists = tableExists(connection, "api_key");
-    boolean indexExists = indexExists(connection, "pk_api_key_primaryprincipal_domain");
+    boolean constraintExists = constraintExists(connection, "api_key", "pk_api_key_primaryprincipal_domain");
 
-    log.info("Updating primary key for api_key. table_exists:{} index:{} change_required:{}", tableExists, indexExists,
-        tableExists && indexExists);
+    log.info("Updating primary key for api_key. table_exists:{} constraint:{} change_required:{}", tableExists,
+        constraintExists, tableExists && constraintExists);
 
-    if (tableExists && indexExists) {
+    if (tableExists && constraintExists) {
       runStatement(connection, DROP_CONSTRAINT + ADD_CONSTRAINT);
     }
   }

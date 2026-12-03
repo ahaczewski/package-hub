@@ -53,14 +53,12 @@ import org.sonatype.nexus.selector.SelectorManager;
 
 import com.google.common.base.Equivalence;
 import com.google.common.base.Equivalence.Wrapper;
-import com.google.common.collect.ImmutableList;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
+import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.joining;
 import static java.util.stream.Collectors.toList;
 import static org.sonatype.nexus.repository.browse.node.BrowsePath.SLASH;
@@ -74,7 +72,6 @@ import static org.sonatype.nexus.repository.content.store.InternalIds.contentRep
  * @since 3.26
  */
 @Component
-@Singleton
 public class BrowseNodeQueryServiceImpl
     extends StateGuardLifecycleSupport
     implements BrowseNodeQueryService
@@ -99,7 +96,7 @@ public class BrowseNodeQueryServiceImpl
 
   private final SelectorFilterBuilder selectorFilterBuilder;
 
-  @Inject
+  @Autowired
   public BrowseNodeQueryServiceImpl(
       final SecurityHelper securityHelper,
       final SelectorManager selectorManager,
@@ -109,14 +106,14 @@ public class BrowseNodeQueryServiceImpl
       final ContentAuthHelper contentAuthHelper,
       final SelectorFilterBuilder selectorFilterBuilder)
   {
-    this.securityHelper = checkNotNull(securityHelper);
-    this.selectorManager = checkNotNull(selectorManager);
-    this.browseNodeFilters = QualifierUtil.buildQualifierBeanMap(checkNotNull(browseNodeFilters));
-    this.browseNodeIdentities = QualifierUtil.buildQualifierBeanMap(checkNotNull(browseNodeIdentitiesList));
-    this.browseNodeComparators = QualifierUtil.buildQualifierBeanMap(checkNotNull(browseNodeComparatorsList));
-    this.defaultBrowseNodeComparator = checkNotNull(this.browseNodeComparators.get(DefaultBrowseNodeComparator.NAME));
-    this.contentAuthHelper = checkNotNull(contentAuthHelper);
-    this.selectorFilterBuilder = checkNotNull(selectorFilterBuilder);
+    this.securityHelper = requireNonNull(securityHelper);
+    this.selectorManager = requireNonNull(selectorManager);
+    this.browseNodeFilters = QualifierUtil.buildQualifierBeanMap(requireNonNull(browseNodeFilters));
+    this.browseNodeIdentities = QualifierUtil.buildQualifierBeanMap(requireNonNull(browseNodeIdentitiesList));
+    this.browseNodeComparators = QualifierUtil.buildQualifierBeanMap(requireNonNull(browseNodeComparatorsList));
+    this.defaultBrowseNodeComparator = requireNonNull(this.browseNodeComparators.get(DefaultBrowseNodeComparator.NAME));
+    this.contentAuthHelper = requireNonNull(contentAuthHelper);
+    this.selectorFilterBuilder = requireNonNull(selectorFilterBuilder);
   }
 
   @Override
@@ -138,14 +135,25 @@ public class BrowseNodeQueryServiceImpl
       selectors = emptyList();
     }
 
-    // Only check browse permission if there are no selectors
-    if (selectors.isEmpty() && !hasBrowsePermission(repositoryName, format)) {
+    final boolean canBrowseRepository = hasBrowsePermission(repositoryName, format);
+
+    if (!canBrowseRepository && selectors.isEmpty()) {
       return emptyList(); // no browse permission and no selectors -> no results
     }
 
-    Map<String, Object> filterParameters = new HashMap<>();
-    String contentFilter = buildContentAuthFilter(repository, selectors, filterParameters);
-    boolean hasJexl = selectors.stream().anyMatch(this::isJexl);
+    // PRIVILEGE HIERARCHY: Only apply SQL content selector filters if user lacks browse permission
+    // Full repository permissions take precedence over content selector restrictions
+    final Map<String, Object> filterParameters;
+    final String contentFilter;
+    if (canBrowseRepository) {
+      filterParameters = null;
+      contentFilter = null;
+    }
+    else {
+      filterParameters = new HashMap<>();
+      contentFilter = buildContentAuthFilter(repository, selectors, filterParameters);
+    }
+    final boolean hasJexl = selectors.stream().anyMatch(this::isJexl);
 
     List<BrowseNode> results;
     if (repository.getType() instanceof GroupType) {
@@ -157,7 +165,8 @@ public class BrowseNodeQueryServiceImpl
 
       // overlay member results, first-one-wins if there are any nodes with the same name
       results = members(repository)
-          .map(m -> selectByPath(m, displayPath, maxNodes, contentFilter, filterParameters, hasJexl))
+          .map(m -> selectByPath(m, displayPath, maxNodes, contentFilter, filterParameters, hasJexl,
+              canBrowseRepository))
           .flatMap(List::stream)
           .map(browseNodeEquivalence::wrap)
           .distinct()
@@ -167,7 +176,8 @@ public class BrowseNodeQueryServiceImpl
           .collect(toList());
     }
     else {
-      results = selectByPath(repository, displayPath, maxNodes, contentFilter, filterParameters, hasJexl);
+      results = selectByPath(repository, displayPath, maxNodes, contentFilter, filterParameters, hasJexl,
+          canBrowseRepository);
     }
 
     results.sort(getBrowseNodeComparator(format));
@@ -184,28 +194,23 @@ public class BrowseNodeQueryServiceImpl
       final int maxNodes,
       @Nullable final String contentFilter,
       @Nullable final Map<String, Object> filterParams,
-      final boolean hasJexl)
+      final boolean hasJexl,
+      final boolean canBrowseRepository)
   {
     List<BrowseNode> nodes = repository.optionalFacet(BrowseFacet.class)
         .map(facet -> facet.getByDisplayPath(displayPath, maxNodes, contentFilter, filterParams))
-        .orElse(ImmutableList.of());
+        .orElse(List.of());
 
-    String repositoryName = repository.getName();
-    String format = repository.getFormat().getValue();
-
-    if (!hasBrowsePermission(repositoryName, format)) {
-      if (hasJexl) {
+    if (hasJexl) {
+      // PRIVILEGE HIERARCHY: If user has full browse permission, skip content selector filtering
+      // Full repository permissions take precedence over content selector restrictions
+      if (!canBrowseRepository) {
+        // additional filtering that we couldn't do in SQL
+        String repositoryName = repository.getName();
+        String format = repository.getFormat().getValue();
         nodes = nodes.stream()
             .filter(node -> contentAuthHelper.checkPathPermissionsJexlOnly(node.getPath(), format, repositoryName))
             .collect(toList());
-      }
-      else if (contentFilter != null) {
-        nodes = nodes.stream()
-            .filter(node -> contentAuthHelper.checkPathPermissions(node.getPath(), format, repositoryName))
-            .collect(toList());
-      }
-      else {
-        return emptyList();
       }
     }
 

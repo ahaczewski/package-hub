@@ -12,36 +12,55 @@
  */
 package org.sonatype.nexus.repository.rest.api.model;
 
-import javax.validation.constraints.NotNull;
+import org.sonatype.nexus.repository.rest.api.validation.NotEmptyOnDistribution;
+import org.sonatype.nexus.swagger.DistributionVisibility;
+import org.sonatype.nexus.swagger.EditionVisibility;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonFilter;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import io.swagger.annotations.ApiModelProperty;
-import javax.validation.constraints.NotEmpty;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.annotation.Nullable;
+import jakarta.validation.constraints.NotNull;
+
+import static org.sonatype.nexus.bootstrap.entrypoint.distribution.NexusDistributionType.SELF_HOSTED;
 
 /**
  * REST API model describing a repository's storage settings.
  *
  * @since 3.20
  */
+@JsonFilter(EditionVisibility.NAME)
 public class StorageAttributes
 {
-  @ApiModelProperty(value = "Blob store used to store repository contents", example = "default", required = true)
-  @NotEmpty
+  @Schema(description = "Blob store used to store repository contents", example = "default",
+      requiredMode = Schema.RequiredMode.REQUIRED)
+  @DistributionVisibility(cloud = false,
+      note = "Cloud generates a blob store per repository and overwrites this value, so the name is an internal detail")
+  @NotEmptyOnDistribution(SELF_HOSTED)
   protected String blobStoreName;
 
-  @ApiModelProperty(value = "Whether to validate uploaded content's MIME type appropriate for the repository format",
+  @Schema(description = "Whether to validate uploaded content's MIME type appropriate for the repository format",
       example = "true")
   @NotNull
   protected Boolean strictContentTypeValidation;
 
+  @EditionVisibility(community = false, pro = false, proPlus = false, note = "Enterprise feature")
+  @Schema(
+      description = "When true the repository can redirect downloads to global distribution if configured. (Enterprise only)",
+      example = "true", defaultValue = "false")
+  @Nullable
+  protected Boolean globalDistribution = Boolean.FALSE;
+
   @JsonCreator
   public StorageAttributes(
       @JsonProperty("blobStoreName") final String blobStoreName,
-      @JsonProperty("strictContentTypeValidation") final Boolean strictContentTypeValidation)
+      @JsonProperty("strictContentTypeValidation") final Boolean strictContentTypeValidation,
+      @JsonProperty("globalDistribution") @Nullable final Boolean globalDistribution)
   {
     this.blobStoreName = blobStoreName;
     this.strictContentTypeValidation = strictContentTypeValidation;
+    this.globalDistribution = globalDistribution;
   }
 
   public String getBlobStoreName() {
@@ -50,5 +69,9 @@ public class StorageAttributes
 
   public Boolean getStrictContentTypeValidation() {
     return strictContentTypeValidation;
+  }
+
+  public Boolean getGlobalDistribution() {
+    return globalDistribution;
   }
 }

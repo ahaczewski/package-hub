@@ -16,15 +16,14 @@ import java.util.List;
 import java.util.Map;
 
 import javax.annotation.Nonnull;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.httpbridge.HttpResponseSender;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -32,22 +31,22 @@ import org.springframework.stereotype.Component;
  *
  * @since 3.0
  */
-@Singleton
 @Component
 class HttpResponseSenderSelector
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final Map<String, HttpResponseSender> responseSenders;
 
   private final DefaultHttpResponseSender defaultHttpResponseSender;
 
-  @Inject
+  @Autowired
   public HttpResponseSenderSelector(
       final List<HttpResponseSender> responseSendersList,
       final DefaultHttpResponseSender defaultHttpResponseSender)
   {
-    this.responseSenders = QualifierUtil.buildQualifierBeanMap(checkNotNull(responseSendersList));
-    this.defaultHttpResponseSender = checkNotNull(defaultHttpResponseSender);
+    this.responseSenders = QualifierUtil.buildQualifierBeanMap(requireNonNull(responseSendersList));
+    this.defaultHttpResponseSender = requireNonNull(defaultHttpResponseSender);
   }
 
   /**

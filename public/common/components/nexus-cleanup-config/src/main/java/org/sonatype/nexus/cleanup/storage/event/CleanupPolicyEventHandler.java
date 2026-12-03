@@ -17,10 +17,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.cleanup.storage.CleanupPolicy;
 import org.sonatype.nexus.common.event.EventAware;
 import org.sonatype.nexus.common.event.EventAware.Asynchronous;
@@ -29,9 +26,11 @@ import org.sonatype.nexus.repository.manager.RepositoryManager;
 
 import com.google.common.eventbus.AllowConcurrentEvents;
 import com.google.common.eventbus.Subscribe;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
 import static java.util.Objects.nonNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.cleanup.config.CleanupPolicyConstants.CLEANUP_ATTRIBUTES_KEY;
 import static org.sonatype.nexus.cleanup.config.CleanupPolicyConstants.CLEANUP_NAME_KEY;
 import org.springframework.stereotype.Component;
@@ -41,17 +40,17 @@ import org.springframework.stereotype.Component;
  *
  * @since 3.14
  */
-@Singleton
 @Component
 public class CleanupPolicyEventHandler
-    extends ComponentSupport
     implements EventAware, Asynchronous
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final RepositoryManager repositoryManager;
 
-  @Inject
+  @Autowired
   public CleanupPolicyEventHandler(final RepositoryManager repositoryManager) {
-    this.repositoryManager = checkNotNull(repositoryManager);
+    this.repositoryManager = requireNonNull(repositoryManager);
   }
 
   @Subscribe
@@ -86,7 +85,7 @@ public class CleanupPolicyEventHandler
   }
 
   private boolean shouldProcess(final CleanupPolicyEvent event) {
-    checkNotNull(event);
+    requireNonNull(event);
     return event.isLocal();
   }
 

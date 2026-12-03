@@ -71,7 +71,7 @@ describe('Welcome', function() {
     jest.spyOn(ExtJS, 'checkPermission').mockReturnValue({});
     jest.spyOn(ExtJS, 'useUser').mockImplementation(() => user);
     jest.spyOn(ExtJS, 'state').mockReturnValue({getUser: () => user, getValue: jest.fn(), getEdition: () => 'PRO'});
-    jest.spyOn(ExtJS, 'isProEdition').mockReturnValue({});
+    jest.spyOn(ExtJS, 'isLicensedEdition').mockReturnValue({});
     jest.spyOn(ExtJS, 'useState').mockReturnValue({});
     jest.spyOn(ExtJS, 'usePermission').mockReturnValue({});
     jest.spyOn(Object.getPrototypeOf(localStorage), 'getItem').mockImplementation(() => null);
@@ -79,7 +79,9 @@ describe('Welcome', function() {
 
     when(ExtJS.state().getValue).calledWith('browseableformats').mockReturnValue([]);
     when(ExtJS.state().getValue).calledWith('status').mockReturnValue(status);
-    when(ExtJS.useState).calledWith(helperFunctions.useGracePeriodEndsDate).mockReturnValue(new Date(''));
+    when(ExtJS.useState)
+      .mockImplementation((getValue) => getValue())
+      .calledWith(helperFunctions.useGracePeriodEndsDate).mockReturnValue(new Date(''));
   });
 
   it('renders a main content area', function() {
@@ -251,6 +253,9 @@ describe('Welcome', function() {
 
     it('shows "Browse", "Search" and "Connect" for anonymous user', async function() {
       const {quickAction, loadingStatus} = selectors;
+      // Anonymous user in Nexus is still a user object (with limited permissions)
+      // The Search quick action requires ExtJS.state().getUser() to return truthy
+      user = { administrator: false };
 
       when(ExtJS.checkPermission).calledWith(Permissions.SEARCH.READ).mockReturnValue(true);
       when(ExtJS.state().getValue).calledWith('browseableformats').mockReturnValue(browseableFormats);
@@ -320,6 +325,15 @@ describe('Welcome', function() {
       await waitForElementToBeRemoved(selectors.loadingStatus());
 
       expect(selectors.queryAllCards().length).toBe(3);
+    });
+
+    it("renders the UsageCenter component when an administrator", async () => {
+      user = {administrator: true};
+
+      render(<Welcome />);
+      await waitForElementToBeRemoved(selectors.loadingStatus());
+
+      expect(screen.getByText('Usage Center')).toBeInTheDocument();
     });
 
     it("does not render any card when not an administrator", async () => {

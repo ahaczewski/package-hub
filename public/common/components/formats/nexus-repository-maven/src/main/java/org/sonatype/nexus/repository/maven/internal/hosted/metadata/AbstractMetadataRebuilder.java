@@ -15,6 +15,7 @@ package org.sonatype.nexus.repository.maven.internal.hosted.metadata;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -22,10 +23,9 @@ import java.util.Optional;
 import java.util.Set;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 
-import org.sonatype.goodies.common.ComponentSupport;
-import org.sonatype.goodies.common.MultipleFailures;
+import org.sonatype.nexus.common.failure.MultipleFailures;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.maven.MavenPath;
 import org.sonatype.nexus.repository.maven.MavenPath.HashType;
@@ -36,11 +36,12 @@ import org.sonatype.nexus.repository.view.Content;
 import org.sonatype.nexus.repository.view.Payload;
 import org.sonatype.nexus.repository.view.payloads.StringPayload;
 
-import com.google.common.collect.Sets;
 import com.google.common.hash.HashCode;
 import org.springframework.beans.factory.annotation.Value;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.util.Collections.emptySet;
 import static java.util.Objects.nonNull;
 import static org.sonatype.nexus.repository.maven.internal.hosted.metadata.MetadataUtils.metadataPath;
@@ -50,14 +51,15 @@ import static org.sonatype.nexus.scheduling.CancelableHelper.checkCancellation;
  * @since 3.26
  */
 public abstract class AbstractMetadataRebuilder
-    extends ComponentSupport
     implements MetadataRebuilder
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   protected final int bufferSize;
 
   protected final int timeoutSeconds;
 
-  @Inject
+  @Autowired
   public AbstractMetadataRebuilder(
       @Value("${nexus.maven.metadata.rebuild.bufferSize:1000}") final int bufferSize,
       @Value("${nexus.maven.metadata.rebuild.timeoutSeconds:60}") final int timeoutSeconds)
@@ -82,9 +84,9 @@ public abstract class AbstractMetadataRebuilder
       final String artifactId,
       final String baseVersion)
   {
-    checkNotNull(groupId);
-    checkNotNull(artifactId);
-    checkNotNull(baseVersion);
+    requireNonNull(groupId);
+    requireNonNull(artifactId);
+    requireNonNull(baseVersion);
 
     log.debug("Collecting MavenPaths for Maven2 hosted repository metadata: repository={}, g={}, a={}, bV={}",
         repository.getName(), groupId, artifactId, baseVersion);
@@ -112,7 +114,7 @@ public abstract class AbstractMetadataRebuilder
       final String artifactId,
       final String baseVersion)
   {
-    Set<String> deletedPaths = Sets.newHashSet();
+    Set<String> deletedPaths = new HashSet<>();
     deletedPaths.addAll(deleteGavMetadata(repository, groupId, artifactId, baseVersion));
     deletedPaths.addAll(deleteGavMetadata(repository, groupId, artifactId, null));
     deletedPaths.addAll(deleteGavMetadata(repository, groupId, null, null));
@@ -131,8 +133,9 @@ public abstract class AbstractMetadataRebuilder
    * Inner class that encapsulates the work, as metadata builder is stateful.
    */
   protected abstract static class Worker
-      extends ComponentSupport
   {
+    protected final Logger log = LoggerFactory.getLogger(getClass());
+
     protected final Repository repository;
 
     protected final MavenPathParser mavenPathParser;

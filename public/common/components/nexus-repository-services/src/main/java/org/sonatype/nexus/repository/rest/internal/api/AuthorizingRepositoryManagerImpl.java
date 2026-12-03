@@ -15,9 +15,8 @@ package org.sonatype.nexus.repository.rest.internal.api;
 import java.util.List;
 import java.util.Optional;
 import javax.annotation.Nonnull;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import javax.validation.ValidationException;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.ValidationException;
 
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.cache.RepositoryCacheInvalidationService;
@@ -35,7 +34,7 @@ import org.sonatype.nexus.repository.types.ProxyType;
 import org.sonatype.nexus.scheduling.TaskConfiguration;
 import org.sonatype.nexus.scheduling.TaskScheduler;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.util.Collections.singletonList;
 import static org.sonatype.nexus.security.BreadActions.ADD;
 import static org.sonatype.nexus.security.BreadActions.EDIT;
@@ -49,7 +48,6 @@ import org.springframework.stereotype.Component;
  * @since 3.20
  */
 @Component
-@Singleton
 public class AuthorizingRepositoryManagerImpl
     implements AuthorizingRepositoryManager
 {
@@ -61,17 +59,17 @@ public class AuthorizingRepositoryManagerImpl
 
   private final RepositoryCacheInvalidationService repositoryCacheInvalidationService;
 
-  @Inject
+  @Autowired
   public AuthorizingRepositoryManagerImpl(
       final RepositoryManager repositoryManager,
       final RepositoryPermissionChecker repositoryPermissionChecker,
       final TaskScheduler taskScheduler,
       final RepositoryCacheInvalidationService repositoryCacheInvalidationService)
   {
-    this.repositoryManager = checkNotNull(repositoryManager);
-    this.repositoryPermissionChecker = checkNotNull(repositoryPermissionChecker);
-    this.taskScheduler = checkNotNull(taskScheduler);
-    this.repositoryCacheInvalidationService = checkNotNull(repositoryCacheInvalidationService);
+    this.repositoryManager = requireNonNull(repositoryManager);
+    this.repositoryPermissionChecker = requireNonNull(repositoryPermissionChecker);
+    this.taskScheduler = requireNonNull(taskScheduler);
+    this.repositoryCacheInvalidationService = requireNonNull(repositoryCacheInvalidationService);
   }
 
   public void create(@Nonnull final Configuration configuration) throws Exception {
@@ -85,6 +83,8 @@ public class AuthorizingRepositoryManagerImpl
     if (repository != null) {
       repositoryPermissionChecker.ensureUserCanAdmin(EDIT, repository);
       Configuration updatedConfig = repository.getConfiguration().copy();
+      ProxySecretPlaceholders.guardAndRestore(repository.getConfiguration().getAttributes(),
+          configuration.getAttributes());
       updatedConfig.setRoutingRuleId(configuration.getRoutingRuleId());
       updatedConfig.setOnline(configuration.isOnline());
       updatedConfig.setAttributes(configuration.getAttributes());
@@ -121,6 +121,14 @@ public class AuthorizingRepositoryManagerImpl
   public Optional<Repository> getRepositoryWithAdmin(final String repositoryName) {
     return Optional.ofNullable(repositoryManager.get(repositoryName))
         .flatMap(repo -> repositoryPermissionChecker.userHasRepositoryAdminPermission(singletonList(repo), READ)
+            .stream()
+            .findFirst());
+  }
+
+  @Override
+  public Optional<Repository> getRepositoryWithAdminEdit(final String repositoryName) {
+    return Optional.ofNullable(repositoryManager.get(repositoryName))
+        .flatMap(repo -> repositoryPermissionChecker.userHasRepositoryAdminPermission(singletonList(repo), EDIT)
             .stream()
             .findFirst());
   }

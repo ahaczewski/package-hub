@@ -15,7 +15,6 @@ package org.sonatype.nexus.internal.capability.secrets.migration;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.capability.CapabilityContext;
 import org.sonatype.nexus.capability.CapabilityDescriptor;
 import org.sonatype.nexus.capability.CapabilityReference;
@@ -29,7 +28,6 @@ import org.junit.Before;
 import org.junit.Test;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
-import org.testcontainers.shaded.com.google.common.collect.ImmutableList;
 
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThrows;
@@ -40,9 +38,11 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.junit.runner.RunWith;
+import org.mockito.junit.MockitoJUnitRunner;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class CapabilitySecretsMigratorTest
-    extends TestSupport
 {
   @Mock
   private CapabilityRegistry capabilityRegistry;
@@ -127,10 +127,10 @@ public class CapabilitySecretsMigratorTest
 
     if (hasEncryptedField) {
       when(descriptor.formFields()).thenReturn(
-          ImmutableList.of(new PasswordFormField("test", "test", "?", true)));
+          List.of(new PasswordFormField("test", "test", "?", true)));
     }
     else {
-      when(descriptor.formFields()).thenReturn(ImmutableList.of());
+      when(descriptor.formFields()).thenReturn(List.of());
     }
 
     return reference;

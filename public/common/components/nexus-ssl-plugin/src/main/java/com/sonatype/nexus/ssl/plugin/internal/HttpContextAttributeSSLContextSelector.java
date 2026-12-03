@@ -12,18 +12,18 @@
  */
 package com.sonatype.nexus.ssl.plugin.internal;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import javax.net.ssl.SSLContext;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.httpclient.SSLContextSelector;
 import org.sonatype.nexus.ssl.TrustStore;
 
 import org.apache.http.protocol.HttpContext;
 import org.springframework.context.annotation.Lazy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -33,16 +33,16 @@ import org.springframework.stereotype.Component;
  * @since 3.0
  */
 @Component
-@Singleton
 public class HttpContextAttributeSSLContextSelector
-    extends ComponentSupport
     implements SSLContextSelector
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final TrustStore trustStore;
 
-  @Inject
+  @Autowired
   public HttpContextAttributeSSLContextSelector(@Lazy final TrustStore trustStore) {
-    this.trustStore = checkNotNull(trustStore);
+    this.trustStore = requireNonNull(trustStore);
   }
 
   @Override

@@ -15,15 +15,12 @@ package org.sonatype.nexus.self.hosted.blobstore;
 import java.util.List;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.inject.Provider;
-import jakarta.inject.Singleton;
-
 import org.sonatype.nexus.blobstore.BlobStoreDescriptor;
 import org.sonatype.nexus.blobstore.api.BlobStore;
 import org.sonatype.nexus.blobstore.api.DefaultBlobStoreProvider;
 import org.sonatype.nexus.blobstore.api.tasks.BlobStoreTaskService;
-import org.sonatype.nexus.common.app.FreezeService;
 import org.sonatype.nexus.common.app.ManagedLifecycle;
 import org.sonatype.nexus.common.app.ManagedLifecycle.Phase;
 import org.sonatype.nexus.common.event.EventManager;
@@ -46,19 +43,17 @@ import org.springframework.stereotype.Component;
  * No overrides needed from the {@link BaseBlobStoreManager}, just annotations needed for DI.
  */
 @Component
-@Singleton
 @ManagedObject
 @ManagedLifecycle(phase = Phase.STORAGE)
 public class BlobStoreManagerImpl
     extends BaseBlobStoreManager
 {
-  @Inject
+  @Autowired
   public BlobStoreManagerImpl(
       final EventManager eventManager, // NOSONAR
       final BlobStoreConfigurationStore store,
       final @Lazy List<BlobStoreDescriptor> blobStoreDescriptors,
       final List<Provider<BlobStore>> blobStorePrototypes,
-      final FreezeService freezeService,
       final @Lazy Provider<RepositoryManager> repositoryManagerProvider,
       final NodeAccess nodeAccess,
       @Nullable @Value("${nexus.blobstore.provisionDefaults:#{null}}") final Boolean provisionDefaults,
@@ -68,7 +63,7 @@ public class BlobStoreManagerImpl
       final ReplicationBlobStoreStatusManager replicationBlobStoreStatusManager,
       final SecretsService secretService)
   {
-    super(eventManager, store, blobStoreDescriptors, blobStorePrototypes, freezeService,
+    super(eventManager, store, blobStoreDescriptors, blobStorePrototypes,
         repositoryManagerProvider, nodeAccess, provisionDefaults, blobstoreProvider, blobStoreTaskService,
         blobStoreOverrideProvider, replicationBlobStoreStatusManager, secretService);
   }

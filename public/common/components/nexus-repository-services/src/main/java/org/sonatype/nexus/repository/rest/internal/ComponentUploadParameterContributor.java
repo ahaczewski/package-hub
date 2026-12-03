@@ -12,72 +12,121 @@
  */
 package org.sonatype.nexus.repository.rest.internal;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.List;
-
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.nexus.repository.upload.UploadDefinition;
-import org.sonatype.nexus.repository.upload.UploadManager;
-import org.sonatype.nexus.swagger.ParameterContributor;
-
-import com.google.common.collect.ImmutableList;
-import io.swagger.models.HttpMethod;
-import io.swagger.models.parameters.FormParameter;
-
-import static io.swagger.models.HttpMethod.POST;
-import static org.sonatype.nexus.rest.APIConstants.V1_API_PREFIX;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.sonatype.nexus.repository.upload.UploadDefinition;
+import org.sonatype.nexus.repository.upload.UploadFieldDefinition;
+import org.sonatype.nexus.repository.upload.UploadManager;
+import org.sonatype.nexus.swagger.SwaggerContributor;
+
+import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.Operation;
+import io.swagger.v3.oas.models.PathItem;
+import io.swagger.v3.oas.models.media.BooleanSchema;
+import io.swagger.v3.oas.models.media.Content;
+import io.swagger.v3.oas.models.media.MediaType;
+import io.swagger.v3.oas.models.media.ObjectSchema;
+import io.swagger.v3.oas.models.media.Schema;
+import io.swagger.v3.oas.models.media.StringSchema;
+import io.swagger.v3.oas.models.parameters.RequestBody;
+
+import static java.util.Objects.requireNonNull;
+import static org.sonatype.nexus.rest.APIConstants.V1_API_PREFIX;
 
 /**
  * @since 3.8
  */
 @Component
-@Singleton
 public class ComponentUploadParameterContributor
-    extends ParameterContributor<FormParameter>
+    implements SwaggerContributor
 {
-  private static final List<HttpMethod> HTTP_METHODS = ImmutableList.of(POST);
+  private static final String COMPONENTS_PATH = V1_API_PREFIX + "/components";
 
-  private static final List<String> PATHS = ImmutableList.of(V1_API_PREFIX + "/components");
+  private static final String MULTIPART_FORM_DATA = "multipart/form-data";
 
-  @Inject
+  private final UploadManager uploadManager;
+
+  @Autowired
   public ComponentUploadParameterContributor(final UploadManager uploadManager) {
-    super(HTTP_METHODS, PATHS, transformUploadDefinitions(uploadManager.getAvailableDefinitions()));
+    this.uploadManager = requireNonNull(uploadManager);
   }
 
-  private static Collection<FormParameter> transformUploadDefinitions(
-      final Collection<UploadDefinition> uploadDefinitions)
-  {
-    Collection<FormParameter> parameters = new ArrayList<>();
-
-    for (UploadDefinition uploadDefinition : uploadDefinitions) {
-      uploadDefinition.getComponentFields()
-          .forEach(uploadFieldDefinition -> parameters.add(new FormParameter()
-              .name(uploadDefinition.getFormat() + "." + uploadFieldDefinition.getName())
-              .type(uploadFieldDefinition.getType().name().toLowerCase())
-              .description(uploadDefinition.getFormat() + " " + uploadFieldDefinition.getDisplayName())));
-
-      for (int i = 1; i <= (uploadDefinition.isMultipleUpload() ? 3 : 1); i++) {
-        String assetIndex = uploadDefinition.isMultipleUpload() ? Integer.toString(i) : "";
-        String assetName = uploadDefinition.getFormat() + ".asset" + assetIndex;
-        String assetDisplayName = uploadDefinition.getFormat() + " Asset " + assetIndex;
-
-        parameters.add(new FormParameter()
-            .name(assetName)
-            .type("file")
-            .description(assetDisplayName));
-
-        uploadDefinition.getAssetFields()
-            .forEach(uploadFieldDefinition -> parameters.add(new FormParameter()
-                .name(assetName + "." + uploadFieldDefinition.getName())
-                .type(uploadFieldDefinition.getType().name().toLowerCase())
-                .description(assetDisplayName + " " + uploadFieldDefinition.getDisplayName())));
-      }
+  @Override
+  public void contribute(final OpenAPI openApi) {
+    if (openApi.getPaths() == null) {
+      return;
+    }
+    PathItem item = openApi.getPaths().get(COMPONENTS_PATH);
+    if (item == null) {
+      return;
+    }
+    Operation op = item.getPost();
+    if (op == null) {
+      return;
     }
 
-    return parameters;
+    RequestBody body = op.getRequestBody();
+    if (body == null) {
+      body = new RequestBody();
+      op.setRequestBody(body);
+    }
+    Content content = body.getContent();
+    if (content == null) {
+      content = new Content();
+      body.setContent(content);
+    }
+
+    // Reuse an existing multipart schema if one is already present, so we add to it rather
+    // than discarding form fields contributed elsewhere.
+    MediaType mediaType = content.get(MULTIPART_FORM_DATA);
+    if (mediaType == null) {
+      mediaType = new MediaType();
+      content.addMediaType(MULTIPART_FORM_DATA, mediaType);
+    }
+    ObjectSchema form;
+    if (mediaType.getSchema() instanceof ObjectSchema) {
+      form = (ObjectSchema) mediaType.getSchema();
+    }
+    else {
+      form = new ObjectSchema();
+      mediaType.setSchema(form);
+    }
+
+    for (UploadDefinition def : uploadManager.getAvailableDefinitions()) {
+      if (!def.isApiUpload()) {
+        continue;
+      }
+      for (UploadFieldDefinition field : def.getComponentFields()) {
+        String key = def.getFormat() + "." + field.getName();
+        Schema<?> schema = schemaFor(field.getType());
+        schema.description(def.getFormat() + " " + field.getDisplayName());
+        form.addProperty(key, schema);
+      }
+
+      int slots = def.isMultipleUpload() ? 3 : 1;
+      for (int i = 1; i <= slots; i++) {
+        String assetIndex = def.isMultipleUpload() ? Integer.toString(i) : "";
+        String assetName = def.getFormat() + ".asset" + assetIndex;
+        String assetDisplayName =
+            def.isMultipleUpload() ? def.getFormat() + " Asset " + assetIndex : def.getFormat() + " Asset";
+
+        form.addProperty(assetName, new StringSchema().format("binary").description(assetDisplayName));
+
+        for (UploadFieldDefinition assetField : def.getAssetFields()) {
+          String assetFieldKey = assetName + "." + assetField.getName();
+          Schema<?> assetFieldSchema = schemaFor(assetField.getType());
+          assetFieldSchema.description(assetDisplayName + " " + assetField.getDisplayName());
+          form.addProperty(assetFieldKey, assetFieldSchema);
+        }
+      }
+    }
+  }
+
+  private static Schema<?> schemaFor(final UploadFieldDefinition.Type type) {
+    return switch (type) {
+      case BOOLEAN -> new BooleanSchema();
+      // OpenAPI 3 has no "select" type; a select input is modeled as a plain string
+      case STRING, SELECT -> new StringSchema();
+    };
   }
 }

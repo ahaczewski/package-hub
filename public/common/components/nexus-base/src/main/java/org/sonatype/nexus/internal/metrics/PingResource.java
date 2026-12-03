@@ -12,13 +12,12 @@
  */
 package org.sonatype.nexus.internal.metrics;
 
-import jakarta.inject.Singleton;
-import javax.ws.rs.GET;
-import javax.ws.rs.Path;
-import javax.ws.rs.Produces;
-import javax.ws.rs.core.CacheControl;
-import javax.ws.rs.core.MediaType;
-import javax.ws.rs.core.Response;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.CacheControl;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
 
 import org.sonatype.nexus.rest.Resource;
 
@@ -30,7 +29,6 @@ import org.springframework.stereotype.Component;
  */
 @Path("/metrics/ping")
 @Component
-@Singleton
 public class PingResource
     implements Resource
 {

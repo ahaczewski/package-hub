@@ -14,46 +14,34 @@ package org.sonatype.nexus.repository.content.tasks.normalize.internal;
 
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.QualifierUtil;
-import org.sonatype.nexus.repository.Format;
 import org.sonatype.nexus.repository.content.store.FormatStoreManager;
 import org.sonatype.nexus.repository.content.tasks.normalize.NormalizationPriorityService;
 
-import org.springframework.context.annotation.Primary;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
  * OSS implementation which does no prioritization of formats for normalization
  */
-@Primary
 @Component
-@Singleton
 public class DefaultNormalizationPriorityService
-    extends ComponentSupport
     implements NormalizationPriorityService
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
 
-  private final Map<Format, FormatStoreManager> prioritizedFormats;
+  private final Map<String, FormatStoreManager> prioritizedFormats;
 
-  @Inject
-  public DefaultNormalizationPriorityService(
-      final List<FormatStoreManager> formatStoreManagerList,
-      final List<Format> formats)
-  {
-    final Map<String, FormatStoreManager> managersByFormat =
-        QualifierUtil.buildQualifierBeanMap(formatStoreManagerList);
-    this.prioritizedFormats = formats.stream()
-        .collect(Collectors.toMap(format -> format,
-            format -> managersByFormat.get(format.getValue())));
+  @Autowired
+  public DefaultNormalizationPriorityService(final List<FormatStoreManager> formatStoreManagerList) {
+    prioritizedFormats = QualifierUtil.buildQualifierBeanMap(formatStoreManagerList);
   }
 
   @Override
-  public Map<Format, FormatStoreManager> getPrioritizedFormats() {
+  public Map<String, FormatStoreManager> getPrioritizedFormats() {
     return prioritizedFormats;
   }
 }

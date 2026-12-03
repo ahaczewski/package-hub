@@ -15,9 +15,7 @@ package org.sonatype.nexus.repository.content.webhooks;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.Optional;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.audit.InitiatorProvider;
 import org.sonatype.nexus.common.entity.EntityId;
 import org.sonatype.nexus.common.node.NodeAccess;
@@ -27,6 +25,7 @@ import org.sonatype.nexus.repository.content.event.asset.AssetCreatedEvent;
 import org.sonatype.nexus.repository.content.event.asset.AssetDeletedEvent;
 import org.sonatype.nexus.repository.content.event.asset.AssetEvent;
 import org.sonatype.nexus.repository.content.event.asset.AssetPurgedEvent;
+import org.sonatype.nexus.repository.content.event.asset.AssetRestoredEvent;
 import org.sonatype.nexus.repository.content.event.asset.AssetUpdatedEvent;
 import org.sonatype.nexus.repository.content.store.InternalIds;
 import org.sonatype.nexus.repository.rest.api.RepositoryItemIDXO;
@@ -36,11 +35,10 @@ import org.sonatype.nexus.webhooks.WebhookPayload;
 import com.google.common.eventbus.AllowConcurrentEvents;
 import com.google.common.eventbus.Subscribe;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 @Component
-@Singleton
 public class RepositoryAssetWebhook
     extends RepositoryWebhook
 {
@@ -50,10 +48,10 @@ public class RepositoryAssetWebhook
 
   private final InitiatorProvider initiatorProvider;
 
-  @Inject
+  @Autowired
   public RepositoryAssetWebhook(final NodeAccess nodeAccess, final InitiatorProvider initiatorProvider) {
-    this.nodeAccess = checkNotNull(nodeAccess);
-    this.initiatorProvider = checkNotNull(initiatorProvider);
+    this.nodeAccess = requireNonNull(nodeAccess);
+    this.initiatorProvider = requireNonNull(initiatorProvider);
   }
 
   @Override
@@ -66,6 +64,7 @@ public class RepositoryAssetWebhook
     CREATED,
     UPDATED,
     DELETED,
+    RESTORED,
     PURGED
   }
 
@@ -85,6 +84,12 @@ public class RepositoryAssetWebhook
   @AllowConcurrentEvents
   public void on(final AssetDeletedEvent event) {
     maybeQueue(event, EventAction.DELETED);
+  }
+
+  @Subscribe
+  @AllowConcurrentEvents
+  public void on(final AssetRestoredEvent event) {
+    maybeQueue(event, EventAction.RESTORED);
   }
 
   @Subscribe

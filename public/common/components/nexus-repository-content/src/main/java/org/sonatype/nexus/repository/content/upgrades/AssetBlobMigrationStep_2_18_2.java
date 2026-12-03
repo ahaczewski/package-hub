@@ -15,16 +15,14 @@ package org.sonatype.nexus.repository.content.upgrades;
 import java.sql.Connection;
 import java.util.Optional;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.repository.content.tasks.CreateAssetBlobIndexTaskDescriptor;
 import org.sonatype.nexus.scheduling.UpgradeTaskScheduler;
 import org.sonatype.nexus.upgrade.datastore.DatabaseMigrationStep;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
-import static org.springframework.beans.factory.config.BeanDefinition.SCOPE_SINGLETON;
-
+import static java.util.Objects.requireNonNull;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
 /**
@@ -33,16 +31,16 @@ import org.springframework.stereotype.Component;
  * AssetBlobMigrationStep_2_18_1 which is now a no-op.
  */
 @Component
-@Scope(SCOPE_SINGLETON)
 public class AssetBlobMigrationStep_2_18_2
-    extends ComponentSupport
     implements DatabaseMigrationStep
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final UpgradeTaskScheduler upgradeTaskScheduler;
 
   @Autowired
   public AssetBlobMigrationStep_2_18_2(final UpgradeTaskScheduler upgradeTaskScheduler) {
-    this.upgradeTaskScheduler = checkNotNull(upgradeTaskScheduler);
+    this.upgradeTaskScheduler = requireNonNull(upgradeTaskScheduler);
   }
 
   @Override

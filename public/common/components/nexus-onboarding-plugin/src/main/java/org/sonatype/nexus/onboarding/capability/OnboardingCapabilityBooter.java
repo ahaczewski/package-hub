@@ -12,23 +12,18 @@
  */
 package org.sonatype.nexus.onboarding.capability;
 
-import jakarta.inject.Singleton;
-
 import org.sonatype.nexus.capability.CapabilityBooterSupport;
 import org.sonatype.nexus.capability.CapabilityRegistry;
 
 import com.google.common.collect.ImmutableMap;
 
-import static org.sonatype.nexus.onboarding.capability.OnboardingCapabilityConfiguration.DEFAULT_PRO_STARTER_INFO_PAGE_COMPLETED;
 import static org.sonatype.nexus.onboarding.capability.OnboardingCapabilityConfiguration.DEFAULT_REGISTRATION_COMPLETED;
 import static org.sonatype.nexus.onboarding.capability.OnboardingCapabilityConfiguration.DEFAULT_REGISTRATION_STARTED;
-import static org.sonatype.nexus.onboarding.capability.OnboardingCapabilityConfiguration.PRO_STARTER_INFO_PAGE_COMPLETED;
 import static org.sonatype.nexus.onboarding.capability.OnboardingCapabilityConfiguration.REGISTRATION_COMPLETED;
 import static org.sonatype.nexus.onboarding.capability.OnboardingCapabilityConfiguration.REGISTRATION_STARTED;
 import org.springframework.stereotype.Component;
 
 @Component
-@Singleton
 public class OnboardingCapabilityBooter
     extends CapabilityBooterSupport
 {
@@ -40,7 +35,6 @@ public class OnboardingCapabilityBooter
         true,
         null,
         ImmutableMap.of(
-            PRO_STARTER_INFO_PAGE_COMPLETED, String.valueOf(DEFAULT_PRO_STARTER_INFO_PAGE_COMPLETED),
             REGISTRATION_STARTED, String.valueOf(DEFAULT_REGISTRATION_STARTED),
             REGISTRATION_COMPLETED, String.valueOf(DEFAULT_REGISTRATION_COMPLETED)));
   }

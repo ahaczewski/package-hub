@@ -12,19 +12,18 @@
  */
 package org.sonatype.nexus.repository.maven.internal.content;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
-import org.sonatype.goodies.common.MultipleFailures;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.sonatype.nexus.common.failure.MultipleFailures;
 import org.sonatype.nexus.content.maven.MavenContentFacet;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.maven.MavenPath;
@@ -34,13 +33,13 @@ import org.sonatype.nexus.repository.maven.internal.hosted.metadata.MetadataRebu
 import org.sonatype.nexus.thread.ExceptionAwareThreadFactory;
 
 import com.google.common.annotations.VisibleForTesting;
-import com.google.common.collect.Lists;
-import com.google.common.collect.Sets;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Value;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.apache.commons.lang3.StringUtils.prependIfMissing;
 import static org.sonatype.nexus.repository.maven.internal.hosted.metadata.MetadataUtils.metadataPath;
 import org.springframework.stereotype.Component;
@@ -48,19 +47,19 @@ import org.springframework.stereotype.Component;
 /**
  * A maven2 metadata rebuilder written to take advantage of the SQL database design.
  */
-@Singleton
 @Component
 public class MavenMetadataRebuilder
-    extends ComponentSupport
     implements MetadataRebuilder
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final String PATH_PREFIX = "/";
 
   private final int bufferSize;
 
   private final ExecutorService executor;
 
-  @Inject
+  @Autowired
   public MavenMetadataRebuilder(
       @Value("${nexus.maven.metadata.rebuild.bufferSize:1000}") final int bufferSize,
       @Value("${nexus.maven.metadata.rebuild.threadPoolSize:1}") final int maxTreads)
@@ -82,9 +81,9 @@ public class MavenMetadataRebuilder
       @Nullable final String artifactId,
       @Nullable final String baseVersion)
   {
-    checkNotNull(repository);
+    requireNonNull(repository);
     MetadataRebuildWorker worker =
-        new MetadataRebuildWorker(repository, update, groupId, artifactId, baseVersion, bufferSize);
+        new MetadataRebuildWorker(repository, update, rebuildChecksums, groupId, artifactId, baseVersion, bufferSize);
     return rebuildWithWorker(worker, rebuildChecksums, cascadeUpdate, groupId, artifactId, baseVersion);
   }
 
@@ -143,18 +142,18 @@ public class MavenMetadataRebuilder
 
   @Override
   public Set<String> deleteMetadata(final Repository repository, final List<String[]> gavs) {
-    checkNotNull(repository);
-    checkNotNull(gavs);
+    requireNonNull(repository);
+    requireNonNull(gavs);
 
     MavenContentFacet mavenContentFacet = repository.facet(MavenContentFacet.class);
-    Set<String> deletedPaths = Sets.newHashSet();
+    Set<String> deletedPaths = new HashSet<>();
 
     for (String[] gav : gavs) {
       MavenPath mavenPath = metadataPath(gav[0], gav[1], gav[2]);
 
       // Check if we should delete this metadata (NEXUS-47092)
       if (!isPathUsedForGAMetadata(mavenContentFacet, mavenPath, gav)) {
-        List<String> paths = Lists.newArrayList();
+        List<String> paths = new ArrayList<>();
         paths.add(prependIfMissing(mavenPath.main().getPath(), PATH_PREFIX));
         for (HashType hashType : HashType.values()) {
           paths.add(prependIfMissing(mavenPath.main().hash(hashType).getPath(), PATH_PREFIX));
@@ -210,7 +209,7 @@ public class MavenMetadataRebuilder
       String[] segments = basePath.split("/");
 
       // Filter empty segments (in case of leading slash)
-      List<String> nonEmptySegments = Lists.newArrayList();
+      List<String> nonEmptySegments = new ArrayList<>();
       for (String segment : segments) {
         if (!segment.isEmpty()) {
           nonEmptySegments.add(segment);
@@ -272,13 +271,13 @@ public class MavenMetadataRebuilder
   }
 
   /*
-   * Logs any failures recorded during metadata
+   * Logs any failures recorded during metadata rebuild.
+   * Each failure is logged as a single WARN line with the exception stack trace included.
    */
   private void maybeLogFailures(final MultipleFailures failures) {
     if (failures.isEmpty()) {
       return;
     }
-    log.warn("Errors encountered during metadata rebuild:");
     failures.getFailures().forEach(failure -> log.warn(failure.getMessage(), failure));
   }
 

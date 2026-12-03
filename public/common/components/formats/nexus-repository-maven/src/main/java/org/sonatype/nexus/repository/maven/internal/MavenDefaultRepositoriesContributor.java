@@ -16,9 +16,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.blobstore.api.BlobStoreManager;
 import org.sonatype.nexus.repository.config.Configuration;
 import org.sonatype.nexus.repository.config.WritePolicy;
@@ -33,7 +31,7 @@ import org.sonatype.nexus.repository.maven.internal.recipes.Maven2ProxyRecipe;
 
 import org.springframework.context.annotation.Lazy;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.repository.config.ConfigurationConstants.DATA_STORE_NAME;
 import org.springframework.stereotype.Component;
 
@@ -43,7 +41,6 @@ import org.springframework.stereotype.Component;
  * @since 3.0
  */
 @Component
-@Singleton
 public class MavenDefaultRepositoriesContributor
     implements DefaultRepositoriesContributor
 {
@@ -61,9 +58,9 @@ public class MavenDefaultRepositoriesContributor
 
   private final RepositoryManager repositoryManager;
 
-  @Inject
+  @Autowired
   public MavenDefaultRepositoriesContributor(@Lazy final RepositoryManager repositoryManager) {
-    this.repositoryManager = checkNotNull(repositoryManager);
+    this.repositoryManager = requireNonNull(repositoryManager);
   }
 
   @Override
@@ -121,7 +118,7 @@ public class MavenDefaultRepositoriesContributor
     return map(
         "versionPolicy", versionPolicy.toString(),
         "layoutPolicy", layout.toString(),
-        "contentDisposition", ContentDisposition.INLINE);
+        "contentDisposition", ContentDisposition.ATTACHMENT);
   }
 
   private static Map<String, Object> storage(final String blobstoreName, final WritePolicy policy) {

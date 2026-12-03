@@ -12,14 +12,13 @@
  */
 package org.sonatype.nexus.rapture.internal.settings;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.i18n.I18N;
-import org.sonatype.goodies.i18n.MessageBundle;
+import org.sonatype.nexus.common.i18n.I18N;
+import org.sonatype.nexus.common.i18n.MessageBundle;
 import org.sonatype.nexus.capability.CapabilityDescriptorSupport;
 import org.sonatype.nexus.capability.CapabilityType;
 import org.sonatype.nexus.capability.Tag;
@@ -31,7 +30,6 @@ import org.sonatype.nexus.formfields.NumberTextFormField;
 import org.sonatype.nexus.formfields.StringTextFormField;
 import org.sonatype.nexus.rapture.settings.RaptureSettings;
 
-import com.google.common.collect.Lists;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Qualifier;
 
@@ -43,7 +41,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 @AvailabilityVersion(from = "1.0")
 @Component
 @Qualifier(SettingsCapabilityDescriptor.TYPE_ID)
-@Singleton
 public class SettingsCapabilityDescriptor
     extends CapabilityDescriptorSupport<SettingsCapabilityConfiguration>
     implements Taggable
@@ -106,7 +103,7 @@ public class SettingsCapabilityDescriptor
   private final List<FormField> formFields;
 
   public SettingsCapabilityDescriptor() {
-    formFields = Lists.<FormField>newArrayList(
+    formFields = new ArrayList<>(Arrays.asList(
         new StringTextFormField(
             SettingsCapabilityConfiguration.TITLE,
             messages.titleLabel(),
@@ -143,7 +140,7 @@ public class SettingsCapabilityDescriptor
             messages.longRequestTimeoutLabel(),
             messages.longRequestTimeoutHelp(),
             FormField.MANDATORY).withInitialValue(RaptureSettings.DEFAULT_LONG_REQUEST_TIMEOUT)
-                .withMinimumValue(RaptureSettings.DEFAULT_LONG_REQUEST_TIMEOUT));
+                .withMinimumValue(RaptureSettings.DEFAULT_LONG_REQUEST_TIMEOUT)));
   }
 
   @Override

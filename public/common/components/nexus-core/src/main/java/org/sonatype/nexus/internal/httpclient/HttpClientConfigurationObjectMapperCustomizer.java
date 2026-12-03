@@ -12,11 +12,11 @@
  */
 package org.sonatype.nexus.internal.httpclient;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import java.util.List;
 
-import org.sonatype.goodies.common.ComponentSupport;
-import org.sonatype.goodies.common.Time;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import org.sonatype.nexus.common.time.Time;
 import org.sonatype.nexus.crypto.secrets.Secret;
 import org.sonatype.nexus.crypto.secrets.SecretDeserializer;
 import org.sonatype.nexus.crypto.secrets.SecretsService;
@@ -27,9 +27,10 @@ import org.sonatype.nexus.repository.config.ConfigurationObjectMapperCustomizer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.module.SimpleModule;
-import com.google.common.collect.ImmutableList;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -39,28 +40,28 @@ import org.springframework.stereotype.Component;
  * @see AuthenticationConfigurationDeserializer
  */
 @Component
-@Singleton
 public class HttpClientConfigurationObjectMapperCustomizer
-    extends ComponentSupport
     implements ConfigurationObjectMapperCustomizer
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final SecretsService secretsService;
 
   private final KeyValueStore keyValueStore;
 
-  @Inject
+  @Autowired
   public HttpClientConfigurationObjectMapperCustomizer(
       final SecretsService secretsService,
       final KeyValueStore keyValueStore)
   {
-    this.secretsService = checkNotNull(secretsService);
-    this.keyValueStore = checkNotNull(keyValueStore);
+    this.secretsService = requireNonNull(secretsService);
+    this.keyValueStore = requireNonNull(keyValueStore);
   }
 
   @Override
   public void customize(final ObjectMapper objectMapper) {
     objectMapper
-        .setAnnotationIntrospector(new OverrideIgnoreTypeIntrospector(ImmutableList.of(Secret.class)))
+        .setAnnotationIntrospector(new OverrideIgnoreTypeIntrospector(List.of(Secret.class)))
         .registerModule(
             new SimpleModule()
                 .addSerializer(

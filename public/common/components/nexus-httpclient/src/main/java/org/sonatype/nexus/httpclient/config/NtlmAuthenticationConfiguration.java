@@ -12,13 +12,17 @@
  */
 package org.sonatype.nexus.httpclient.config;
 
+import java.util.List;
+
 import javax.annotation.Nullable;
 
 import org.sonatype.nexus.common.text.Strings2;
 import org.sonatype.nexus.crypto.secrets.Secret;
 
-import javax.validation.constraints.NotBlank;
-import javax.validation.constraints.NotNull;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 
 /**
  * NTLM authentication configuration.
@@ -83,6 +87,12 @@ public class NtlmAuthenticationConfiguration
   @Override
   public Secret getSecret() {
     return getPassword();
+  }
+
+  @Override
+  @JsonIgnore
+  public List<String> getSecretFieldNames() {
+    return List.of("password");
   }
 
   @Override

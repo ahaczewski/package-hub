@@ -15,7 +15,7 @@ package org.sonatype.nexus.coreui;
 import java.util.Date;
 import java.util.Map;
 import java.util.Objects;
-import javax.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotEmpty;
 
 /**
  * Asset exchange object.
@@ -51,6 +51,8 @@ public class AssetXO
 
   private Date lastDownloaded;
 
+  private Date lastVerified;
+
   @NotEmpty
   private String blobRef;
 
@@ -62,6 +64,14 @@ public class AssetXO
 
   @NotEmpty
   private Map<String, Object> attributes;
+
+  /**
+   * Top-level docker registry URL (e.g. {@code localhost:8081/my-repo}) computed at read
+   * time from the repository's connector configuration. Only populated for docker assets;
+   * intentionally kept off {@code attributes.docker} so it does not appear in the
+   * Attributes panel — used solely for pull-snippet rendering.
+   */
+  private String registryUrl;
 
   public String getId() {
     return id;
@@ -143,6 +153,14 @@ public class AssetXO
     this.lastDownloaded = lastDownloaded;
   }
 
+  public Date getLastVerified() {
+    return lastVerified;
+  }
+
+  public void setLastVerified(Date lastVerified) {
+    this.lastVerified = lastVerified;
+  }
+
   public String getBlobRef() {
     return blobRef;
   }
@@ -183,6 +201,14 @@ public class AssetXO
     this.attributes = attributes;
   }
 
+  public String getRegistryUrl() {
+    return registryUrl;
+  }
+
+  public void setRegistryUrl(String registryUrl) {
+    this.registryUrl = registryUrl;
+  }
+
   @Override
   public boolean equals(final Object o) {
     if (this == o) {
@@ -213,6 +239,7 @@ public class AssetXO
         ", blobCreated=" + blobCreated +
         ", blobUpdated=" + blobUpdated +
         ", lastDownloaded=" + lastDownloaded +
+        ", lastVerified=" + lastVerified +
         ", blobRef='" + blobRef + '\'' +
         ", componentId='" + componentId + '\'' +
         ", createdBy='" + createdBy + '\'' +

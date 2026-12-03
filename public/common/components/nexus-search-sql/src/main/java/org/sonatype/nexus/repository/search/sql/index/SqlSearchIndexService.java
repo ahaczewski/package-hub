@@ -20,7 +20,6 @@ import java.util.Set;
 import org.sonatype.nexus.repository.search.sql.store.SearchRecordData;
 import org.sonatype.nexus.repository.search.sql.store.SearchStore;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.entity.EntityId;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.content.facet.ContentFacet;
@@ -29,11 +28,12 @@ import org.sonatype.nexus.repository.content.search.SearchEventHandler;
 import org.sonatype.nexus.repository.content.store.InternalIds;
 import org.sonatype.nexus.repository.search.sql.SearchAssetRecord;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.util.Optional.ofNullable;
 import static java.util.stream.Collectors.toList;
 import static java.util.stream.Collectors.toSet;
@@ -53,21 +53,21 @@ import static org.sonatype.nexus.repository.content.store.InternalIds.toInternal
  * @see SqlSearchEventHandler
  */
 @Component
-@Singleton
 public class SqlSearchIndexService
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final SearchRecordProducer searchRecordProducer;
 
   private final SearchStore searchStore;
 
-  @Inject
+  @Autowired
   public SqlSearchIndexService(
       final SearchRecordProducer searchTableDataProducer,
       final SearchStore searchStore)
   {
-    this.searchRecordProducer = checkNotNull(searchTableDataProducer);
-    this.searchStore = checkNotNull(searchStore);
+    this.searchRecordProducer = requireNonNull(searchTableDataProducer);
+    this.searchStore = requireNonNull(searchStore);
   }
 
   public void indexBatch(final Collection<FluentComponent> components, final Repository repository) {
@@ -78,6 +78,11 @@ public class SqlSearchIndexService
         .filter(Optional::isPresent)
         .map(Optional::get)
         .collect(toList());
+
+    if (searchData.isEmpty()) {
+      log.debug("No indexable components in batch for repository: {}", repository.getName());
+      return;
+    }
 
     // This is a batch update not an incremental update and only
     // one instance of the RebuildIndexTask can be running in a HA cluster.

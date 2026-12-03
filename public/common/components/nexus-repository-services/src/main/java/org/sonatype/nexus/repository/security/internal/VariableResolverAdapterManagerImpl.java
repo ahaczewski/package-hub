@@ -15,17 +15,16 @@ package org.sonatype.nexus.repository.security.internal;
 import java.util.List;
 import java.util.Map;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.repository.security.VariableResolverAdapter;
 import org.sonatype.nexus.repository.security.VariableResolverAdapterManager;
 
 import com.google.common.annotations.VisibleForTesting;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -34,11 +33,11 @@ import org.springframework.stereotype.Component;
  * @since 3.1
  */
 @Component
-@Singleton
 public class VariableResolverAdapterManagerImpl
-    extends ComponentSupport
     implements VariableResolverAdapterManager
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   @VisibleForTesting
   static final String DEFAULT_ADAPTER_NAME = "simple";
 
@@ -46,10 +45,10 @@ public class VariableResolverAdapterManagerImpl
 
   private final Map<String, VariableResolverAdapter> adaptersByFormat;
 
-  @Inject
+  @Autowired
   public VariableResolverAdapterManagerImpl(final List<VariableResolverAdapter> adaptersByFormatList) {
-    this.adaptersByFormat = QualifierUtil.buildQualifierBeanMap(checkNotNull(adaptersByFormatList));
-    this.defaultAdapter = checkNotNull(this.adaptersByFormat.get(DEFAULT_ADAPTER_NAME));
+    this.adaptersByFormat = QualifierUtil.buildQualifierBeanMap(requireNonNull(adaptersByFormatList));
+    this.defaultAdapter = requireNonNull(this.adaptersByFormat.get(DEFAULT_ADAPTER_NAME));
   }
 
   @Override

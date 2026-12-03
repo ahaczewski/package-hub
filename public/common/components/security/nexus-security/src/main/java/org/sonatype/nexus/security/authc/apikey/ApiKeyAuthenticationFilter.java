@@ -15,11 +15,11 @@ package org.sonatype.nexus.security.authc.apikey;
 import java.util.List;
 import java.util.Map;
 
-import jakarta.inject.Inject;
-import javax.servlet.ServletRequest;
-import javax.servlet.ServletResponse;
-import javax.servlet.annotation.WebFilter;
-import javax.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
+import jakarta.servlet.annotation.WebFilter;
+import jakarta.servlet.http.HttpServletRequest;
 
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.common.app.WebFilterPriority;
@@ -32,7 +32,7 @@ import org.apache.shiro.web.filter.authc.AuthenticatingFilter;
 import org.apache.shiro.web.util.WebUtils;
 import org.springframework.core.annotation.Order;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 // FIXME: This isn't basic-auth, so shouldn't extend from that base-class?
 
@@ -52,9 +52,9 @@ public class ApiKeyAuthenticationFilter
 
   private final Map<String, ApiKeyExtractor> apiKeys;
 
-  @Inject
+  @Autowired
   public ApiKeyAuthenticationFilter(final List<ApiKeyExtractor> apiKeysList) {
-    this.apiKeys = QualifierUtil.buildQualifierBeanMap(checkNotNull(apiKeysList));
+    this.apiKeys = QualifierUtil.buildQualifierBeanMap(requireNonNull(apiKeysList));
   }
 
   @Override

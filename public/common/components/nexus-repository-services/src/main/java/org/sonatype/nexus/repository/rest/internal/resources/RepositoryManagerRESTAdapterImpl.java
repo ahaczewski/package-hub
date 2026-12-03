@@ -12,19 +12,19 @@
  */
 package org.sonatype.nexus.repository.rest.internal.resources;
 
-import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import javax.ws.rs.NotFoundException;
-import javax.ws.rs.WebApplicationException;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.ws.rs.NotFoundException;
+import jakarta.ws.rs.WebApplicationException;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.common.app.BaseUrlHolder;
 import org.sonatype.nexus.common.collect.NestedAttributesMap;
@@ -41,8 +41,10 @@ import org.sonatype.nexus.repository.rest.api.RepositoryMetricsService;
 import org.sonatype.nexus.repository.rest.api.RepositoryXO;
 import org.sonatype.nexus.repository.security.RepositoryPermissionChecker;
 import org.sonatype.nexus.repository.types.ProxyType;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonMap;
 import static java.util.Optional.ofNullable;
@@ -50,8 +52,6 @@ import static java.util.stream.Collectors.toMap;
 import static org.apache.commons.lang3.StringUtils.EMPTY;
 import static org.sonatype.nexus.repository.http.HttpStatus.FORBIDDEN;
 import static org.sonatype.nexus.repository.http.HttpStatus.UNPROCESSABLE_ENTITY;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
 /**
@@ -60,11 +60,11 @@ import org.springframework.stereotype.Component;
  * @since 3.4
  */
 @Component
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class RepositoryManagerRESTAdapterImpl
-    extends ComponentSupport
     implements RepositoryManagerRESTAdapter
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final RepositoryManager repositoryManager;
 
   private final ConfigurationStore configurationStore;
@@ -75,7 +75,7 @@ public class RepositoryManagerRESTAdapterImpl
 
   private final Optional<RepositoryMetricsService> repositoryMetricsService;
 
-  @Inject
+  @Autowired
   public RepositoryManagerRESTAdapterImpl(
       final RepositoryManager repositoryManager,
       final ConfigurationStore configurationStore,
@@ -83,10 +83,10 @@ public class RepositoryManagerRESTAdapterImpl
       final RepositoryPermissionChecker repositoryPermissionChecker,
       @Nullable final RepositoryMetricsService repositoryMetricsService)
   {
-    this.repositoryManager = checkNotNull(repositoryManager);
-    this.configurationStore = checkNotNull(configurationStore);
-    this.recipes = QualifierUtil.buildQualifierBeanMap(checkNotNull(recipesList));
-    this.repositoryPermissionChecker = checkNotNull(repositoryPermissionChecker);
+    this.repositoryManager = requireNonNull(repositoryManager);
+    this.configurationStore = requireNonNull(configurationStore);
+    this.recipes = QualifierUtil.buildQualifierBeanMap(requireNonNull(recipesList));
+    this.repositoryPermissionChecker = requireNonNull(repositoryPermissionChecker);
     this.repositoryMetricsService = Optional.ofNullable(repositoryMetricsService);
   }
 
@@ -134,7 +134,7 @@ public class RepositoryManagerRESTAdapterImpl
     // Given - repository = raw-hosted
     // nx-repository-view-raw-raw-hosted-read - allowed
     // nx-repository-view-raw-raw-group-read(raw-group contains raw-hosted as a member) - allowed
-    List<String> repositories = new ArrayList<>(repositoryManager.findContainingGroups(repository.getName()));
+    Set<String> repositories = new HashSet<>(repositoryManager.findContainingGroups(repository.getName()));
     repositories.add(repository.getName());
 
     return repositories
@@ -159,7 +159,7 @@ public class RepositoryManagerRESTAdapterImpl
   }
 
   @Override
-  public List<String> findContainingGroups(final String repositoryName) {
+  public Set<String> findContainingGroups(final String repositoryName) {
     return repositoryManager.findContainingGroups(repositoryName);
   }
 
@@ -203,6 +203,7 @@ public class RepositoryManagerRESTAdapterImpl
     xo.setType(type.getValue());
     xo.setFormat(getFormat(configuration).getValue());
     xo.setUrl(getUrl(repositoryName));
+    xo.setOnline(configuration.isOnline());
     xo.setAttributes(attributes(configuration));
 
     if (sizeMap != null) {

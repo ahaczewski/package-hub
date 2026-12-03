@@ -16,8 +16,8 @@ import java.util.Collection;
 import java.util.LinkedList;
 import java.util.List;
 
-import jakarta.inject.Inject;
-import javax.validation.ConstraintValidatorContext;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.ConstraintValidatorContext;
 
 import org.sonatype.nexus.security.SecuritySystem;
 import org.sonatype.nexus.security.authz.AuthorizationManager;
@@ -25,7 +25,7 @@ import org.sonatype.nexus.security.authz.NoSuchAuthorizationManagerException;
 import org.sonatype.nexus.security.internal.AuthorizationManagerImpl;
 import org.sonatype.nexus.validation.ConstraintValidatorSupport;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
@@ -42,13 +42,16 @@ public class RolesExistValidator
 {
   private final AuthorizationManager authorizationManager;
 
-  @Inject
+  @Autowired
   public RolesExistValidator(final SecuritySystem securitySystem) throws NoSuchAuthorizationManagerException {
-    this.authorizationManager = checkNotNull(securitySystem).getAuthorizationManager(AuthorizationManagerImpl.SOURCE);
+    this.authorizationManager = requireNonNull(securitySystem).getAuthorizationManager(AuthorizationManagerImpl.SOURCE);
   }
 
   @Override
   public boolean isValid(final Collection<?> value, final ConstraintValidatorContext context) {
+    if (value == null) {
+      return true;
+    }
     log.trace("Validating roles exist: {}", value);
     List<Object> missing = new LinkedList<>();
     for (Object item : value) {

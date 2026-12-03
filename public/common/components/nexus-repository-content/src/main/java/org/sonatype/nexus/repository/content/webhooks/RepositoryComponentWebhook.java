@@ -16,9 +16,7 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.Optional;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.audit.InitiatorProvider;
 import org.sonatype.nexus.common.entity.EntityId;
 import org.sonatype.nexus.common.node.NodeAccess;
@@ -28,6 +26,7 @@ import org.sonatype.nexus.repository.content.event.component.ComponentCreatedEve
 import org.sonatype.nexus.repository.content.event.component.ComponentDeletedEvent;
 import org.sonatype.nexus.repository.content.event.component.ComponentEvent;
 import org.sonatype.nexus.repository.content.event.component.ComponentPurgedEvent;
+import org.sonatype.nexus.repository.content.event.component.ComponentRestoredEvent;
 import org.sonatype.nexus.repository.content.event.component.ComponentUpdatedEvent;
 import org.sonatype.nexus.repository.content.store.InternalIds;
 import org.sonatype.nexus.repository.rest.api.RepositoryItemIDXO;
@@ -37,10 +36,9 @@ import org.sonatype.nexus.webhooks.WebhookPayload;
 import com.google.common.eventbus.AllowConcurrentEvents;
 import com.google.common.eventbus.Subscribe;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 @org.springframework.stereotype.Component
-@Singleton
 public class RepositoryComponentWebhook
     extends RepositoryWebhook
 {
@@ -50,10 +48,10 @@ public class RepositoryComponentWebhook
 
   private final InitiatorProvider initiatorProvider;
 
-  @Inject
+  @Autowired
   public RepositoryComponentWebhook(final NodeAccess nodeAccess, final InitiatorProvider initiatorProvider) {
-    this.nodeAccess = checkNotNull(nodeAccess);
-    this.initiatorProvider = checkNotNull(initiatorProvider);
+    this.nodeAccess = requireNonNull(nodeAccess);
+    this.initiatorProvider = requireNonNull(initiatorProvider);
   }
 
   @Override
@@ -66,6 +64,7 @@ public class RepositoryComponentWebhook
     CREATED,
     UPDATED,
     DELETED,
+    RESTORED,
     PURGED
   }
 
@@ -85,6 +84,12 @@ public class RepositoryComponentWebhook
   @AllowConcurrentEvents
   public void on(final ComponentDeletedEvent event) {
     maybeQueue(event, EventAction.DELETED);
+  }
+
+  @Subscribe
+  @AllowConcurrentEvents
+  public void on(final ComponentRestoredEvent event) {
+    maybeQueue(event, EventAction.RESTORED);
   }
 
   @Subscribe

@@ -14,10 +14,8 @@ package org.sonatype.nexus.mime.internal;
 
 import java.util.Properties;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.mime.MimeRule;
 
-import com.google.common.base.Joiner;
 import org.junit.Test;
 
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -31,12 +29,11 @@ import static org.hamcrest.Matchers.nullValue;
  * Tests for {@link NexusMimeTypes}.
  */
 public class NexusMimeTypesTest
-    extends TestSupport
 {
   private NexusMimeTypes underTest = new NexusMimeTypes();
 
   private Properties addMimeType(final Properties properties, final String extension, final String... types) {
-    properties.setProperty(extension, Joiner.on(",").join(types));
+    properties.setProperty(extension, String.join(",", types));
     return properties;
   }
 

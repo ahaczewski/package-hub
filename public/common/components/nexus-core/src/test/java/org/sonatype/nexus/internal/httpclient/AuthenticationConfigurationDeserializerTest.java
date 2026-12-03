@@ -12,16 +12,9 @@
  */
 package org.sonatype.nexus.internal.httpclient;
 
-import com.fasterxml.jackson.databind.JsonMappingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.module.SimpleModule;
-import com.google.common.collect.ImmutableList;
-import org.junit.Before;
-import org.junit.Test;
-import org.mockito.Mock;
-import org.mockito.MockitoAnnotations;
-import org.sonatype.goodies.common.Time;
-import org.sonatype.goodies.testsupport.TestSupport;
+import java.util.List;
+
+import org.sonatype.nexus.common.time.Time;
 import org.sonatype.nexus.crypto.secrets.Secret;
 import org.sonatype.nexus.crypto.secrets.SecretDeserializer;
 import org.sonatype.nexus.crypto.secrets.SecretsFactory;
@@ -30,6 +23,17 @@ import org.sonatype.nexus.httpclient.config.AuthenticationConfiguration;
 import org.sonatype.nexus.httpclient.config.UsernameAuthenticationConfiguration;
 import org.sonatype.nexus.kv.KeyValueStore;
 
+import com.fasterxml.jackson.databind.JsonMappingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.module.SimpleModule;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.mockito.Mock;
+import org.mockito.junit.MockitoJUnitRunner;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.when;
@@ -37,9 +41,10 @@ import static org.mockito.Mockito.when;
 /**
  * Tests for {@link AuthenticationConfigurationDeserializer}.
  */
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class AuthenticationConfigurationDeserializerTest
-    extends TestSupport
 {
+  private static final Logger log = LoggerFactory.getLogger(AuthenticationConfigurationDeserializerTest.class);
 
   private ObjectMapper objectMapper;
 
@@ -54,9 +59,8 @@ public class AuthenticationConfigurationDeserializerTest
 
   @Before
   public void setUp() {
-    MockitoAnnotations.initMocks(this);
     objectMapper = new ObjectMapper()
-        .setAnnotationIntrospector(new OverrideIgnoreTypeIntrospector(ImmutableList.of(Secret.class)))
+        .setAnnotationIntrospector(new OverrideIgnoreTypeIntrospector(List.of(Secret.class)))
         .registerModule(
             new SimpleModule().addSerializer(
                 Time.class,
@@ -89,16 +93,15 @@ public class AuthenticationConfigurationDeserializerTest
     original.setPassword(secret);
     example.auth = original;
 
-
     String json = objectMapper.writeValueAsString(example);
-    log(json);
+    log.info(json);
 
     assertTrue(json.contains("username"));
     assertTrue(json.contains("admin"));
     assertTrue(json.contains("password"));
 
     AuthContainer obj = objectMapper.readValue(json, AuthContainer.class);
-    log(obj);
+    log.info("{}", obj);
 
     assertNotNull(obj);
     assertNotNull(obj.auth);

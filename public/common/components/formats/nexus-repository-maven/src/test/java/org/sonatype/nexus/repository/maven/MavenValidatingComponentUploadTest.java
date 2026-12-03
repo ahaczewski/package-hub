@@ -15,7 +15,6 @@ package org.sonatype.nexus.repository.maven;
 import java.util.Collections;
 import java.util.List;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.repository.maven.internal.Maven2Format;
 import org.sonatype.nexus.repository.upload.AssetUpload;
 import org.sonatype.nexus.repository.upload.ComponentUpload;
@@ -30,7 +29,9 @@ import org.sonatype.nexus.rest.ValidationErrorsException;
 import com.google.common.collect.ImmutableMap;
 import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 import org.mockito.Mock;
+import org.mockito.junit.MockitoJUnitRunner;
 
 import static java.util.Arrays.asList;
 import static java.util.stream.Collectors.toList;
@@ -40,12 +41,13 @@ import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.fail;
 import static org.mockito.Mockito.when;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class MavenValidatingComponentUploadTest
-    extends TestSupport
+
 {
 
   private static final String MAVEN_CLASSIFIER_AND_EXTENSION_EXTRACTOR_REGEX =
-      "-(?:(?:\\.?\\d)+)(?:-(?:SNAPSHOT|\\d+))?(?:-(\\w+))?\\.((?:\\.?\\w)+)$";
+      "-(?:(?:\\.?\\d)+(?:-(?:SNAPSHOT|[\\w]+))*?)(?:-(sources|javadoc|tests|test-sources|test-jar|client|server|shaded))?\\.((?:\\.?\\w)+)$";
 
   private static final String GROUP_NAME_COORDINATES = "Component coordinates";
 
@@ -149,6 +151,47 @@ public class MavenValidatingComponentUploadTest
     componentUpload.getAssetUploads().addAll(asList(assetUploadOne, assetUploadTwo, assetUploadThree));
 
     expectExceptionOnValidate(componentUpload, "The assets 1 and 2 have identical coordinates");
+  }
+
+  @Test
+  public void testValidate_pomWithVersionSuffixAndClassifierFromRegex() {
+    // NEXUS-44467: POM files with version suffixes like "0.0.3-test" should be accepted
+    // even if the regex incorrectly extracts "test" as a classifier
+    AssetUpload assetUpload = new AssetUpload();
+    assetUpload.setPayload(jarPayload);
+    assetUpload.getFields().put("extension", "pom");
+    // Simulate regex extracting version suffix as classifier
+    assetUpload.getFields().put("classifier", "test");
+    componentUpload.getAssetUploads().add(assetUpload);
+
+    MavenValidatingComponentUpload validated = new MavenValidatingComponentUpload(uploadDefinition, componentUpload);
+    assertThat(validated.getComponentUpload(), notNullValue());
+  }
+
+  @Test
+  public void testValidate_pomWithEmptyClassifier() {
+    // POM files should be detected even with an empty classifier
+    AssetUpload assetUpload = new AssetUpload();
+    assetUpload.setPayload(jarPayload);
+    assetUpload.getFields().put("extension", "pom");
+    assetUpload.getFields().put("classifier", "");
+    componentUpload.getAssetUploads().add(assetUpload);
+
+    MavenValidatingComponentUpload validated = new MavenValidatingComponentUpload(uploadDefinition, componentUpload);
+    assertThat(validated.getComponentUpload(), notNullValue());
+  }
+
+  @Test
+  public void testValidate_pomWithAnyClassifierValue() {
+    // POM files should be detected regardless of classifier value (alpha, beta, RC, etc.)
+    AssetUpload assetUpload = new AssetUpload();
+    assetUpload.setPayload(jarPayload);
+    assetUpload.getFields().put("extension", "pom");
+    assetUpload.getFields().put("classifier", "alpha");
+    componentUpload.getAssetUploads().add(assetUpload);
+
+    MavenValidatingComponentUpload validated = new MavenValidatingComponentUpload(uploadDefinition, componentUpload);
+    assertThat(validated.getComponentUpload(), notNullValue());
   }
 
   private void expectExceptionOnValidate(final ComponentUpload component, final String... message) {

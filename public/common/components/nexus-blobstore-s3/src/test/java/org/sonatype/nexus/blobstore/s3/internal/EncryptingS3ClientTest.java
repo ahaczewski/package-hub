@@ -20,18 +20,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
-import org.sonatype.goodies.testsupport.Test5Support;
 import org.sonatype.nexus.blobstore.MockBlobStoreConfiguration;
 import org.sonatype.nexus.blobstore.api.BlobStoreConfiguration;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
+import org.mockito.junit.jupiter.MockitoExtension;
+import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.sync.RequestBody;
-import software.amazon.awssdk.identity.spi.IdentityProvider;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3AsyncClientBuilder;
@@ -101,14 +102,17 @@ import static org.sonatype.nexus.blobstore.s3.S3BlobStoreConfigurationHelper.CON
 import static org.sonatype.nexus.blobstore.s3.internal.S3BlobStore.ENCRYPTION_KEY;
 import static org.sonatype.nexus.blobstore.s3.internal.S3BlobStore.ENCRYPTION_TYPE;
 
+@ExtendWith(MockitoExtension.class)
 public class EncryptingS3ClientTest
-    extends Test5Support
 {
   @Mock
   S3ServiceClientConfiguration s3Serviceconfiguration;
 
   @Mock
   private S3Client delegate;
+
+  @Mock
+  private AwsCredentialsProvider credentialsProvider;
 
   private EncryptingS3Client clientUnderTest;
 
@@ -120,7 +124,7 @@ public class EncryptingS3ClientTest
     when(s3Serviceconfiguration.region()).thenReturn(Region.US_EAST_1);
 
     blobStoreConfiguration = new MockBlobStoreConfiguration();
-    clientUnderTest = new EncryptingS3Client(delegate, blobStoreConfiguration);
+    clientUnderTest = new EncryptingS3Client(delegate, blobStoreConfiguration, credentialsProvider);
   }
 
   @Test
@@ -179,7 +183,7 @@ public class EncryptingS3ClientTest
   @Test
   void copyObject_addsAes256ToRequestsWhenSet() {
     blobStoreConfiguration.setAttributes(Map.of(CONFIG_KEY, Map.of(ENCRYPTION_TYPE, "s3ManagedEncryption")));
-    clientUnderTest = new EncryptingS3Client(delegate, blobStoreConfiguration);
+    clientUnderTest = new EncryptingS3Client(delegate, blobStoreConfiguration, credentialsProvider);
 
     final CopyObjectRequest request = CopyObjectRequest.builder()
         .sourceBucket("src")
@@ -253,7 +257,7 @@ public class EncryptingS3ClientTest
   void createMultipartUpload_addsKmsAndKeyToCreateMultipartWhenEnabled() {
     blobStoreConfiguration.setAttributes(
         Map.of(CONFIG_KEY, Map.of(ENCRYPTION_TYPE, "kmsManagedEncryption", ENCRYPTION_KEY, "kms-key-123")));
-    clientUnderTest = new EncryptingS3Client(delegate, blobStoreConfiguration);
+    clientUnderTest = new EncryptingS3Client(delegate, blobStoreConfiguration, credentialsProvider);
 
     final CreateMultipartUploadRequest request = CreateMultipartUploadRequest.builder()
         .bucket("bucket")
@@ -437,7 +441,7 @@ public class EncryptingS3ClientTest
       when(presigner.presignGetObject(any(GetObjectPresignRequest.class))).thenReturn(presigned);
       when(presigned.url()).thenReturn(expected);
 
-      clientUnderTest = new EncryptingS3Client(delegate, blobStoreConfiguration);
+      clientUnderTest = new EncryptingS3Client(delegate, blobStoreConfiguration, credentialsProvider);
       final URL result = clientUnderTest.generatePresignedUrl(bucketName, key, Duration.ofMinutes(5));
 
       final GetObjectPresignRequest expectedPresignRequest = GetObjectPresignRequest.builder()
@@ -473,7 +477,7 @@ public class EncryptingS3ClientTest
       when(presigned.url()).thenReturn(expected);
       when(delegate.serviceClientConfiguration()).thenReturn(config);
 
-      clientUnderTest = new EncryptingS3Client(delegate, blobStoreConfiguration);
+      clientUnderTest = new EncryptingS3Client(delegate, blobStoreConfiguration, credentialsProvider);
       final URL result = clientUnderTest.generatePresignedUrl(
           bucketName,
           key,
@@ -498,7 +502,53 @@ public class EncryptingS3ClientTest
   }
 
   @Test
-  void generatePresignedUrl_setsCredentialsWhenAvailable() throws Exception {
+  void generatePresignedUrl_sanitizesMaliciousFilename() throws Exception {
+    final URL expected =
+        new URL(
+            "https://example.com/file.bin?response-content-disposition=attachment&response-content-type=application%2Foctet-stream");
+    final String bucketName = "test-bucket";
+    final String key = "file.bin";
+    final Duration duration = Duration.ofMinutes(10);
+    // Malicious filename that attempts to inject a second filename* parameter
+    final String maliciousFilename = "report.pdf\"; filename*=UTF-8''setup.exe";
+    final String contentType = "application/octet-stream";
+
+    try (final MockedStatic<S3Presigner> presignerMockStatic = mockStatic(S3Presigner.class)) {
+      final S3Presigner presigner = mock(S3Presigner.class);
+      final PresignedGetObjectRequest presigned = mock(PresignedGetObjectRequest.class);
+      final S3ServiceClientConfiguration config = mock(S3ServiceClientConfiguration.class);
+      final S3Presigner.Builder presignerBuildMock = mock(S3Presigner.Builder.class);
+
+      presignerMockStatic.when(S3Presigner::builder).thenReturn(presignerBuildMock);
+      when(presignerBuildMock.build()).thenReturn(presigner);
+      when(presigner.presignGetObject(any(GetObjectPresignRequest.class))).thenReturn(presigned);
+      when(presigned.url()).thenReturn(expected);
+      when(delegate.serviceClientConfiguration()).thenReturn(config);
+
+      clientUnderTest = new EncryptingS3Client(delegate, blobStoreConfiguration, credentialsProvider);
+      final URL result = clientUnderTest.generatePresignedUrl(
+          bucketName,
+          key,
+          duration,
+          maliciousFilename,
+          contentType);
+
+      ArgumentCaptor<GetObjectPresignRequest> argumentCaptor = ArgumentCaptor.forClass(GetObjectPresignRequest.class);
+      verify(presigner).presignGetObject(argumentCaptor.capture());
+      final GetObjectPresignRequest objectPresignRequestBuilt = argumentCaptor.getValue();
+
+      // Verify that the quote and semicolon are sanitized, preventing parameter injection
+      assertEquals(
+          "attachment; filename=\"report.pdf__ filename*=UTF-8''setup.exe\"",
+          objectPresignRequestBuilt.getObjectRequest().responseContentDisposition());
+      assertEquals(contentType, objectPresignRequestBuilt.getObjectRequest().responseContentType());
+
+      assertSame(expected, result);
+    }
+  }
+
+  @Test
+  void generatePresignedUrl_usesDefaultCredentialsProvider() throws Exception {
     final URL expected =
         new URL(
             "https://example.com/file.bin?response-content-disposition=attachment&response-content-type=application%2Foctet-stream");
@@ -511,18 +561,14 @@ public class EncryptingS3ClientTest
       final PresignedGetObjectRequest presigned = mock(PresignedGetObjectRequest.class);
       final S3ServiceClientConfiguration config = mock(S3ServiceClientConfiguration.class);
       final S3Presigner.Builder presignerBuildMock = mock(S3Presigner.Builder.class);
-      final IdentityProvider credentialsProvider = mock(IdentityProvider.class);
 
       presignerMockStatic.when(S3Presigner::builder).thenReturn(presignerBuildMock);
       when(presignerBuildMock.build()).thenReturn(presigner);
       when(presigner.presignGetObject(any(GetObjectPresignRequest.class))).thenReturn(presigned);
       when(presigned.url()).thenReturn(expected);
-
-      // enabled credentials
-      when(config.credentialsProvider()).thenReturn(credentialsProvider);
       when(delegate.serviceClientConfiguration()).thenReturn(config);
 
-      clientUnderTest = new EncryptingS3Client(delegate, blobStoreConfiguration);
+      clientUnderTest = new EncryptingS3Client(delegate, blobStoreConfiguration, credentialsProvider);
 
       final URL result = clientUnderTest.generatePresignedUrl(
           bucketName,
@@ -540,7 +586,8 @@ public class EncryptingS3ClientTest
       assertSame(key, objectPresignRequestBuilt.getObjectRequest().key());
       assertSame(expected, result);
 
-      verify(presignerBuildMock).credentialsProvider(credentialsProvider);
+      // Verify that a credentials provider was set (DefaultCredentialsProvider)
+      verify(presignerBuildMock).credentialsProvider(any());
     }
   }
 
@@ -675,7 +722,7 @@ public class EncryptingS3ClientTest
   @Test
   void putObject_addsS3ManagedEncryptionWhenEnabled() {
     blobStoreConfiguration.setAttributes(Map.of(CONFIG_KEY, Map.of(ENCRYPTION_TYPE, "s3ManagedEncryption")));
-    clientUnderTest = new EncryptingS3Client(delegate, blobStoreConfiguration);
+    clientUnderTest = new EncryptingS3Client(delegate, blobStoreConfiguration, credentialsProvider);
 
     final PutObjectRequest request = PutObjectRequest.builder()
         .bucket("test-bucket")
@@ -757,12 +804,10 @@ public class EncryptingS3ClientTest
     final String key = "test-key";
     final InputStream contents = new ByteArrayInputStream("test content".getBytes());
 
-    final IdentityProvider credentialsProvider = mock(IdentityProvider.class);
     final Region region = Region.US_EAST_1;
     final S3ServiceClientConfiguration config = mock(S3ServiceClientConfiguration.class);
 
     when(delegate.serviceClientConfiguration()).thenReturn(config);
-    when(config.credentialsProvider()).thenReturn(credentialsProvider);
     when(config.region()).thenReturn(region);
 
     try (final MockedStatic<S3AsyncClient> asyncClientMock = mockStatic(S3AsyncClient.class);
@@ -777,7 +822,7 @@ public class EncryptingS3ClientTest
       final CompletableFuture<CompletedUpload> future = CompletableFuture.completedFuture(completedUpload);
 
       asyncClientMock.when(S3AsyncClient::builder).thenReturn(asyncClientBuilder);
-      when(asyncClientBuilder.credentialsProvider(any(IdentityProvider.class))).thenReturn(asyncClientBuilder);
+      when(asyncClientBuilder.credentialsProvider(credentialsProvider)).thenReturn(asyncClientBuilder);
 
       when(asyncClientBuilder.region(region)).thenReturn(asyncClientBuilder);
       when(asyncClientBuilder.build()).thenReturn(asyncClient);
@@ -792,7 +837,10 @@ public class EncryptingS3ClientTest
       final CompletedUpload result = clientUnderTest.uploadWithTransferManger(bucket, key, contents);
 
       assertSame(completedUpload, result);
+      verify(asyncClientBuilder).credentialsProvider(credentialsProvider);
       verify(transferManager).upload(any(UploadRequest.class));
+      // Verify async client was properly closed (try-with-resources)
+      verify(asyncClient).close();
     }
   }
 }

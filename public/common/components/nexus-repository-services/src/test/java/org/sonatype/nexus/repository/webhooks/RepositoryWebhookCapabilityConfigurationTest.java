@@ -15,11 +15,8 @@ package org.sonatype.nexus.repository.webhooks;
 import java.util.HashMap;
 import java.util.Map;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.crypto.secrets.Secret;
-import org.sonatype.nexus.crypto.secrets.SecretData;
 import org.sonatype.nexus.crypto.secrets.SecretsService;
-import org.sonatype.nexus.crypto.secrets.SecretsStore;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -29,24 +26,20 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.when;
+import org.junit.runner.RunWith;
+import org.mockito.junit.MockitoJUnitRunner;
 
 /**
  * Tests for {@link RepositoryWebhookCapabilityConfiguration} secret handling.
  */
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class RepositoryWebhookCapabilityConfigurationTest
-    extends TestSupport
 {
   @Mock
   private SecretsService secretsService;
 
   @Mock
-  private SecretsStore secretsStore;
-
-  @Mock
   private Secret secret;
-
-  @Mock
-  private SecretData secretData;
 
   private Map<String, String> properties;
 
@@ -68,7 +61,7 @@ public class RepositoryWebhookCapabilityConfigurationTest
     when(secret.decrypt()).thenReturn("decrypted-value".toCharArray());
 
     RepositoryWebhookCapabilityConfiguration config =
-        new RepositoryWebhookCapabilityConfiguration(properties, secretsService, secretsStore);
+        new RepositoryWebhookCapabilityConfiguration(properties, secretsService);
 
     // Verify that getSecret() returns the decrypted value, proving encryption is stored internally
     assertThat(config.getSecret(), is("decrypted-value"));
@@ -85,7 +78,7 @@ public class RepositoryWebhookCapabilityConfigurationTest
     when(secret.decrypt()).thenReturn(decryptedSecret.toCharArray());
 
     RepositoryWebhookCapabilityConfiguration config =
-        new RepositoryWebhookCapabilityConfiguration(properties, secretsService, secretsStore);
+        new RepositoryWebhookCapabilityConfiguration(properties, secretsService);
 
     // Verify secret is decrypted on-demand
     assertThat(config.getSecret(), is(decryptedSecret));
@@ -96,7 +89,7 @@ public class RepositoryWebhookCapabilityConfigurationTest
     // Don't add secret to properties
 
     RepositoryWebhookCapabilityConfiguration config =
-        new RepositoryWebhookCapabilityConfiguration(properties, secretsService, secretsStore);
+        new RepositoryWebhookCapabilityConfiguration(properties, secretsService);
 
     // Verify null secret is handled correctly
     assertThat(config.getSecret(), is(nullValue()));
@@ -107,7 +100,7 @@ public class RepositoryWebhookCapabilityConfigurationTest
     properties.put("secret", "");
 
     RepositoryWebhookCapabilityConfiguration config =
-        new RepositoryWebhookCapabilityConfiguration(properties, secretsService, secretsStore);
+        new RepositoryWebhookCapabilityConfiguration(properties, secretsService);
 
     // Verify empty secret is handled correctly
     assertThat(config.getSecret(), is(nullValue()));
@@ -120,7 +113,7 @@ public class RepositoryWebhookCapabilityConfigurationTest
 
     // Pass null for SecretsService (like in descriptor validation)
     RepositoryWebhookCapabilityConfiguration config =
-        new RepositoryWebhookCapabilityConfiguration(properties, null, secretsStore);
+        new RepositoryWebhookCapabilityConfiguration(properties, null);
 
     // Should return encrypted value when SecretsService is null
     assertThat(config.getSecret(), is(encryptedSecret));
@@ -137,7 +130,7 @@ public class RepositoryWebhookCapabilityConfigurationTest
     when(secret.decrypt()).thenReturn(decryptedSecret.toCharArray());
 
     RepositoryWebhookCapabilityConfiguration config =
-        new RepositoryWebhookCapabilityConfiguration(properties, secretsService, secretsStore);
+        new RepositoryWebhookCapabilityConfiguration(properties, secretsService);
 
     // Verify multiple calls to getSecret() work correctly
     assertThat(config.getSecret(), is(decryptedSecret));
@@ -154,7 +147,7 @@ public class RepositoryWebhookCapabilityConfigurationTest
     when(secret.decrypt()).thenReturn("decrypted-value".toCharArray());
 
     RepositoryWebhookCapabilityConfiguration config =
-        new RepositoryWebhookCapabilityConfiguration(properties, secretsService, secretsStore);
+        new RepositoryWebhookCapabilityConfiguration(properties, secretsService);
 
     // Verify that underscore prefix is stripped and secret is decrypted correctly
     assertThat(config.getSecret(), is("decrypted-value"));
@@ -171,7 +164,7 @@ public class RepositoryWebhookCapabilityConfigurationTest
     when(secret.decrypt()).thenReturn(decryptedSecret.toCharArray());
 
     RepositoryWebhookCapabilityConfiguration config =
-        new RepositoryWebhookCapabilityConfiguration(properties, secretsService, secretsStore);
+        new RepositoryWebhookCapabilityConfiguration(properties, secretsService);
 
     // Verify that underscore prefix is stripped for multi-digit secret IDs
     assertThat(config.getSecret(), is(decryptedSecret));
@@ -185,7 +178,7 @@ public class RepositoryWebhookCapabilityConfigurationTest
     when(secretsService.from(secretId)).thenThrow(new RuntimeException("Secret not found"));
 
     RepositoryWebhookCapabilityConfiguration config =
-        new RepositoryWebhookCapabilityConfiguration(properties, secretsService, secretsStore);
+        new RepositoryWebhookCapabilityConfiguration(properties, secretsService);
 
     // Verify that null is returned when secret is not found
     assertThat(config.getSecret(), is(nullValue()));
@@ -201,7 +194,7 @@ public class RepositoryWebhookCapabilityConfigurationTest
     when(secret.decrypt()).thenReturn("decrypted-value".toCharArray());
 
     RepositoryWebhookCapabilityConfiguration config =
-        new RepositoryWebhookCapabilityConfiguration(properties, secretsService, secretsStore);
+        new RepositoryWebhookCapabilityConfiguration(properties, secretsService);
 
     // Verify backwards compatibility - IDs without underscore still work
     assertThat(config.getSecret(), is("decrypted-value"));
@@ -212,10 +205,10 @@ public class RepositoryWebhookCapabilityConfigurationTest
     String secretId = "_abc";
     properties.put("secret", secretId);
 
-    when(secretsService.from(secretId)).thenThrow(new NumberFormatException("Invalid format"));
+    when(secretsService.from(secretId)).thenThrow(new IllegalArgumentException("Unexpected token"));
 
     RepositoryWebhookCapabilityConfiguration config =
-        new RepositoryWebhookCapabilityConfiguration(properties, secretsService, secretsStore);
+        new RepositoryWebhookCapabilityConfiguration(properties, secretsService);
 
     // Verify that invalid secret ID (non-numeric after underscore) returns as-is for backwards compatibility
     assertThat(config.getSecret(), is(secretId));

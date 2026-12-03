@@ -25,18 +25,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
-import org.sonatype.nexus.common.app.ApplicationDirectories;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.sonatype.nexus.bootstrap.entrypoint.configuration.ApplicationDirectories;
 import org.sonatype.nexus.upgrade.datastore.DatabaseMigrationStep;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.commons.io.FileUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.util.Collections.emptyList;
 import static java.util.Optional.empty;
 import static java.util.Optional.ofNullable;
@@ -52,11 +51,11 @@ import org.springframework.stereotype.Component;
  * @since 3.41
  */
 @Component
-@Singleton
 public class DatastoreBlobReconciliationLogMigrator_1_11
-    extends ComponentSupport
     implements DatabaseMigrationStep
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   public static final String RECONCILIATION_DIRECTORY_NAME = "reconciliation";
 
   protected static final String BLOBSTORE = "blobstore";
@@ -78,9 +77,9 @@ public class DatastoreBlobReconciliationLogMigrator_1_11
 
   private final ApplicationDirectories applicationDirectories;
 
-  @Inject
+  @Autowired
   public DatastoreBlobReconciliationLogMigrator_1_11(final ApplicationDirectories applicationDirectories) {
-    this.applicationDirectories = checkNotNull(applicationDirectories);
+    this.applicationDirectories = requireNonNull(applicationDirectories);
   }
 
   @Override

@@ -14,9 +14,8 @@ package org.sonatype.nexus.datastore.mybatis;
 
 import java.sql.SQLException;
 
-import org.sonatype.goodies.testsupport.TestSupport;
-import org.sonatype.nexus.common.app.FrozenException;
 import org.sonatype.nexus.datastore.api.DuplicateKeyException;
+import org.sonatype.nexus.datastore.api.ForeignKeyViolationException;
 import org.sonatype.nexus.datastore.api.SerializedAccessException;
 
 import org.apache.ibatis.executor.Executor;
@@ -28,24 +27,22 @@ import org.mockito.Mock;
 import static org.junit.Assert.assertThrows;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.junit.runner.RunWith;
+import org.mockito.junit.MockitoJUnitRunner;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class EntityExecutorTest
-    extends TestSupport
 {
   @Mock
   private Executor delegate;
-
-  @Mock
-  private FrozenChecker frozenChecker;
 
   private EntityExecutor underTest;
 
   @Before
   public void setup() {
-    underTest = new EntityExecutor(delegate, frozenChecker);
+    underTest = new EntityExecutor(delegate);
   }
 
   @Test
@@ -53,9 +50,11 @@ public class EntityExecutorTest
     underTest.commit(true);
     verify(delegate).commit(true);
 
-    doThrow(duplicateKeyException(), serializedAccessException(), missingStateException()).when(delegate).commit(true);
+    doThrow(duplicateKeyException(), serializedAccessException(), foreignKeyViolationException(),
+        missingStateException()).when(delegate).commit(true);
     assertThrows(DuplicateKeyException.class, () -> underTest.commit(true));
     assertThrows(SerializedAccessException.class, () -> underTest.commit(true));
+    assertThrows(ForeignKeyViolationException.class, () -> underTest.commit(true));
     assertThrows(SQLException.class, () -> underTest.commit(true));
   }
 
@@ -65,9 +64,10 @@ public class EntityExecutorTest
     verify(delegate).flushStatements();
 
     when(delegate.flushStatements()).thenThrow(duplicateKeyException(), serializedAccessException(),
-        missingStateException());
+        foreignKeyViolationException(), missingStateException());
     assertThrows(DuplicateKeyException.class, () -> underTest.flushStatements());
     assertThrows(SerializedAccessException.class, () -> underTest.flushStatements());
+    assertThrows(ForeignKeyViolationException.class, () -> underTest.flushStatements());
     assertThrows(SQLException.class, () -> underTest.flushStatements());
   }
 
@@ -77,9 +77,10 @@ public class EntityExecutorTest
     verify(delegate).query(null, null, null, null);
 
     when(delegate.query(null, null, null, null)).thenThrow(duplicateKeyException(), serializedAccessException(),
-        missingStateException());
+        foreignKeyViolationException(), missingStateException());
     assertThrows(DuplicateKeyException.class, () -> underTest.query(null, null, null, null));
     assertThrows(SerializedAccessException.class, () -> underTest.query(null, null, null, null));
+    assertThrows(ForeignKeyViolationException.class, () -> underTest.query(null, null, null, null));
     assertThrows(SQLException.class, () -> underTest.query(null, null, null, null));
   }
 
@@ -89,9 +90,10 @@ public class EntityExecutorTest
     verify(delegate).query(null, null, null, null, null, null);
 
     when(delegate.query(null, null, null, null, null, null)).thenThrow(duplicateKeyException(),
-        serializedAccessException(), missingStateException());
+        serializedAccessException(), foreignKeyViolationException(), missingStateException());
     assertThrows(DuplicateKeyException.class, () -> underTest.query(null, null, null, null, null, null));
     assertThrows(SerializedAccessException.class, () -> underTest.query(null, null, null, null, null, null));
+    assertThrows(ForeignKeyViolationException.class, () -> underTest.query(null, null, null, null, null, null));
     assertThrows(SQLException.class, () -> underTest.query(null, null, null, null, null, null));
   }
 
@@ -101,9 +103,10 @@ public class EntityExecutorTest
     verify(delegate).queryCursor(null, null, null);
 
     when(delegate.queryCursor(null, null, null)).thenThrow(duplicateKeyException(), serializedAccessException(),
-        missingStateException());
+        foreignKeyViolationException(), missingStateException());
     assertThrows(DuplicateKeyException.class, () -> underTest.queryCursor(null, null, null));
     assertThrows(SerializedAccessException.class, () -> underTest.queryCursor(null, null, null));
+    assertThrows(ForeignKeyViolationException.class, () -> underTest.queryCursor(null, null, null));
     assertThrows(SQLException.class, () -> underTest.queryCursor(null, null, null));
   }
 
@@ -112,10 +115,13 @@ public class EntityExecutorTest
     underTest.rollback(true);
     verify(delegate).rollback(true);
 
-    doThrow(duplicateKeyException(), serializedAccessException(), missingStateException()).when(delegate)
-        .rollback(true);
+    doThrow(duplicateKeyException(), serializedAccessException(), foreignKeyViolationException(),
+        missingStateException())
+            .when(delegate)
+            .rollback(true);
     assertThrows(DuplicateKeyException.class, () -> underTest.rollback(true));
     assertThrows(SerializedAccessException.class, () -> underTest.rollback(true));
+    assertThrows(ForeignKeyViolationException.class, () -> underTest.rollback(true));
     assertThrows(SQLException.class, () -> underTest.rollback(true));
   }
 
@@ -126,19 +132,21 @@ public class EntityExecutorTest
     verify(delegate).update(ms, null);
 
     when(delegate.update(ms, null)).thenThrow(duplicateKeyException(), serializedAccessException(),
-        missingStateException());
+        foreignKeyViolationException(), missingStateException());
     assertThrows(DuplicateKeyException.class, () -> underTest.update(ms, null));
     assertThrows(SerializedAccessException.class, () -> underTest.update(ms, null));
+    assertThrows(ForeignKeyViolationException.class, () -> underTest.update(ms, null));
     assertThrows(SQLException.class, () -> underTest.update(ms, null));
   }
 
   @Test
-  public void testUpdate_frozen() throws SQLException {
+  public void testDeadlockIsMappedToSerializedAccessException() throws SQLException {
     MappedStatement ms = mock(MappedStatement.class);
-    doThrow(new FrozenException("Frozen")).when(frozenChecker).checkFrozen(ms);
 
-    assertThrows(FrozenException.class, () -> underTest.update(ms, null));
-    verify(delegate, never()).update(ms, null);
+    // PostgreSQL reports a detected deadlock with SQLState 40P01; it is transient and the transaction should
+    // be retried, so it must surface as the retryable SerializedAccessException (not a generic SQLException).
+    when(delegate.update(ms, null)).thenThrow(deadlockException());
+    assertThrows(SerializedAccessException.class, () -> underTest.update(ms, null));
   }
 
   private static SQLException duplicateKeyException() {
@@ -147,6 +155,14 @@ public class EntityExecutorTest
 
   private static SQLException serializedAccessException() {
     return new SQLException("Isolation", SerializedAccessException.SQL_STATE);
+  }
+
+  private static SQLException deadlockException() {
+    return new SQLException("deadlock detected", SerializedAccessException.DEADLOCK_SQL_STATE);
+  }
+
+  private static SQLException foreignKeyViolationException() {
+    return new SQLException("Foreign key violation", ForeignKeyViolationException.SQL_STATE);
   }
 
   private static SQLException missingStateException() {

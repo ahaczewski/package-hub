@@ -15,18 +15,17 @@ package org.sonatype.nexus.self.hosted.node;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateEncodingException;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.inject.Provider;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.internal.node.NodeIdEncoding;
 import org.sonatype.nexus.internal.node.NodeIdInitializer;
 import org.sonatype.nexus.node.datastore.NodeIdStore;
 import org.sonatype.nexus.ssl.KeyStoreManager;
 import org.sonatype.nexus.ssl.KeystoreException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Qualifier;
 
@@ -35,24 +34,24 @@ import org.springframework.beans.factory.annotation.Qualifier;
  * cluster.
  */
 @Component
-@Singleton
 public class NodeIdInitializerImpl
-    extends ComponentSupport
     implements NodeIdInitializer
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final String NODE_KEY_STORE_TYPE = "node";
 
   private final NodeIdStore nodeIdStore;
 
   private final Provider<KeyStoreManager> keyStoreProvider;
 
-  @Inject
+  @Autowired
   public NodeIdInitializerImpl(
       @Qualifier(NODE_KEY_STORE_TYPE) final Provider<KeyStoreManager> keyStoreProvider,
       final NodeIdStore nodeIdStore)
   {
-    this.nodeIdStore = checkNotNull(nodeIdStore);
-    this.keyStoreProvider = checkNotNull(keyStoreProvider);
+    this.nodeIdStore = requireNonNull(nodeIdStore);
+    this.keyStoreProvider = requireNonNull(keyStoreProvider);
   }
 
   public void initialize() {

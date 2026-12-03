@@ -16,9 +16,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.capability.CapabilityReferenceFilterBuilder.CapabilityReferenceFilter;
 import org.sonatype.nexus.capability.CapabilityRegistry;
 import org.sonatype.nexus.capability.CapabilityType;
@@ -34,7 +32,6 @@ import org.springframework.stereotype.Component;
  * @since 3.35
  */
 @Component
-@Singleton
 public class AcknowledgeAnalyticsStateContributor
     implements StateContributor
 {
@@ -46,7 +43,7 @@ public class AcknowledgeAnalyticsStateContributor
 
   private final CapabilityRegistry capabilityRegistry;
 
-  @Inject
+  @Autowired
   public AcknowledgeAnalyticsStateContributor(
       final ApplicationVersion applicationVersion,
       final CapabilityRegistry capabilityRegistry)
@@ -66,6 +63,11 @@ public class AcknowledgeAnalyticsStateContributor
     return properties;
   }
 
+  // NEXUS-54791: this gate is dormant today - getEdition() never reports "OSS", so applies() is
+  // always false. It is deliberately left unchanged: converting the edition string to an
+  // isCommunityEdition()/capability check would switch this onboarding acknowledgement on for
+  // Community/unlicensed installs, which the acceptance criteria require to stay exactly as-is.
+  // Flagged for review rather than silently altered.
   private boolean applies() {
     return OSS.equals(applicationVersion.getEdition()) && analyticsCapabilityAbsent();
   }

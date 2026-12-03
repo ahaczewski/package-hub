@@ -21,7 +21,6 @@ import java.util.Map;
 import java.util.Optional;
 
 import javax.annotation.Nullable;
-import javax.validation.constraints.NotNull;
 
 import org.sonatype.nexus.repository.Facet;
 import org.sonatype.nexus.repository.apt.AptFormat;
@@ -30,11 +29,14 @@ import org.sonatype.nexus.repository.apt.internal.AptFacetHelper;
 import org.sonatype.nexus.repository.apt.internal.AptPackageParser;
 import org.sonatype.nexus.repository.apt.internal.debian.ControlFile;
 import org.sonatype.nexus.repository.apt.internal.debian.PackageInfo;
+import org.sonatype.nexus.repository.cache.CacheInfo;
 import org.sonatype.nexus.repository.config.Configuration;
 import org.sonatype.nexus.repository.config.ConfigurationFacet;
 import org.sonatype.nexus.repository.config.WritePolicy;
 import org.sonatype.nexus.repository.content.Asset;
 import org.sonatype.nexus.repository.content.AssetBlob;
+import org.sonatype.nexus.repository.content.AttributeChangeSet;
+import org.sonatype.nexus.repository.content.AttributeOperation;
 import org.sonatype.nexus.repository.content.facet.ContentFacetSupport;
 import org.sonatype.nexus.repository.content.fluent.FluentAsset;
 import org.sonatype.nexus.repository.content.fluent.FluentComponent;
@@ -50,14 +52,15 @@ import org.sonatype.nexus.repository.view.payloads.TempBlob;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableMap;
-import jakarta.inject.Inject;
+import jakarta.validation.constraints.NotNull;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.entity.Continuations.iterableOf;
 import static org.sonatype.nexus.common.hash.HashAlgorithm.MD5;
 import static org.sonatype.nexus.common.hash.HashAlgorithm.SHA1;
@@ -86,7 +89,7 @@ public class AptContentFacetImpl
   @VisibleForTesting
   static final String CONFIG_KEY = "apt";
 
-  @Inject
+  @Autowired
   public AptContentFacetImpl(
       @Qualifier(AptFormat.NAME) final FormatStoreManager formatStoreManager)
   {
@@ -95,11 +98,13 @@ public class AptContentFacetImpl
 
   static class Config
   {
-    @NotNull(groups = {HostedType.ValidationGroup.class, ProxyType.ValidationGroup.class})
+    @NotNull(groups = {HostedType.ValidationGroup.class})
     public String distribution;
 
     @NotNull(groups = {ProxyType.ValidationGroup.class})
     public boolean flat;
+
+    public boolean enforceDistribution;
   }
 
   private Config config;
@@ -138,6 +143,11 @@ public class AptContentFacetImpl
   }
 
   @Override
+  public boolean isEnforceDistribution() {
+    return config.enforceDistribution;
+  }
+
+  @Override
   public Optional<FluentAsset> getAsset(final String path) {
     return assets().path(normalizeAssetPath(path)).find();
   }
@@ -161,9 +171,10 @@ public class AptContentFacetImpl
     String normalizedPath = normalizeAssetPath(path);
 
     try (TempBlob tempBlob = blobs().ingest(payload, AptFacetHelper.hashAlgorithms)) {
-      return isDebPackageContentType(normalizedPath)
+      return (isDebPackageContentType(normalizedPath)
           ? findOrCreateDebAsset(normalizedPath, tempBlob, packageInfo)
-          : findOrCreateMetadataAsset(tempBlob, normalizedPath);
+          : findOrCreateMetadataAsset(tempBlob, normalizedPath))
+              .markAsCached(payload);
     }
   }
 
@@ -218,10 +229,32 @@ public class AptContentFacetImpl
 
   @Override
   public FluentAsset findOrCreateMetadataAsset(final TempBlob tempBlob, final String path) {
-    return assets()
-        .path(normalizeAssetPath(path))
+    String normalizedPath = normalizeAssetPath(path);
+
+    // Check if asset already exists with CacheInfo (from upstream passthrough)
+    Optional<FluentAsset> existing = assets().path(normalizedPath).find();
+    boolean hadCacheInfo = existing.isPresent() &&
+        existing.get().attributes().contains(CacheInfo.CACHE);
+
+    // Save the asset with new blob
+    FluentAsset asset = assets()
+        .path(normalizedPath)
         .blob(tempBlob)
         .save();
+
+    // For generated metadata (proxy signing mode):
+    // 1. Clear CacheInfo if it exists (from upstream passthrough)
+    // 2. Always set lastModified to NOW (as millis) for proper staleness tracking
+    log.debug("Setting lastModified for generated metadata asset: {}", path);
+    AttributeChangeSet changes = new AttributeChangeSet();
+    if (hadCacheInfo) {
+      log.debug("Clearing CacheInfo from generated metadata asset: {}", path);
+      changes.attributes(AttributeOperation.REMOVE, CacheInfo.CACHE, null);
+    }
+    changes.attributes(AttributeOperation.SET, Content.CONTENT_LAST_MODIFIED, System.currentTimeMillis());
+    asset.attributes(changes);
+
+    return asset;
   }
 
   private FluentComponent findOrCreateComponent(final PackageInfo info) {
@@ -232,20 +265,19 @@ public class AptContentFacetImpl
     return components()
         .name(name)
         .version(version)
-        .normalizedVersion(versionNormalizerService().getNormalizedVersionByFormat(version, repository().getFormat()))
         .namespace(architecture)
         .getOrCreate();
   }
 
   @Override
   public TempBlob getTempBlob(final Payload payload) {
-    checkNotNull(payload);
+    requireNonNull(payload);
     return blobs().ingest(payload, AptFacetHelper.hashAlgorithms);
   }
 
   @Override
   public TempBlob getTempBlob(final InputStream in, @Nullable final String contentType) {
-    checkNotNull(in);
+    requireNonNull(in);
     return blobs().ingest(in, contentType, AptFacetHelper.hashAlgorithms);
   }
 

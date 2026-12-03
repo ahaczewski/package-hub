@@ -19,12 +19,10 @@ import java.util.Map.Entry;
 import java.util.concurrent.TimeUnit;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
-import javax.annotation.Priority;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.inject.Provider;
-import jakarta.inject.Singleton;
 
-import org.sonatype.goodies.common.Mutex;
+import org.sonatype.nexus.common.concurrent.Mutex;
 import org.sonatype.nexus.common.app.ManagedLifecycle;
 import org.sonatype.nexus.common.event.EventAware;
 import org.sonatype.nexus.common.event.EventManager;
@@ -56,7 +54,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.app.ManagedLifecycle.Phase.SERVICES;
 import static org.sonatype.nexus.common.stateguard.StateGuardLifecycleSupport.State.STARTED;
 import static org.sonatype.nexus.logging.task.TaskLoggingMarkers.OUTBOUND_REQUESTS_LOG_ONLY;
@@ -70,9 +68,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
  */
 @Component
 @ManagedLifecycle(phase = SERVICES)
-@Priority(Integer.MAX_VALUE) // make sure this starts early
-@Order(Ordered.HIGHEST_PRECEDENCE)
-@Singleton
+@Order(Ordered.HIGHEST_PRECEDENCE) // make sure this starts early
 public class HttpClientManagerImpl
     extends StateGuardLifecycleSupport
     implements HttpClientManager, EventAware
@@ -103,7 +99,7 @@ public class HttpClientManagerImpl
 
   private HttpClientConfiguration configuration;
 
-  @Inject
+  @Autowired
   public HttpClientManagerImpl(
       final EventManager eventManager,
       final HttpClientConfigurationStore store,
@@ -111,16 +107,16 @@ public class HttpClientManagerImpl
       final SharedHttpClientConnectionManager sharedConnectionManager,
       final DefaultsCustomizer defaultsCustomizer)
   {
-    this.eventManager = checkNotNull(eventManager);
+    this.eventManager = requireNonNull(eventManager);
 
-    this.store = checkNotNull(store);
+    this.store = requireNonNull(store);
     log.debug("Store: {}", store);
 
-    this.defaults = checkNotNull(defaults);
+    this.defaults = requireNonNull(defaults);
     log.debug("Defaults: {}", defaults);
 
-    this.sharedConnectionManager = checkNotNull(sharedConnectionManager);
-    this.defaultsCustomizer = checkNotNull(defaultsCustomizer);
+    this.sharedConnectionManager = requireNonNull(sharedConnectionManager);
+    this.defaultsCustomizer = requireNonNull(defaultsCustomizer);
   }
 
   //
@@ -152,7 +148,7 @@ public class HttpClientManagerImpl
       model = defaults.get();
 
       // default config must not be null
-      checkNotNull(model);
+      requireNonNull(model);
 
       log.info("Using default configuration: {}", model);
     }
@@ -189,7 +185,7 @@ public class HttpClientManagerImpl
   @Override
   @Guarded(by = STARTED)
   public void setConfiguration(final HttpClientConfiguration configuration) {
-    checkNotNull(configuration);
+    requireNonNull(configuration);
 
     HttpClientConfiguration model = configuration.copy();
     log.info("Saving configuration: {}", model);
@@ -198,6 +194,7 @@ public class HttpClientManagerImpl
       this.configuration = model;
     }
 
+    evictConnectionPool();
     eventManager.post(new HttpClientConfigurationChangedEvent(model));
   }
 
@@ -209,8 +206,14 @@ public class HttpClientManagerImpl
       synchronized (lock) {
         configuration = model = loadConfiguration();
       }
+      evictConnectionPool();
       eventManager.post(new HttpClientConfigurationChangedEvent(model));
     }
+  }
+
+  private void evictConnectionPool() {
+    sharedConnectionManager.closeExpiredConnections();
+    sharedConnectionManager.closeIdleConnections(0, TimeUnit.MILLISECONDS);
   }
 
   //
@@ -329,14 +332,12 @@ public class HttpClientManagerImpl
         statusCode,
         responseLength,
         stopwatch.elapsed(TimeUnit.MILLISECONDS),
-        "---",
+        "-",
         Thread.currentThread().getName());
     outboundReqLog.info(OUTBOUND_REQUESTS_LOG_ONLY, "{}", logMessage);
   }
 
   private void printOutboundLogTwoHundredStatusCode(final HttpResponse httpResponse, final HttpContext httpContext) {
-    SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MMM/yyyy:HH:mm:ss Z");
-
     HttpRequest request = ((HttpClientContext) httpContext).getRequest();
     int statusCode = httpResponse.getStatusLine().getStatusCode();
     long responseLength = 0;
@@ -346,7 +347,7 @@ public class HttpClientManagerImpl
     String requestUri = getRequestURI(httpContext).toString();
 
     String logMessage = String.format("[%s] %s \"%s %s %s\" %d %d %s %s [%s]",
-        dateFormat.format(new Date()),
+        OutboundRequestContext.TIMESTAMP_PLACEHOLDER,
         getAuthUser(httpContext),
         request.getRequestLine().getMethod(),
         requestUri,
@@ -354,7 +355,7 @@ public class HttpClientManagerImpl
         statusCode,
         responseLength,
         stopwatch.elapsed(TimeUnit.MILLISECONDS),
-        "---",
+        OutboundRequestContext.ELAPSED_TIME_PLACEHOLDER,
         Thread.currentThread().getName());
 
     OutboundRequestContext.setFormattedString(logMessage);

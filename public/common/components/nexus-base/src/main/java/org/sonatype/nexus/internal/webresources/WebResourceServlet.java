@@ -15,13 +15,13 @@ package org.sonatype.nexus.internal.webresources;
 import java.io.IOException;
 import java.io.InputStream;
 
-import javax.servlet.ServletException;
-import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.annotation.WebServlet;
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
-import org.sonatype.goodies.common.Time;
+import org.sonatype.nexus.common.time.Time;
 import org.sonatype.nexus.common.app.BaseUrlHolder;
 import org.sonatype.nexus.common.app.WebFilterPriority;
 import org.sonatype.nexus.servlet.ServletHelper;
@@ -30,15 +30,13 @@ import org.sonatype.nexus.webresources.WebResource;
 import org.sonatype.nexus.webresources.WebResource.Prepareable;
 import org.sonatype.nexus.webresources.WebResourceService;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.net.HttpHeaders.CACHE_CONTROL;
 import static com.google.common.net.HttpHeaders.CONTENT_LENGTH;
@@ -47,8 +45,9 @@ import static com.google.common.net.HttpHeaders.IF_MODIFIED_SINCE;
 import static com.google.common.net.HttpHeaders.LAST_MODIFIED;
 import static com.google.common.net.HttpHeaders.X_FRAME_OPTIONS;
 import static com.google.common.net.HttpHeaders.X_XSS_PROTECTION;
-import static javax.servlet.http.HttpServletResponse.SC_NOT_FOUND;
-import static javax.servlet.http.HttpServletResponse.SC_NOT_MODIFIED;
+import static jakarta.servlet.http.HttpServletResponse.SC_NOT_FOUND;
+import static jakarta.servlet.http.HttpServletResponse.SC_NOT_MODIFIED;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Provides access to resources via configured {@link WebResourceService}.
@@ -57,7 +56,6 @@ import static javax.servlet.http.HttpServletResponse.SC_NOT_MODIFIED;
  */
 @Order(WebFilterPriority.WEB_RESOURCES)
 @WebServlet("/*")
-@Singleton
 @Component
 public class WebResourceServlet
     extends HttpServlet
@@ -72,15 +70,15 @@ public class WebResourceServlet
 
   private static final String INDEX_PATH = "/index.html";
 
-  @Inject
+  @Autowired
   public WebResourceServlet(
       final WebResourceService webResources,
       final XFrameOptions xframeOptions,
       @Value("${nexus.webresources.maxAge:30days}") final Time maxAge)
   {
-    this.webResources = checkNotNull(webResources);
-    this.maxAgeSeconds = checkNotNull(maxAge.toSeconds());
-    this.xframeOptions = checkNotNull(xframeOptions);
+    this.webResources = requireNonNull(webResources);
+    this.maxAgeSeconds = requireNonNull(maxAge.toSeconds());
+    this.xframeOptions = requireNonNull(xframeOptions);
     log.info("Max-age: {} ({} seconds)", maxAge, maxAgeSeconds);
   }
 
@@ -137,7 +135,7 @@ public class WebResourceServlet
       resource = ((Prepareable) resource).prepare();
       checkState(resource != null, "Prepared resource is null");
     }
-    checkNotNull(resource);
+    requireNonNull(resource);
 
     String contentType = resource.getContentType();
     if (contentType == null) {

@@ -15,7 +15,6 @@ package org.sonatype.nexus.repository.httpclient.internal;
 import java.util.List;
 import java.util.Map;
 
-import org.sonatype.goodies.testsupport.Test5Support;
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.common.event.EventManager;
 import org.sonatype.nexus.crypto.secrets.Secret;
@@ -40,8 +39,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.hamcrest.CoreMatchers.equalTo;
+import static org.hamcrest.CoreMatchers.instanceOf;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.nullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -57,8 +59,8 @@ import static org.sonatype.nexus.repository.httpclient.internal.HttpClientFacetI
 /**
  * Tests for {@link HttpClientFacetImpl}.
  */
+@ExtendWith(MockitoExtension.class)
 class HttpClientFacetImplTest
-    extends Test5Support
 {
   private static final String DEFAULT = "default";
 
@@ -176,6 +178,29 @@ class HttpClientFacetImplTest
   @Test
   public void passDefaultConfigurationWhenFormatNotFound() throws Exception {
     assertConfigurationPassedToBlockingClient("unknown", defaultAutoBlockConfiguration);
+  }
+
+  @Test
+  public void passExplicitAutoBlockStatusCodesOverridesFormatDefault() throws Exception {
+    config.autoBlockStatusCodes = List.of(404, 429);
+
+    HttpClientFacetImpl underTest = createFacet(NPM);
+    underTest.doConfigure(configuration);
+
+    AutoBlockConfiguration actual = underTest.httpClient.autoBlockConfiguration;
+    assertThat(actual, is(instanceOf(ConfigurableAutoBlockConfiguration.class)));
+    assertThat(actual.shouldBlock(404), is(true));
+    assertThat(actual.shouldBlock(429), is(true));
+    assertThat(actual.shouldBlock(500), is(false));
+  }
+
+  @Test
+  public void fallsBackToFormatDefaultWhenAutoBlockStatusCodesIsNullOrEmpty() throws Exception {
+    config.autoBlockStatusCodes = null;
+    assertConfigurationPassedToBlockingClient(NPM, npmAutoBlockConfiguration);
+
+    config.autoBlockStatusCodes = List.of();
+    assertConfigurationPassedToBlockingClient(NPM, npmAutoBlockConfiguration);
   }
 
   @Test

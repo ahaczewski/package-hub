@@ -20,12 +20,13 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-import javax.ws.rs.core.MultivaluedHashMap;
-import javax.ws.rs.core.MultivaluedMap;
+import jakarta.ws.rs.core.MultivaluedHashMap;
+import jakarta.ws.rs.core.MultivaluedMap;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.rest.SearchMapping;
+import org.sonatype.nexus.repository.rest.SearchMappings;
+import org.sonatype.nexus.repository.rest.sql.SearchField;
 import org.sonatype.nexus.repository.search.AssetSearchResult;
 import org.sonatype.nexus.repository.search.ComponentSearchResult;
 import org.sonatype.nexus.repository.search.SearchUtils;
@@ -44,11 +45,14 @@ import static org.hamcrest.core.IsEqual.equalTo;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.sonatype.nexus.repository.rest.internal.resources.SearchResultFilterUtils.getValueFromAssetMap;
+import org.junit.runner.RunWith;
+import org.mockito.junit.MockitoJUnitRunner;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class SearchResultFilterUtilsTest
-    extends TestSupport
 {
   private static final String CLASSIFIER_ATTRIBUTE_NAME = "assets.attributes.maven2.classifier";
 
@@ -94,7 +98,7 @@ public class SearchResultFilterUtilsTest
     when(extMapping.isExactMatch()).thenReturn(true);
     when(descriptionMapping.getAttribute()).thenReturn("assets.attributes.maven2.description");
     when(descriptionMapping.isExactMatch()).thenReturn(false);
-    List<SearchMapping> mappings = Arrays.asList(extMapping, descriptionMapping);
+    List<SearchMappings> mappings = List.of(() -> Arrays.asList(extMapping, descriptionMapping));
 
     underTest = new SearchResultFilterUtils(searchUtils, mappings);
   }
@@ -132,7 +136,7 @@ public class SearchResultFilterUtilsTest
 
   @Test
   public void testGetValueFromAssetMap_EmptyMap() {
-    runGetValueFromAssetMapTest(new AssetSearchResult(), "assets.attributes.checksum.sha1", null);
+    runGetValueFromAssetMapTest(mock(), "assets.attributes.checksum.sha1", null);
   }
 
   @Test
@@ -152,7 +156,7 @@ public class SearchResultFilterUtilsTest
   @Test
   public void testFilterAsset_AssetMapClassifier_AssetParamClassifier() {
     when(searchUtils.getFullAssetAttributeName(any(String.class))).thenReturn(CLASSIFIER_ATTRIBUTE_NAME);
-    Map<String, String>  assetParams = new HashMap<>();
+    Map<String, String> assetParams = new HashMap<>();
     assetParams.put(CLASSIFIER_ATTRIBUTE_NAME, "sources");
 
     assertTrue(underTest.filterAsset(assetWithClassifier, assetParams));
@@ -161,7 +165,7 @@ public class SearchResultFilterUtilsTest
   @Test
   public void testFilterAsset_AssetMapNoClassifier_AssetParamNoClassifier() {
     when(searchUtils.getFullAssetAttributeName(any(String.class))).thenReturn(EXTENSION_ATTRIBUTE_NAME);
-    Map<String, String>  assetParams = new HashMap<>();
+    Map<String, String> assetParams = new HashMap<>();
     assetParams.put(EXTENSION_ATTRIBUTE_NAME, "jar");
 
     assertTrue(underTest.filterAsset(asset, assetParams));
@@ -170,7 +174,7 @@ public class SearchResultFilterUtilsTest
   @Test
   public void testFilterAsset_AssetMapNoClassifier_AssetParamClassifier() {
     when(searchUtils.getFullAssetAttributeName(any(String.class))).thenReturn(CLASSIFIER_ATTRIBUTE_NAME);
-    Map<String, String>  assetParams = new HashMap<>();
+    Map<String, String> assetParams = new HashMap<>();
     assetParams.put(CLASSIFIER_ATTRIBUTE_NAME, "sources");
 
     assertFalse(underTest.filterAsset(asset, assetParams));
@@ -179,7 +183,7 @@ public class SearchResultFilterUtilsTest
   @Test
   public void testFilterAsset_AssetMapClassifier_AssetParamNoClassifier() {
     when(searchUtils.getFullAssetAttributeName(any(String.class))).thenReturn(EXTENSION_ATTRIBUTE_NAME);
-    Map<String, String>  assetParams = new HashMap<>();
+    Map<String, String> assetParams = new HashMap<>();
     assetParams.put(EXTENSION_ATTRIBUTE_NAME, "sources");
 
     assertFalse(underTest.filterAsset(assetWithClassifier, assetParams));
@@ -188,7 +192,7 @@ public class SearchResultFilterUtilsTest
   @Test
   public void testFilterComponent_AssetMapNoClassifier_AssetParamEmptyClassifier() {
     when(searchUtils.getFullAssetAttributeName(any(String.class))).thenReturn(CLASSIFIER_ATTRIBUTE_NAME);
-    MultivaluedMap<String, String>  assetParams = new MultivaluedHashMap<>();
+    MultivaluedMap<String, String> assetParams = new MultivaluedHashMap<>();
     assetParams.add(CLASSIFIER_ATTRIBUTE_NAME, "");
 
     List<?> assets = underTest.filterComponentAssets(component, assetParams).collect(Collectors.toList());
@@ -198,7 +202,7 @@ public class SearchResultFilterUtilsTest
   @Test
   public void testFilterAsset_AssetMapClassifier_AssetParamEmptyClassifier() {
     when(searchUtils.getFullAssetAttributeName(any(String.class))).thenReturn(CLASSIFIER_ATTRIBUTE_NAME);
-    Map<String, String>  assetParams = new HashMap<>();
+    Map<String, String> assetParams = new HashMap<>();
     assetParams.put(CLASSIFIER_ATTRIBUTE_NAME, "");
 
     assertFalse(underTest.filterAsset(assetWithClassifier, assetParams));
@@ -207,7 +211,7 @@ public class SearchResultFilterUtilsTest
   @Test
   public void testFilterAsset_AssetMapClassifier_EmptyAssetParam() {
     when(searchUtils.getFullAssetAttributeName(any(String.class))).thenReturn(CLASSIFIER_ATTRIBUTE_NAME);
-    Map<String, String>  assetParams = new HashMap<>();
+    Map<String, String> assetParams = new HashMap<>();
 
     assertTrue(underTest.filterAsset(assetWithClassifier, assetParams));
   }
@@ -216,7 +220,7 @@ public class SearchResultFilterUtilsTest
   public void testFilterAsset_MultipleAssetParams() {
     when(searchUtils.getFullAssetAttributeName(CLASSIFIER_ATTRIBUTE_NAME)).thenReturn(CLASSIFIER_ATTRIBUTE_NAME);
     when(searchUtils.getFullAssetAttributeName(EXTENSION_ATTRIBUTE_NAME)).thenReturn(EXTENSION_ATTRIBUTE_NAME);
-    Map<String, String>  assetParams = new HashMap<>();
+    Map<String, String> assetParams = new HashMap<>();
     assetParams.put(CLASSIFIER_ATTRIBUTE_NAME, "sources");
     assetParams.put(EXTENSION_ATTRIBUTE_NAME, "jar");
 
@@ -258,6 +262,118 @@ public class SearchResultFilterUtilsTest
     return assetParams;
   }
 
+  // ----- NEXUS-53387 regression tests -----
+  // These tests would FAIL under the old empty-map/exact-default behavior and PASS with the fix.
+
+  private SearchResultFilterUtils buildSubstringUnderTest() {
+    SearchMapping npmDescMapping = new SearchMapping(
+        "npm.description",
+        "assets.attributes.npm.description",
+        "npm description",
+        SearchField.FORMAT_FIELD_3,
+        false);
+    SearchMapping npmKeywordsMapping = new SearchMapping(
+        "npm.keywords",
+        "assets.attributes.npm.keywords",
+        "npm keywords",
+        SearchField.FORMAT_FIELD_4,
+        false);
+    SearchMapping npmNameMapping = new SearchMapping(
+        "npm.name",
+        "assets.attributes.npm.name",
+        "npm name",
+        SearchField.FORMAT_FIELD_1,
+        true);
+    SearchMapping pypiDescMapping = new SearchMapping(
+        "pypi.description",
+        "assets.attributes.pypi.description",
+        "pypi description",
+        SearchField.FORMAT_FIELD_3,
+        false);
+    List<SearchMappings> mappings =
+        List.of(() -> Arrays.asList(npmDescMapping, npmKeywordsMapping, npmNameMapping, pypiDescMapping));
+    return new SearchResultFilterUtils(searchUtils, mappings);
+  }
+
+  @Test
+  public void testKeepAsset_npmDescription_substringMatches() {
+    SearchResultFilterUtils filterUtils = buildSubstringUnderTest();
+    AssetSearchResult npmAsset = createAsset(
+        "lodash-4.17.21.tgz",
+        "npm",
+        "registry-npm",
+        "abc123",
+        of("description", "Gamma probe unique-word zucchini for log tracing",
+            "name", "lodash"));
+
+    assertTrue(
+        filterUtils.keepAsset(npmAsset, "assets.attributes.npm.description", "Gamma"));
+    assertTrue(
+        filterUtils.keepAsset(npmAsset, "assets.attributes.npm.description", "zucchini"));
+    assertTrue(
+        filterUtils.keepAsset(npmAsset, "assets.attributes.npm.description", "log tracing"));
+    assertFalse(
+        filterUtils.keepAsset(npmAsset, "assets.attributes.npm.description", "nomatch"));
+  }
+
+  @Test
+  public void testKeepAsset_npmKeywords_substringMatches() {
+    SearchResultFilterUtils filterUtils = buildSubstringUnderTest();
+    AssetSearchResult npmAsset = createAsset(
+        "express-4.18.0.tgz",
+        "npm",
+        "registry-npm",
+        "def456",
+        of("keywords", "http web framework middleware",
+            "name", "express"));
+
+    assertTrue(
+        filterUtils.keepAsset(npmAsset, "assets.attributes.npm.keywords", "web"));
+    assertTrue(
+        filterUtils.keepAsset(npmAsset, "assets.attributes.npm.keywords", "middleware"));
+    assertFalse(
+        filterUtils.keepAsset(npmAsset, "assets.attributes.npm.keywords", "database"));
+  }
+
+  @Test
+  public void testKeepAsset_pypiDescription_substringMatches() {
+    SearchResultFilterUtils filterUtils = buildSubstringUnderTest();
+    AssetSearchResult pypiAsset = createAsset(
+        "requests-2.31.0.tar.gz",
+        "pypi",
+        "registry-pypi",
+        "ghi789",
+        of("description", "Python HTTP for Humans powerful and easy to use"));
+
+    assertTrue(
+        filterUtils.keepAsset(pypiAsset, "assets.attributes.pypi.description", "HTTP for Humans"));
+    assertTrue(
+        filterUtils.keepAsset(pypiAsset, "assets.attributes.pypi.description", "powerful"));
+    assertFalse(
+        filterUtils.keepAsset(pypiAsset, "assets.attributes.pypi.description", "nomatch"));
+  }
+
+  @Test
+  public void testKeepAsset_exactMatchField_requiresFullValue() {
+    SearchResultFilterUtils filterUtils = buildSubstringUnderTest();
+    AssetSearchResult npmAsset = createAsset(
+        "lodash-4.17.21.tgz",
+        "npm",
+        "registry-npm",
+        "abc123",
+        of("name", "lodash",
+            "description", "some description"));
+
+    // exact-match field: substring must not match
+    assertFalse(
+        filterUtils.keepAsset(npmAsset, "assets.attributes.npm.name", "loda"));
+    // exact-match field: full value must match
+    assertTrue(
+        filterUtils.keepAsset(npmAsset, "assets.attributes.npm.name", "lodash"));
+  }
+
+  // ----- end NEXUS-53387 regression tests -----
+
   private void runGetValueFromAssetMapTest(final AssetSearchResult assetMap, final String query, final String match) {
     Optional<Object> value = getValueFromAssetMap(assetMap, query);
     if (match == null) {
@@ -285,15 +401,15 @@ public class SearchResultFilterUtilsTest
       final String sha1,
       final Map<String, Object> formatAttributes)
   {
-    AssetSearchResult asset = new AssetSearchResult();
-    asset.setPath(name);
-    asset.setFormat(format);
-    asset.setChecksum(of("sha1", sha1));
-    asset.setId(UUID.randomUUID().toString());
-    asset.setRepository(repositoryName);
+    AssetSearchResult asset = mock();
+    when(asset.getPath()).thenReturn(name);
+    when(asset.getFormat()).thenReturn(format);
+    when(asset.getChecksum()).thenReturn(of("sha1", sha1));
+    when(asset.getId()).thenReturn(UUID.randomUUID().toString());
+    when(asset.getRepository()).thenReturn(repositoryName);
     Map<String, Object> attributes = of("cache", of("last_verified", 1234), "checksum", of("sha1", sha1), format,
         formatAttributes);
-    asset.setAttributes(attributes);
+    when(asset.getAttributes()).thenReturn(attributes);
     return asset;
   }
 }

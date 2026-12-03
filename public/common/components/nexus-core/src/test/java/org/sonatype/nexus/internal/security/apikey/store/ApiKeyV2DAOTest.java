@@ -23,8 +23,6 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import org.sonatype.goodies.testsupport.TestSupport;
-import org.sonatype.nexus.content.testsuite.groups.SQLTestGroup;
 import org.sonatype.nexus.crypto.LegacyCipherFactory.PbeCipher;
 import org.sonatype.nexus.crypto.secrets.Secret;
 import org.sonatype.nexus.crypto.secrets.SecretsFactory;
@@ -44,7 +42,6 @@ import org.hamcrest.TypeSafeMatcher;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
-import org.junit.experimental.categories.Category;
 import org.mockito.Mock;
 import org.mockito.internal.stubbing.defaultanswers.ReturnsMocks;
 
@@ -64,10 +61,11 @@ import static org.mockito.Mockito.when;
 import static org.sonatype.nexus.datastore.api.DataStoreManager.DEFAULT_DATASTORE_NAME;
 import static org.sonatype.nexus.internal.security.apikey.store.ApiKeyStoreV2Impl.accessKey;
 import static org.sonatype.nexus.internal.security.apikey.store.ApiKeyStoreV2Impl.secret;
+import org.junit.runner.RunWith;
+import org.mockito.junit.MockitoJUnitRunner;
 
-@Category(SQLTestGroup.class)
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class ApiKeyV2DAOTest
-    extends TestSupport
 {
   private static final String DOMAIN = "a domain";
 
@@ -301,6 +299,24 @@ public class ApiKeyV2DAOTest
 
     assertThat(callDao(dao -> dao.browseByDomainCreatedBefore(DOMAIN, entity2Date.minusSeconds(1L))),
         contains(token(entity1)));
+  }
+
+  @Test
+  public void testBrowseByUserAndDomains() {
+    withDao(dao -> dao.save(anApiKeyEntity(API_KEY1, DOMAIN, A_PRINCIPAL)));
+    withDao(dao -> dao.save(anApiKeyEntity(API_KEY2, ANOTHER_DOMAIN, A_PRINCIPAL, ANOTHER_REALM,
+        OffsetDateTime.now())));
+    withDao(dao -> dao.save(anApiKeyEntity(API_KEY3, "unrelated domain", A_PRINCIPAL)));
+    withDao(dao -> dao.save(anApiKeyEntity(API_KEY4, DOMAIN, ANOTHER_PRINCIPAL)));
+
+    Collection<ApiKeyInternal> found =
+        callDao(dao -> dao.browseByUserAndDomains(Arrays.asList(DOMAIN, ANOTHER_DOMAIN), A_PRINCIPAL));
+
+    assertThat(found, hasSize(2));
+    assertThat(found.stream().map(ApiKeyInternal::getDomain).collect(Collectors.toList()),
+        containsInAnyOrder(DOMAIN, ANOTHER_DOMAIN));
+    assertThat(found.stream().map(ApiKeyInternal::getPrimaryPrincipal).collect(Collectors.toSet()),
+        contains(A_PRINCIPAL));
   }
 
   private ApiKeyV2Data anApiKeyEntity(

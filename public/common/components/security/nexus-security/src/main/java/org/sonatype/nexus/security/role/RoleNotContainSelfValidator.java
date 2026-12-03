@@ -18,8 +18,8 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.Set;
 
-import jakarta.inject.Inject;
-import javax.validation.ConstraintValidatorContext;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.ConstraintValidatorContext;
 
 import org.sonatype.nexus.common.text.Strings2;
 import org.sonatype.nexus.security.SecuritySystem;
@@ -28,7 +28,7 @@ import org.sonatype.nexus.security.authz.NoSuchAuthorizationManagerException;
 import org.sonatype.nexus.security.internal.AuthorizationManagerImpl;
 import org.sonatype.nexus.validation.ConstraintValidatorSupport;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
@@ -58,9 +58,9 @@ public class RoleNotContainSelfValidator
     this.message = constraintAnnotation.message();
   }
 
-  @Inject
+  @Autowired
   public RoleNotContainSelfValidator(final SecuritySystem securitySystem) throws NoSuchAuthorizationManagerException {
-    this.authorizationManager = checkNotNull(securitySystem).getAuthorizationManager(AuthorizationManagerImpl.SOURCE);
+    this.authorizationManager = requireNonNull(securitySystem).getAuthorizationManager(AuthorizationManagerImpl.SOURCE);
   }
 
   @Override

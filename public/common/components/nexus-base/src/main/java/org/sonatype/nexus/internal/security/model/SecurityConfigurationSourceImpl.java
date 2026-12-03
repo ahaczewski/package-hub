@@ -15,9 +15,7 @@ package org.sonatype.nexus.internal.security.model;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.app.ManagedLifecycle;
 import org.sonatype.nexus.common.stateguard.StateGuardLifecycleSupport;
 import org.sonatype.nexus.security.config.CPrivilege;
@@ -32,7 +30,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.app.ManagedLifecycle.Phase.SCHEMAS;
 
 /**
@@ -44,7 +42,6 @@ import static org.sonatype.nexus.common.app.ManagedLifecycle.Phase.SCHEMAS;
 @Component
 @Qualifier("default")
 @ManagedLifecycle(phase = SCHEMAS)
-@Singleton
 public class SecurityConfigurationSourceImpl
     extends StateGuardLifecycleSupport
     implements SecurityConfigurationSource
@@ -53,12 +50,12 @@ public class SecurityConfigurationSourceImpl
 
   private SecurityConfigurationSource securityDefaults;
 
-  @Inject
+  @Autowired
   public SecurityConfigurationSourceImpl(
       final SecurityConfigurationImpl securityConfiguration,
       @Qualifier("static") @Nullable final SecurityConfigurationSource securityDefaults)
   {
-    this.securityConfiguration = checkNotNull(securityConfiguration);
+    this.securityConfiguration = requireNonNull(securityConfiguration);
     this.securityDefaults = securityDefaults;
   }
 

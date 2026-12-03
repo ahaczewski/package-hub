@@ -23,9 +23,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.repository.Format;
 import org.sonatype.nexus.repository.RepositoryTaskSupport;
 import org.sonatype.nexus.repository.browse.node.RebuildBrowseNodesTaskDescriptor;
@@ -33,10 +32,10 @@ import org.sonatype.nexus.scheduling.UpgradeTaskScheduler;
 import org.sonatype.nexus.scheduling.TaskConfiguration;
 import org.sonatype.nexus.scheduling.TaskScheduler;
 import org.sonatype.nexus.upgrade.datastore.DatabaseMigrationStep;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -46,11 +45,11 @@ import org.springframework.stereotype.Component;
  * Also schedules all pypi groups for rebuilding due to a relocation of metadata.
  */
 @Component
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class BrowseNodeMigrationStep_1_36
-    extends ComponentSupport
     implements DatabaseMigrationStep
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final String ASSET = "asset";
 
   private static final String COMPONENT = "component";
@@ -71,15 +70,15 @@ public class BrowseNodeMigrationStep_1_36
 
   private final UpgradeTaskScheduler upgradeTaskScheduler;
 
-  @Inject
+  @Autowired
   public BrowseNodeMigrationStep_1_36(
       final List<Format> formats,
       final TaskScheduler ts,
       final UpgradeTaskScheduler uts)
   {
-    this.formats = checkNotNull(formats);
-    this.taskScheduler = checkNotNull(ts);
-    this.upgradeTaskScheduler = checkNotNull(uts);
+    this.formats = requireNonNull(formats);
+    this.taskScheduler = requireNonNull(ts);
+    this.upgradeTaskScheduler = requireNonNull(uts);
   }
 
   @Override

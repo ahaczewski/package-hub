@@ -19,8 +19,8 @@ import java.util.Optional;
 
 import org.sonatype.nexus.repository.rest.sql.SearchField;
 import org.sonatype.nexus.repository.search.sql.query.SearchDatabase;
+import org.sonatype.nexus.repository.search.sql.query.h2.H2SearchColumn.Type;
 
-import jakarta.inject.Singleton;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
@@ -36,7 +36,6 @@ import static org.sonatype.nexus.repository.rest.sql.SearchField.*;
 @Lazy
 @Qualifier("h2")
 @Component
-@Singleton
 public class H2SearchDB
     implements SearchDatabase
 {
@@ -54,7 +53,13 @@ public class H2SearchDB
   public Optional<String> getSortColumn(final SearchField field) {
     return Optional.ofNullable(field)
         .map(columns::get)
-        .flatMap(H2SearchColumn::getSortColumnName);
+        .flatMap(H2SearchColumn::sortColumnName);
+  }
+
+  @Override
+  public String formatJsonPath(final String columnName, final String sortAlias) {
+    // H2 doesn't support JSON functions or operators like (JSON_VALUE, #>) it may be added in future H2 releases
+    return null;
   }
 
   private static Map<SearchField, H2SearchColumn> columns() {
@@ -69,27 +74,29 @@ public class H2SearchDB
     columns.put(NAMESPACE, new H2SearchColumn(addComponentPrefix("namespace")));
     columns.put(NAME, new H2SearchColumn(addComponentPrefix("search_component_name")));
     columns.put(VERSION, new H2SearchColumn(addComponentPrefix("version"), addComponentPrefix("normalised_version")));
-    columns.put(PRERELEASE, new H2SearchColumn(addComponentPrefix("prerelease")));
+    columns.put(PRERELEASE, new H2SearchColumn(addComponentPrefix("prerelease"), Type.BOOLEAN));
 
     // Text search columns - H2 uses VARCHAR instead of TSVECTOR
     // Only mark columns as tokenized where we're certain they always contain tokenized data
     columns.put(KEYWORDS,
         new H2SearchColumn(addComponentPrefix("keywords"), addComponentPrefix("search_component_name"), true));
-    columns.put(FORMAT_FIELD_1, new H2SearchColumn(addComponentPrefix("format_field_values_1"), ATTRIBUTES, true));
-    columns.put(FORMAT_FIELD_2, new H2SearchColumn(addComponentPrefix("format_field_values_2"), ATTRIBUTES, true));
-    columns.put(FORMAT_FIELD_3, new H2SearchColumn(addComponentPrefix("format_field_values_3"), ATTRIBUTES, true));
-    columns.put(FORMAT_FIELD_4, new H2SearchColumn(addComponentPrefix("format_field_values_4"), ATTRIBUTES, true));
-    columns.put(FORMAT_FIELD_5, new H2SearchColumn(addComponentPrefix("format_field_values_5"), ATTRIBUTES, true));
-    columns.put(FORMAT_FIELD_6, new H2SearchColumn(addComponentPrefix("format_field_values_6"), ATTRIBUTES, true));
-    columns.put(FORMAT_FIELD_7, new H2SearchColumn(addComponentPrefix("format_field_values_7"), ATTRIBUTES, true));
+    // FORMAT_FIELD columns can't use attributes JSON column for sorting because H2 doesn't support JSON functions or
+    // operators
+    columns.put(FORMAT_FIELD_1, new H2SearchColumn(addComponentPrefix("format_field_values_1"), true));
+    columns.put(FORMAT_FIELD_2, new H2SearchColumn(addComponentPrefix("format_field_values_2"), true));
+    columns.put(FORMAT_FIELD_3, new H2SearchColumn(addComponentPrefix("format_field_values_3"), true));
+    columns.put(FORMAT_FIELD_4, new H2SearchColumn(addComponentPrefix("format_field_values_4"), true));
+    columns.put(FORMAT_FIELD_5, new H2SearchColumn(addComponentPrefix("format_field_values_5"), true));
+    columns.put(FORMAT_FIELD_6, new H2SearchColumn(addComponentPrefix("format_field_values_6"), true));
+    columns.put(FORMAT_FIELD_7, new H2SearchColumn(addComponentPrefix("format_field_values_7"), true));
 
     columns.put(MD5, new H2SearchColumn(addComponentPrefix("md5"), true));
     columns.put(SHA1, new H2SearchColumn(addComponentPrefix("sha1"), true));
     columns.put(SHA256, new H2SearchColumn(addComponentPrefix("sha256"), true));
     columns.put(SHA512, new H2SearchColumn(addComponentPrefix("sha512"), true));
 
-    columns.put(TAGS, new H2SearchColumn(addComponentPrefix("tags"), true, true));
-    columns.put(PATHS, new H2SearchColumn(addComponentPrefix("paths"), true, true));
+    columns.put(TAGS, new H2SearchColumn(addComponentPrefix("tags"), true, Type.JSON));
+    columns.put(PATHS, new H2SearchColumn(addComponentPrefix("paths"), true, Type.JSON));
     columns.put(UPLOADERS, new H2SearchColumn(addComponentPrefix("uploaders"), true));
     columns.put(UPLOADER_IPS, new H2SearchColumn(addComponentPrefix("uploader_ips"), true));
 

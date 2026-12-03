@@ -15,7 +15,7 @@ package org.sonatype.nexus.content.maven.internal.recipe;
 import java.io.IOException;
 import java.util.Optional;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import org.sonatype.nexus.content.maven.MavenContentFacet;
 import org.sonatype.nexus.repository.FacetSupport;
@@ -31,7 +31,7 @@ import org.sonatype.nexus.repository.view.Payload;
 import com.google.common.base.Strings;
 import org.apache.maven.artifact.repository.metadata.Metadata;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.lang.Boolean.TRUE;
 import static org.sonatype.nexus.repository.maven.internal.Constants.METADATA_FILENAME;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
@@ -53,9 +53,9 @@ public class MavenMetadataRebuildFacetImpl
 
   private static final ThreadLocal<Boolean> rebuilding = new ThreadLocal<>();
 
-  @Inject
+  @Autowired
   public MavenMetadataRebuildFacetImpl(final MetadataRebuilder metadataRebuilder) {
-    this.metadataRebuilder = checkNotNull(metadataRebuilder);
+    this.metadataRebuilder = requireNonNull(metadataRebuilder);
   }
 
   @Override

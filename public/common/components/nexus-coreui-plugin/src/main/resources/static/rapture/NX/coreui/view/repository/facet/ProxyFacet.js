@@ -67,6 +67,14 @@ Ext.define('NX.coreui.view.repository.facet.ProxyFacet', {
             }
           },
           {
+            xtype: 'displayfield',
+            itemId: 'remoteUrlOriginWarning',
+            value: '<span class="x-fa fa-exclamation-triangle"></span> ' +
+                'Remote URL has changed. Authentication credentials have been reset and must be re-entered.',
+            cls: 'nx-warning-text',
+            hidden: true
+          },
+          {
             xtype: 'checkbox',
             name: 'attributes.replication.preemptivePullEnabled',
             hidden: !isReplicationEnabled,
@@ -101,6 +109,13 @@ Ext.define('NX.coreui.view.repository.facet.ProxyFacet', {
             allowBlank: true,
             regex: new RegExp('[^-\\s]'),
             disabled: true
+          },
+          {
+            xtype: 'checkbox',
+            name: 'attributes.proxy.preserveEncodedCharacters',
+            fieldLabel: NX.I18n.get('Repository_Facet_ProxyFacet_PreserveEncodedChars_FieldLabel'),
+            helpText: NX.I18n.get('Repository_Facet_ProxyFacet_PreserveEncodedChars_HelpText'),
+            value: false
           },
           {
             xtype: 'checkbox',

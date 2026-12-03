@@ -13,18 +13,21 @@
     Eclipse Foundation. All other trademarks are the property of their respective owners.
 
 -->
-<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="org.sonatype.nexus.repository.apt.datastore.internal.store.AptAssetDAO">
 
   <!--
     Browses Package index metadata assets for a given repository and distribution.
     Returns all assets with paths matching /dists/{distribution}/main/binary-% that have no component_id.
   -->
-  <select id="browsePackageIndexAssets" resultType="AssetData">
-    SELECT * FROM apt_asset
+  <!-- NEXUS-54969: explicit columns via the core AssetDAO.xml assetColumns fragment (this mapper body is
+       merged into the core AssetDAO namespace, so the fragment resolves here). -->
+  <select id="browsePackageIndexAssets" resultMap="assetResult">
+    SELECT <include refid="assetColumns"/> FROM apt_asset
     WHERE repository_id = #{repositoryId}
       AND path LIKE #{pathPattern}
       AND component_id IS NULL
+      <if test="trashAvailable">AND deleted_on IS NULL</if>
       <if test="continuationToken != null"> AND asset_id > #{continuationToken}</if>
     ORDER BY asset_id
     LIMIT #{limit}

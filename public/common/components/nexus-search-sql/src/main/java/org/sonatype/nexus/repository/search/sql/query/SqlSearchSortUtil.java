@@ -19,9 +19,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.repository.rest.SearchMapping;
 import org.sonatype.nexus.repository.rest.SearchMappings;
 import org.sonatype.nexus.repository.rest.sql.SearchField;
@@ -29,8 +28,10 @@ import org.sonatype.nexus.repository.search.SortDirection;
 import org.sonatype.nexus.repository.search.index.SearchConstants;
 
 import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.util.Optional.empty;
 import static java.util.Optional.of;
 import static java.util.stream.StreamSupport.stream;
@@ -39,19 +40,15 @@ import static org.apache.commons.lang3.StringUtils.replace;
 import static org.apache.commons.lang3.StringUtils.startsWith;
 import static org.apache.commons.lang3.StringUtils.substring;
 
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
 /**
  * Utility class for forming a sort expression based on a search field's column mapping
  */
 @Component
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class SqlSearchSortUtil
-    extends ComponentSupport
 {
-  public static final String JSON_PATH_FORMAT = "%s #> '{%s}'";
+  protected final Logger log = LoggerFactory.getLogger(getClass());
 
   public static final String MAVEN_2 = "maven2";
 
@@ -63,10 +60,10 @@ public class SqlSearchSortUtil
 
   private final Map<String, SearchField> aliasToColumn;
 
-  @Inject
+  @Autowired
   public SqlSearchSortUtil(final SearchDatabase searchDatabase, final List<SearchMappings> searchMappings) {
-    this.searchDatabase = checkNotNull(searchDatabase);
-    this.aliasToColumn = checkNotNull(searchMappings).stream()
+    this.searchDatabase = requireNonNull(searchDatabase);
+    this.aliasToColumn = requireNonNull(searchMappings).stream()
         .map(SearchMappings::get)
         .flatMap(iterable -> stream(iterable.spliterator(), false))
         .collect(Collectors.toMap(mapping -> getAlias(mapping.getAlias()), SearchMapping::getField));
@@ -92,8 +89,7 @@ public class SqlSearchSortUtil
   }
 
   private Function<String, Optional<String>> sortExpressionForAttributesColumn(final Optional<String> sortAlias) {
-    return column -> sortAlias.map(alias -> alias.replace('.', ','))
-        .map(alias -> String.format(JSON_PATH_FORMAT, column, alias));
+    return column -> sortAlias.map(alias -> searchDatabase.formatJsonPath(column, alias));
   }
 
   private Optional<String> isAttributesField(final String value) {

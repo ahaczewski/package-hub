@@ -16,17 +16,17 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.inject.Provider;
-import jakarta.inject.Singleton;
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.app.ApplicationVersion;
 import org.sonatype.nexus.common.app.BaseUrlHolder;
 import org.sonatype.nexus.common.template.TemplateAccessible;
@@ -40,14 +40,13 @@ import org.sonatype.nexus.webresources.WebResource;
 import org.sonatype.nexus.webresources.WebResourceBundle;
 
 import com.google.common.annotations.VisibleForTesting;
-import com.google.common.collect.ImmutableList;
-import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import org.springframework.beans.factory.annotation.Value;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.toList;
 import org.springframework.stereotype.Component;
 
@@ -65,11 +64,11 @@ import org.springframework.stereotype.Component;
  * @since 3.0
  */
 @Component
-@Singleton
 public class RaptureWebResourceBundle
-    extends ComponentSupport
     implements WebResourceBundle
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final ApplicationVersion applicationVersion;
 
   private final Provider<HttpServletRequest> servletRequestProvider;
@@ -86,11 +85,13 @@ public class RaptureWebResourceBundle
 
   private final String cacheBuster;
 
-  private final boolean analyticsEnabled;
+  private final String webResourcesVersion;
 
   public final static String PROPERTY_WEBRESOURCES_CACHEBUSTER = "nexus.webresources.cachebuster";
 
-  @Inject
+  public final static String PROPERTY_WEBRESOURCES_VERSION = "nexus.webresources.version";
+
+  @Autowired
   public RaptureWebResourceBundle(
       final ApplicationVersion applicationVersion,
       final Provider<HttpServletRequest> servletRequestProvider,
@@ -99,15 +100,19 @@ public class RaptureWebResourceBundle
       final List<UiPluginDescriptor> pluginDescriptors,
       final List<org.sonatype.nexus.rapture.UiPluginDescriptor> extJsPluginDescriptors,
       @Nullable @Value("${" + PROPERTY_WEBRESOURCES_CACHEBUSTER + ":#{null}}") final String cacheBuster,
-      @Value("${nexus.analytics.enabled:true}") final boolean analyticsEnabled)
+      @Nullable @Value("${" + PROPERTY_WEBRESOURCES_VERSION + ":#{null}}") final String webResourcesVersion)
   {
-    this.applicationVersion = checkNotNull(applicationVersion);
-    this.servletRequestProvider = checkNotNull(servletRequestProvider);
-    this.stateComponentProvider = checkNotNull(stateComponentProvider);
-    this.templateHelper = checkNotNull(templateHelper);
-    this.pluginDescriptors = checkNotNull(pluginDescriptors);
-    this.extJsPluginDescriptors = checkNotNull(extJsPluginDescriptors);
-    this.analyticsEnabled = analyticsEnabled;
+    this.applicationVersion = requireNonNull(applicationVersion);
+    this.servletRequestProvider = requireNonNull(servletRequestProvider);
+    this.stateComponentProvider = requireNonNull(stateComponentProvider);
+    this.templateHelper = requireNonNull(templateHelper);
+    this.pluginDescriptors = requireNonNull(pluginDescriptors);
+    this.extJsPluginDescriptors = requireNonNull(extJsPluginDescriptors);
+    this.webResourcesVersion = webResourcesVersion;
+    if (webResourcesVersion != null) {
+      log.info("Setting web resources version value to {} from property {}", webResourcesVersion,
+          PROPERTY_WEBRESOURCES_VERSION);
+    }
     if (cacheBuster == null) {
       this.cacheBuster = applicationVersion.getBuildTimestamp();
     }
@@ -136,7 +141,7 @@ public class RaptureWebResourceBundle
 
   @Override
   public List<WebResource> getResources() {
-    return ImmutableList.of(
+    return List.of(
         index_html(),
         bootstrap_js(),
         baseapp_css(),
@@ -193,7 +198,7 @@ public class RaptureWebResourceBundle
             .set("styles", getStyles())
             .set("scripts", getScripts())
             .set("util", new TemplateUtil())
-            .set("analyticsEnabled", analyticsEnabled));
+            .set("analyticsEnabled", true));
       }
     };
   }
@@ -306,16 +311,17 @@ public class RaptureWebResourceBundle
   /**
    * Generate URL suffix to use on all requests when loading the index.
    */
-  private String generateUrlSuffix() {
+  @VisibleForTesting
+  String generateUrlSuffix() {
     StringBuilder buff = new StringBuilder();
-    String version = applicationVersion.getVersion();
+    String version = (webResourcesVersion != null) ? webResourcesVersion : applicationVersion.getVersion();
     String edition = applicationVersion.getEdition();
     buff.append("_v=").append(version);
     buff.append("&_e=").append(edition);
     buff.append("&_c=").append(this.cacheBuster);
 
-    // if version is a SNAPSHOT, then append additional timestamp to disable cache
-    if (version.endsWith("SNAPSHOT")) {
+    // if the app version is a SNAPSHOT, then append additional timestamp to disable cache
+    if (applicationVersion.getVersion().endsWith("SNAPSHOT")) {
       buff.append("&_dc=").append(System.currentTimeMillis());
     }
 
@@ -339,7 +345,7 @@ public class RaptureWebResourceBundle
    * Returns the initial state for the application.
    */
   private Map<String, Object> getState() {
-    return stateComponentProvider.get().getState(Maps.<String, String>newHashMap());
+    return stateComponentProvider.get().getState(new HashMap<>());
   }
 
   /**
@@ -347,7 +353,7 @@ public class RaptureWebResourceBundle
    */
   @VisibleForTesting
   List<String> getExtJsPluginConfigs() {
-    List<String> classNames = Lists.newArrayList();
+    List<String> classNames = new ArrayList<>();
     for (org.sonatype.nexus.rapture.UiPluginDescriptor descriptor : extJsPluginDescriptors) {
       String className = descriptor.getConfigClassName();
       if (className != null) {
@@ -362,7 +368,7 @@ public class RaptureWebResourceBundle
    */
   @VisibleForTesting
   List<String> getExtJsNamespaces() {
-    List<String> namespaces = Lists.newArrayList();
+    List<String> namespaces = new ArrayList<>();
     for (org.sonatype.nexus.rapture.UiPluginDescriptor descriptor : extJsPluginDescriptors) {
       String ns = descriptor.getNamespace();
       if (ns != null) {
@@ -410,7 +416,7 @@ public class RaptureWebResourceBundle
    */
   @VisibleForTesting
   List<URI> getStyles() {
-    List<URI> styles = Lists.newArrayList();
+    List<URI> styles = new ArrayList<>();
     styles.add(uri(mode("resources/loading-{mode}.css")));
     styles.add(uri(mode("resources/baseapp.css")));
 
@@ -428,7 +434,7 @@ public class RaptureWebResourceBundle
   }
 
   private List<URI> getExtJsStyles() {
-    List<URI> styles = Lists.newArrayList();
+    List<URI> styles = new ArrayList<>();
     for (org.sonatype.nexus.rapture.UiPluginDescriptor descriptor : extJsPluginDescriptors) {
       if (descriptor.hasStyle()) {
         String path = String.format("resources/%s-{mode}.css", descriptor.getPluginId());
@@ -445,7 +451,7 @@ public class RaptureWebResourceBundle
   List<URI> getScripts() {
     boolean debug = isDebug();
 
-    List<URI> scripts = Lists.newArrayList();
+    List<URI> scripts = new ArrayList<>();
 
     scripts.add(uri(mode("baseapp-{mode}.js")));
     scripts.add(uri(mode("extdirect-{mode}.js")));
@@ -475,7 +481,7 @@ public class RaptureWebResourceBundle
   }
 
   private List<URI> getExtJsScripts() {
-    List<URI> scripts = Lists.newArrayList();
+    List<URI> scripts = new ArrayList<>();
     for (org.sonatype.nexus.rapture.UiPluginDescriptor descriptor : extJsPluginDescriptors) {
       if (descriptor.hasScript()) {
         String path = String.format("%s-prod.js", descriptor.getPluginId());

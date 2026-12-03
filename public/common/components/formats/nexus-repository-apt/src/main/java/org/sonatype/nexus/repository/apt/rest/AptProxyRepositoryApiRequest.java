@@ -12,11 +12,12 @@
  */
 package org.sonatype.nexus.repository.apt.rest;
 
-import javax.validation.Valid;
-import javax.validation.constraints.NotNull;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
 import org.sonatype.nexus.repository.apt.AptFormat;
+import org.sonatype.nexus.repository.apt.api.AptSigningRepositoriesAttributes;
 import org.sonatype.nexus.repository.rest.api.model.ProxyRepositoryApiRequest;
 import org.sonatype.nexus.repository.rest.api.model.CleanupPolicyAttributes;
 import org.sonatype.nexus.repository.rest.api.model.HttpClientAttributes;
@@ -42,6 +43,9 @@ public class AptProxyRepositoryApiRequest
   @Valid
   protected final AptProxyRepositoriesAttributes apt;
 
+  @Valid
+  protected final AptSigningRepositoriesAttributes aptSigning;
+
   @SuppressWarnings("squid:S00107") // suppress constructor parameter count
   @JsonCreator(mode = JsonCreator.Mode.PROPERTIES)
   public AptProxyRepositoryApiRequest(
@@ -50,18 +54,24 @@ public class AptProxyRepositoryApiRequest
       @JsonProperty("storage") final StorageAttributes storage,
       @JsonProperty("cleanup") final CleanupPolicyAttributes cleanup,
       @JsonProperty("apt") final AptProxyRepositoriesAttributes apt,
+      @JsonProperty("aptSigning") final AptSigningRepositoriesAttributes aptSigning,
       @JsonProperty("proxy") final ProxyAttributes proxy,
       @JsonProperty("negativeCache") final NegativeCacheAttributes negativeCache,
       @JsonProperty("httpClient") final HttpClientAttributes httpClient,
-      @JsonProperty("routingRule") @JsonAlias("routingRuleName") final String routingRule,
+      @JsonProperty("routingRuleName") @JsonAlias("routingRule") final String routingRule,
       @JsonProperty("replication") @JsonInclude(value = Include.NON_EMPTY,
           content = Include.NON_NULL) final ReplicationAttributes replication)
   {
     super(name, AptFormat.NAME, online, storage, cleanup, proxy, negativeCache, httpClient, routingRule, replication);
     this.apt = apt;
+    this.aptSigning = aptSigning;
   }
 
   public AptProxyRepositoriesAttributes getApt() {
     return apt;
+  }
+
+  public AptSigningRepositoriesAttributes getAptSigning() {
+    return aptSigning;
   }
 }

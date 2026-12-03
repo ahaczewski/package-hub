@@ -23,10 +23,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.event.EventAware;
 import org.sonatype.nexus.common.event.EventManager;
 import org.sonatype.nexus.common.text.Strings2;
@@ -51,7 +48,6 @@ import org.sonatype.nexus.security.role.RoleContainsItselfException;
 import org.sonatype.nexus.security.user.NoSuchRoleMappingException;
 import org.sonatype.nexus.security.user.UserNotFoundException;
 
-import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import com.google.common.collect.Sets.SetView;
 import com.google.common.eventbus.AllowConcurrentEvents;
@@ -60,6 +56,8 @@ import org.apache.shiro.authc.credential.PasswordService;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import static com.google.common.base.Preconditions.checkState;
 
@@ -69,11 +67,11 @@ import static com.google.common.base.Preconditions.checkState;
 @Primary
 @Component
 @Qualifier("default")
-@Singleton
 public class SecurityConfigurationManagerImpl
-    extends ComponentSupport
     implements SecurityConfigurationManager, EventAware
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final SecurityConfigurationSource configurationSource;
 
   private final SecurityConfigurationCleaner configCleaner;
@@ -92,7 +90,7 @@ public class SecurityConfigurationManagerImpl
 
   private boolean firstTimeConfiguration = true;
 
-  @Inject
+  @Autowired
   public SecurityConfigurationManagerImpl(
       final SecurityConfigurationSource configurationSource,
       final SecurityConfigurationCleaner configCleaner,
@@ -107,7 +105,7 @@ public class SecurityConfigurationManagerImpl
 
   @Override
   public List<CPrivilege> listPrivileges() {
-    List<CPrivilege> privileges = Lists.newArrayList();
+    List<CPrivilege> privileges = new ArrayList<>();
     privileges.addAll(getDefaultConfiguration().getPrivileges());
     privileges.addAll(getMergedConfiguration().getPrivileges());
     return Collections.unmodifiableList(privileges);
@@ -115,7 +113,7 @@ public class SecurityConfigurationManagerImpl
 
   @Override
   public List<CRole> listRoles() {
-    List<CRole> roles = Lists.newArrayList();
+    List<CRole> roles = new ArrayList<>();
     roles.addAll(getDefaultConfiguration().getRoles());
     roles.addAll(getMergedConfiguration().getRoles());
     return Collections.unmodifiableList(roles);
@@ -394,7 +392,7 @@ public class SecurityConfigurationManagerImpl
       throw new NoSuchRoleException(role.getId());
     }
 
-    validateContainedRolesAndPrivileges(role);
+    validateAndCleanOrphanedPrivileges(role);
 
     validateRoleDoesntContainItself(role);
 
@@ -583,8 +581,8 @@ public class SecurityConfigurationManagerImpl
 
     CRole newRole = newRole();
     newRole.setId(roleA.getId());
-    newRole.setRoles(Sets.newHashSet(roles));
-    newRole.setPrivileges(Sets.newHashSet(privs));
+    newRole.setRoles(new HashSet<>(roles));
+    newRole.setPrivileges(new HashSet<>(privs));
 
     // now for the name and description
     if (!Strings2.isBlank(roleA.getName())) {
@@ -605,12 +603,35 @@ public class SecurityConfigurationManagerImpl
   }
 
   /**
-   * Simply validates the existence of each role/privilege assigned (readRole/readPrivilege throw
-   * NoSuch(Role/Privilege)Exception if not found)
+   * Strictly validates the existence of each role/privilege assigned (readRole/readPrivilege throw
+   * NoSuch(Role/Privilege)Exception if not found). Used for role creation where all references must be valid.
    */
   private void validateContainedRolesAndPrivileges(final CRole role) {
     role.getRoles().forEach(this::readRole);
     role.getPrivileges().forEach(this::readPrivilege);
+  }
+
+  /**
+   * Validates the existence of each role/privilege assigned for role updates. Roles must exist (throws
+   * NoSuchRoleException if not found). For privileges, orphaned references are automatically removed with a warning
+   * log instead of failing the operation. This graceful handling prevents issues when privileges are removed
+   * (e.g., during upgrades) without cleaning up role references.
+   */
+  private void validateAndCleanOrphanedPrivileges(final CRole role) {
+    role.getRoles().forEach(this::readRole);
+
+    Set<String> validPrivileges = new HashSet<>();
+    for (String privilegeId : role.getPrivileges()) {
+      try {
+        readPrivilege(privilegeId);
+        validPrivileges.add(privilegeId);
+      }
+      catch (NoSuchPrivilegeException e) {
+        log.warn("Removing orphaned privilege '{}' from role '{}' - privilege no longer exists",
+            privilegeId, role.getId());
+      }
+    }
+    role.setPrivileges(validPrivileges);
   }
 
   /**

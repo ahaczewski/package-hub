@@ -16,6 +16,8 @@ import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.Optional;
 
+import javax.annotation.Nullable;
+
 import org.sonatype.nexus.blobstore.api.Blob;
 import org.sonatype.nexus.blobstore.api.BlobMetrics;
 import org.sonatype.nexus.blobstore.api.BlobRef;
@@ -23,6 +25,7 @@ import org.sonatype.nexus.blobstore.api.ExternalMetadata;
 import org.sonatype.nexus.common.collect.AttributesMap;
 import org.sonatype.nexus.common.collect.NestedAttributesMap;
 import org.sonatype.nexus.common.hash.HashAlgorithm;
+import org.sonatype.nexus.common.property.SystemPropertiesHelper;
 import org.sonatype.nexus.repository.MissingBlobException;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.cache.CacheController;
@@ -35,7 +38,9 @@ import org.sonatype.nexus.repository.content.Component;
 import org.sonatype.nexus.repository.content.facet.ContentFacetSupport;
 import org.sonatype.nexus.repository.content.fluent.FluentAsset;
 import org.sonatype.nexus.repository.content.fluent.FluentAttributes;
+import org.sonatype.nexus.repository.content.store.AssetBlobData;
 import org.sonatype.nexus.repository.content.store.AssetData;
+import org.sonatype.nexus.repository.content.store.InternalIds;
 import org.sonatype.nexus.repository.content.store.WrappedContent;
 import org.sonatype.nexus.repository.proxy.ProxyFacetSupport;
 import org.sonatype.nexus.repository.types.GroupType;
@@ -48,16 +53,18 @@ import org.sonatype.nexus.repository.view.payloads.TempBlob;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.hash.HashCode;
 import org.joda.time.DateTime;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.repository.cache.CacheInfo.CACHE;
 import static org.sonatype.nexus.repository.cache.CacheInfo.CACHE_TOKEN;
 import static org.sonatype.nexus.repository.cache.CacheInfo.INVALIDATED;
+import static org.sonatype.nexus.repository.cache.CacheInfo.LAST_VERIFIED;
 import static org.sonatype.nexus.repository.content.AttributeOperation.OVERLAY;
 import static org.sonatype.nexus.repository.view.Content.CONTENT;
 import static org.sonatype.nexus.repository.view.Content.CONTENT_ETAG;
 import static org.sonatype.nexus.repository.view.Content.CONTENT_LAST_MODIFIED;
-import static org.sonatype.nexus.repository.view.Content.CONTENT_PCCS_HASH;
 
 /**
  * {@link FluentAsset} implementation.
@@ -67,13 +74,36 @@ import static org.sonatype.nexus.repository.view.Content.CONTENT_PCCS_HASH;
 public class FluentAssetImpl
     implements FluentAsset, WrappedContent<Asset>
 {
+  private static final Logger log = LoggerFactory.getLogger(FluentAssetImpl.class);
+
+  private static final int DEFAULT_DOWNLOAD_MAX_RETRIES = 3;
+
+  private static final int DEFAULT_DOWNLOAD_RETRY_DELAY_MS = 100;
+
+  private static final int DEFAULT_DOWNLOAD_MAX_RETRY_DELAY_MS = 2000;
+
+  private static final int downloadMaxRetries = SystemPropertiesHelper.getInteger(
+      "nexus.asset.download.maxRetries", DEFAULT_DOWNLOAD_MAX_RETRIES);
+
+  private static final int downloadRetryDelayMs = SystemPropertiesHelper.getInteger(
+      "nexus.asset.download.retryDelayMs", DEFAULT_DOWNLOAD_RETRY_DELAY_MS);
+
+  private static final int downloadMaxRetryDelayMs = SystemPropertiesHelper.getInteger(
+      "nexus.asset.download.maxRetryDelayMs", DEFAULT_DOWNLOAD_MAX_RETRY_DELAY_MS);
+
+  /**
+   * @deprecated legacy field used by Nexus before 3.93 for PCCS.
+   */
+  @Deprecated
+  private static final String CONTENT_PCCS_HASH = "pccs_hash";
+
   private final ContentFacetSupport facet;
 
   private final Asset asset;
 
   public FluentAssetImpl(final ContentFacetSupport facet, final Asset asset) {
-    this.facet = checkNotNull(facet);
-    this.asset = checkNotNull(asset);
+    this.facet = requireNonNull(facet);
+    this.asset = requireNonNull(asset);
   }
 
   @Override
@@ -133,6 +163,7 @@ public class FluentAssetImpl
 
   @Override
   public void created(final OffsetDateTime lastUpdated) {
+    ((AssetData) asset).setCreated(lastUpdated);
     facet.stores().assetStore.created(this, lastUpdated);
   }
 
@@ -168,69 +199,205 @@ public class FluentAssetImpl
 
   @Override
   public FluentAsset attach(final Blob blob, final Map<HashAlgorithm, HashCode> checksums) {
-    return new FluentAssetBuilderImpl(facet, facet.stores().assetStore, asset)
-        .attach(blob, checksums);
+    return new FluentAssetBuilderImpl(facet, facet.stores().assetStore, asset).attach(blob, checksums);
   }
 
   @Override
   public FluentAsset attachIgnoringWritePolicy(final Blob blob, final Map<HashAlgorithm, HashCode> checksums) {
-    return new FluentAssetBuilderImpl(facet, facet.stores().assetStore, asset)
-        .attachIgnoringWritePolicy(blob, checksums);
+    return new FluentAssetBuilderImpl(facet, facet.stores().assetStore, asset).attachIgnoringWritePolicy(blob,
+        checksums);
   }
 
   @Override
   public Content download() {
-    AssetBlob assetBlob = asset.blob()
-        .orElseThrow(() -> new IllegalStateException("No blob attached to " + asset.path()));
+    Asset currentAsset = asset;
 
-    BlobRef blobRef = assetBlob.blobRef();
-    Blob blob = Optional.ofNullable(facet.stores().blobStoreProvider.get().get(blobRef))
+    for (int attempt = 1; attempt <= downloadMaxRetries; attempt++) {
+      try {
+        return downloadAttempt(currentAsset, attempt);
+      }
+      catch (MissingBlobException e) {
+        currentAsset = handleMissingBlobRetry(currentAsset, attempt, e);
+      }
+    }
+
+    // This should never be reached, but added for completeness
+    throw new IllegalStateException("Download retry loop completed without returning content for " + asset.path());
+  }
+
+  private Content downloadAttempt(final Asset currentAsset, final int attempt) {
+    String assetPath = currentAsset.path();
+    AssetBlob assetBlob = currentAsset.blob()
+        .orElseThrow(() -> new IllegalStateException("No blob attached to " + assetPath));
+
+    Blob blob = retrieveBlob(assetBlob.blobRef());
+    BlobPayload payload = new BlobPayload(blob, assetBlob.contentType());
+    if (!facet.isGlobalDistributionEnabled()) {
+      payload.disableGlobalDistribution();
+    }
+    Content content = new Content(payload);
+
+    setupContentAttributes(content, blob, assetBlob);
+
+    if (attempt > 1) {
+      log.debug("Successfully downloaded asset {} on attempt {}", assetPath, attempt);
+    }
+
+    return content;
+  }
+
+  private Blob retrieveBlob(final BlobRef blobRef) {
+    return Optional.ofNullable(facet.stores().blobStoreProvider.get().get(blobRef))
         .orElseGet(() -> facet.dependencies()
             .getMoveService()
             .map(service -> service.getIfBeingMoved(blobRef, repository().getName()))
             .orElseThrow(() -> new MissingBlobException(blobRef)));
+  }
 
-    Content content = new Content(new BlobPayload(blob, assetBlob.contentType()));
+  private void setupContentAttributes(final Content content, final Blob blob, final AssetBlob assetBlob) {
     AttributesMap contentAttributes = content.getAttributes();
 
-    // attach asset so downstream format handlers can retrieve it if neccessary
+    // attach asset so downstream format handlers can retrieve it if necessary
     contentAttributes.set(Asset.class, this);
 
-    if (attributes().contains(CACHE)) {
+    AttributesMap cacheAttrs = attributes(CACHE);
+    if (cacheAttrs != null && cacheAttrs.contains(LAST_VERIFIED)) {
       // internal cache details used to decide when content is stale/invalidated
-      contentAttributes.set(CacheInfo.class, CacheInfo.fromMap(attributes(CACHE)));
+      contentAttributes.set(CacheInfo.class, CacheInfo.fromMap(cacheAttrs));
     }
 
-    if (!(repository().getType() instanceof HostedType) && attributes().contains(CONTENT)) {
-      // external cache details previously recorded from upstream content
-      AttributesMap contentHeaders = attributes(CONTENT);
-
-      Object lastModified = contentHeaders.get(CONTENT_LAST_MODIFIED);
-      if (lastModified == null && (repository().getType() instanceof GroupType)) {
-        lastModified = blob.getMetrics().getCreationTime();
-      }
-
-      contentAttributes.set(CONTENT_LAST_MODIFIED, new DateTime(lastModified));
-      contentAttributes.set(CONTENT_ETAG, Optional.ofNullable(contentHeaders.get(CONTENT_ETAG))
-          .orElseGet(blob.getMetrics()::getSha1Hash));
-      Optional.ofNullable(contentHeaders.get(CONTENT_PCCS_HASH, String.class))
-          .ifPresent(contentPCCSHash -> contentAttributes.set(CONTENT_PCCS_HASH, contentPCCSHash));
+    if (isProxyOrGroupRepository() && attributes().contains(CONTENT)) {
+      setupProxyContentAttributes(contentAttributes, blob);
     }
     else {
-      // otherwise use the blob to supply details for external caching
-      BlobMetrics metrics = blob.getMetrics();
-      contentAttributes.set(CONTENT_LAST_MODIFIED, metrics.getCreationTime());
-      contentAttributes.set(CONTENT_ETAG, metrics.getSha1Hash());
+      setupHostedContentAttributes(contentAttributes, blob);
     }
 
     attachExternalMetadata(assetBlob, contentAttributes);
-    return content;
+  }
+
+  private boolean isProxyOrGroupRepository() {
+    return !(repository().getType() instanceof HostedType);
+  }
+
+  private void setupProxyContentAttributes(final AttributesMap contentAttributes, final Blob blob) {
+    // external cache details previously recorded from upstream content
+    AttributesMap contentHeaders = attributes(CONTENT);
+
+    DateTime lastModified = resolveLastModified(contentHeaders.get(CONTENT_LAST_MODIFIED), blob);
+    if (lastModified != null) {
+      contentAttributes.set(CONTENT_LAST_MODIFIED, lastModified);
+    }
+    contentAttributes.set(CONTENT_ETAG, Optional.ofNullable(contentHeaders.get(CONTENT_ETAG))
+        .orElseGet(blob.getMetrics()::getSha1Hash));
+
+    Optional.ofNullable(contentHeaders.get(CONTENT_PCCS_HASH, String.class))
+        .ifPresent(pccsHash -> contentAttributes.set(CONTENT_PCCS_HASH, pccsHash));
+  }
+
+  private void setupHostedContentAttributes(final AttributesMap contentAttributes, final Blob blob) {
+    // use the blob to supply details for external caching
+    BlobMetrics metrics = blob.getMetrics();
+    contentAttributes.set(CONTENT_LAST_MODIFIED, metrics.getCreationTime());
+    contentAttributes.set(CONTENT_ETAG, metrics.getSha1Hash());
+  }
+
+  /**
+   * Interpret the persisted Last-Modified value for a proxy or group asset. The stored value may be
+   * a {@link DateTime} (freshly set) or a {@link String} (rehydrated via {@link #cacheContentHeaders}
+   * which {@code toString()}s the DateTime before persisting).
+   * <p>
+   * When upstream sent no Last-Modified, proxy repositories return {@code null} so the response
+   * omits the header rather than synthesizing a timestamp — a fake value derived from local state
+   * (e.g. blob creation time) can beat a genuine older upstream Last-Modified via
+   * {@code If-Modified-Since} and pin clients to stale content. See NEXUS-54469. Group repositories
+   * still fall back to blob creation time because a group has no single upstream whose later header
+   * could conflict — NEXUS-41192.
+   */
+  @Nullable
+  private DateTime resolveLastModified(@Nullable final Object storedLastModified, final Blob blob) {
+    if (storedLastModified instanceof DateTime dt) {
+      return dt;
+    }
+    if (storedLastModified != null) {
+      try {
+        return new DateTime(storedLastModified);
+      }
+      catch (IllegalArgumentException e) {
+        log.debug("Unparseable {}={}, omitting Last-Modified header", CONTENT_LAST_MODIFIED,
+            storedLastModified, e);
+        return null;
+      }
+    }
+    if (repository().getType() instanceof GroupType) {
+      return blob.getMetrics().getCreationTime();
+    }
+    return null;
+  }
+
+  private Asset handleMissingBlobRetry(
+      final Asset currentAsset,
+      final int attempt,
+      final MissingBlobException exception)
+  {
+    if (attempt < downloadMaxRetries) {
+      long retryDelay = calculateRetryDelay(attempt);
+      log.warn("Blob {} missing for asset {} on attempt {}, reloading asset metadata and retrying after {}ms",
+          exception.getBlobRef(), currentAsset.path(), attempt, retryDelay);
+
+      return reloadAssetAndWait(currentAsset, retryDelay);
+    }
+    else {
+      log.error("Failed to download asset {} after {} attempts due to missing blob {}",
+          currentAsset.path(), downloadMaxRetries, exception.getBlobRef());
+      throw exception;
+    }
+  }
+
+  /**
+   * Calculates the retry delay using exponential backoff strategy.
+   * The delay increases with each attempt: 100ms, 200ms, 400ms, etc.
+   * This is especially important in HA environments where blob replication,
+   * node synchronization, or storage consistency may need more time.
+   *
+   * @param attempt the current retry attempt number (1-based)
+   * @return the delay in milliseconds, capped at downloadMaxRetryDelayMs
+   */
+  private long calculateRetryDelay(final int attempt) {
+    long exponentialDelay = downloadRetryDelayMs * (1L << attempt - 1);
+    return Math.min(exponentialDelay, downloadMaxRetryDelayMs);
+  }
+
+  private Asset reloadAssetAndWait(final Asset currentAsset, final long delayMs) {
+    try {
+      // Reload asset from database to get the updated blob reference
+      int assetId = InternalIds.internalAssetId(currentAsset);
+      String assetPath = currentAsset.path();
+      Asset reloadedAsset = facet.stores().assetStore.readAsset(assetId)
+          .orElseThrow(() -> new IllegalStateException(
+              "Asset " + assetPath + " no longer exists after blob reference became stale"));
+
+      Thread.sleep(delayMs);
+      return reloadedAsset;
+    }
+    catch (InterruptedException ie) {
+      Thread.currentThread().interrupt();
+      log.warn("Interrupted while waiting to retry download of asset {}", currentAsset.path());
+      throw new MissingBlobException(currentAsset.blob()
+          .map(AssetBlob::blobRef)
+          .orElseThrow(() -> new IllegalStateException("No blob attached to " + currentAsset.path())));
+    }
   }
 
   @Override
   public FluentAsset markAsDownloaded() {
-    facet.stores().assetStore.markAsDownloaded(asset);
+    tryMarkAsDownloaded();
     return this;
+  }
+
+  @Override
+  public boolean tryMarkAsDownloaded() {
+    return facet.stores().assetStore.markAsDownloaded(asset);
   }
 
   @Override
@@ -331,6 +498,7 @@ public class FluentAssetImpl
     if (contentAttributes.contains(CONTENT_PCCS_HASH)) {
       headerBuilder.put(CONTENT_PCCS_HASH, contentAttributes.get(CONTENT_PCCS_HASH, String.class));
     }
+
     Map<String, String> contentHeaders = headerBuilder.build();
     if (!contentHeaders.isEmpty()) {
       attributes.withAttribute(CONTENT, contentHeaders);
@@ -342,7 +510,12 @@ public class FluentAssetImpl
 
   @Override
   public void blobCreated(final OffsetDateTime blobCreated) {
-    blob().ifPresent(assetBlob -> facet.stores().assetBlobStore.setBlobCreated(assetBlob, blobCreated));
+    blob().ifPresent(assetBlob -> {
+      if (assetBlob instanceof AssetBlobData) {
+        ((AssetBlobData) assetBlob).setBlobCreated(blobCreated);
+      }
+      facet.stores().assetBlobStore.setBlobCreated(assetBlob, blobCreated);
+    });
   }
 
   @Override
@@ -352,6 +525,7 @@ public class FluentAssetImpl
 
   @Override
   public void lastDownloaded(final OffsetDateTime lastDownloaded) {
+    ((AssetData) asset).setLastDownloaded(lastDownloaded);
     facet.stores().assetStore.lastDownloaded(this, lastDownloaded);
   }
 

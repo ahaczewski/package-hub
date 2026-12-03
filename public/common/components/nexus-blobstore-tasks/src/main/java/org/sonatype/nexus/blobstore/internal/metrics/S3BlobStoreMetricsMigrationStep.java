@@ -20,20 +20,18 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.blobstore.api.metrics.BlobStoreMetricsEntity;
 import org.sonatype.nexus.common.app.ManagedLifecycle;
 import org.sonatype.nexus.common.cooperation2.Cooperation2;
-import org.sonatype.nexus.common.cooperation2.Cooperation2Factory;
-import org.sonatype.nexus.kv.GlobalKeyValueStore;
 import org.sonatype.nexus.kv.NexusKeyValue;
 import org.sonatype.nexus.kv.ValueType;
+import org.sonatype.nexus.kv.upgrade.UpgradeNexusKeyValueStore;
+import org.sonatype.nexus.upgrade.datastore.UpgradeCooperation;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.app.ManagedLifecycle.Phase.UPGRADE;
 import org.springframework.stereotype.Component;
 
@@ -44,7 +42,6 @@ import org.springframework.stereotype.Component;
  */
 @ManagedLifecycle(phase = UPGRADE)
 @Component
-@Singleton
 public class S3BlobStoreMetricsMigrationStep
     extends BlobStoreMetricsDatabaseMigrationStepSupport
 {
@@ -54,23 +51,22 @@ public class S3BlobStoreMetricsMigrationStep
 
   private final ObjectMapper objectMapper;
 
-  private final GlobalKeyValueStore kv;
+  private final UpgradeNexusKeyValueStore kv;
 
   private final Cooperation2 cooperation;
 
   private Set<String> namesToMigrate;
 
-  @Inject
+  @Autowired
   public S3BlobStoreMetricsMigrationStep(
-      final GlobalKeyValueStore kv,
+      final UpgradeNexusKeyValueStore kv,
       final ObjectMapper objectMapper,
-      final Cooperation2Factory cooperationFactory)
+      final UpgradeCooperation upgradeCooperation)
   {
     super(BLOB_STORE_TYPE);
-    this.kv = checkNotNull(kv);
-    this.objectMapper = checkNotNull(objectMapper);
-    this.cooperation = checkNotNull(cooperationFactory).configure()
-        .build(NAME);
+    this.kv = requireNonNull(kv);
+    this.objectMapper = requireNonNull(objectMapper);
+    this.cooperation = requireNonNull(upgradeCooperation).get(NAME);
   }
 
   @Override

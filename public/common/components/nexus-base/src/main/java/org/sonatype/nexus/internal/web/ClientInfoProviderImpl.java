@@ -13,11 +13,10 @@
 package org.sonatype.nexus.internal.web;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.inject.Provider;
-import jakarta.inject.Singleton;
-import javax.servlet.http.HttpServletRequest;
-import javax.ws.rs.core.Context;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.ws.rs.core.Context;
 
 import org.sonatype.nexus.security.ClientInfo;
 import org.sonatype.nexus.security.ClientInfoProvider;
@@ -25,7 +24,7 @@ import org.sonatype.nexus.security.UserIdHelper;
 
 import com.google.common.net.HttpHeaders;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -34,7 +33,6 @@ import org.springframework.stereotype.Component;
  * @since 3.0
  */
 @Component
-@Singleton
 public class ClientInfoProviderImpl
     implements ClientInfoProvider
 {
@@ -44,9 +42,9 @@ public class ClientInfoProviderImpl
 
   private final ThreadLocal<String> userId = new ThreadLocal<>();
 
-  @Inject
+  @Autowired
   public ClientInfoProviderImpl(@Context final Provider<HttpServletRequest> httpRequestProvider) {
-    this.httpRequestProvider = checkNotNull(httpRequestProvider);
+    this.httpRequestProvider = requireNonNull(httpRequestProvider);
   }
 
   @Override
@@ -80,8 +78,8 @@ public class ClientInfoProviderImpl
 
   @Override
   public void setClientInfo(final String remoteIp, final String userId) {
-    this.remoteIp.set(checkNotNull(remoteIp));
-    this.userId.set(checkNotNull(userId));
+    this.remoteIp.set(requireNonNull(remoteIp));
+    this.userId.set(requireNonNull(userId));
   }
 
   @Override

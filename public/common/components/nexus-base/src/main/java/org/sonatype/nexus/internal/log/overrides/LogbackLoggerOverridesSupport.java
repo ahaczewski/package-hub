@@ -16,26 +16,29 @@ import java.io.BufferedWriter;
 import java.io.File;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Map.Entry;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.SAXParser;
 import javax.xml.parsers.SAXParserFactory;
 
-import org.sonatype.goodies.common.FileReplacer;
-import org.sonatype.nexus.common.app.ApplicationDirectories;
+import org.sonatype.nexus.common.io.FileReplacer;
+import org.sonatype.nexus.bootstrap.entrypoint.configuration.ApplicationDirectories;
 import org.sonatype.nexus.common.io.SafeXml;
 import org.sonatype.nexus.common.log.LoggerLevel;
 import org.sonatype.nexus.common.stateguard.StateGuardLifecycleSupport;
+import org.sonatype.nexus.internal.log.LogbackLevels;
 import org.sonatype.nexus.internal.log.LoggerOverrides;
 
-import ch.qos.logback.classic.Logger;
-import com.google.common.collect.Maps;
+import ch.qos.logback.classic.LoggerContext;
+import org.slf4j.ILoggerFactory;
+import org.slf4j.LoggerFactory;
 import org.xml.sax.Attributes;
 import org.xml.sax.SAXException;
 import org.xml.sax.helpers.DefaultHandler;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Support logback files operations for {@link LoggerOverrides}
@@ -48,12 +51,12 @@ public abstract class LogbackLoggerOverridesSupport
   private final File logbackFile;
 
   protected LogbackLoggerOverridesSupport(final ApplicationDirectories applicationDirectories) {
-    this(new File(checkNotNull(applicationDirectories)
+    this(new File(requireNonNull(applicationDirectories)
         .getWorkDirectory("etc/logback"), LOGBACK_OVERRIDES_FILENAME));
   }
 
   protected LogbackLoggerOverridesSupport(final File logbackFile) {
-    this.logbackFile = checkNotNull(logbackFile);
+    this.logbackFile = requireNonNull(logbackFile);
     log.info("File: {}", logbackFile);
   }
 
@@ -62,10 +65,31 @@ public abstract class LogbackLoggerOverridesSupport
   }
 
   /**
+   * Applies the given logger-level overrides directly to the live logback context. Each store calls this
+   * from its own lifecycle phase (when its persisted overrides are available), so no earlier-phase component
+   * has to load or apply a later-phase store's overrides on its behalf.
+   */
+  protected void applyToLogback(final Map<String, LoggerLevel> overrides) {
+    LoggerContext context = loggerContext();
+    overrides.forEach((name, level) -> context.getLogger(name).setLevel(LogbackLevels.convert(level)));
+  }
+
+  private static LoggerContext loggerContext() {
+    ILoggerFactory factory = LoggerFactory.getILoggerFactory();
+    if (factory instanceof LoggerContext) {
+      return (LoggerContext) factory;
+    }
+    // Nexus runs on Spring Boot with logback-classic as the SLF4J binding, so the factory is always a logback
+    // LoggerContext. Fail with a clear message if that ever stops being true rather than a bare ClassCastException.
+    throw new IllegalStateException(
+        "Expected the SLF4J binding to be logback, but found: " + factory.getClass().getName());
+  }
+
+  /**
    * Read logger levels from logback.xml formatted include file.
    */
   protected Map<String, LoggerLevel> readFromFile() throws Exception {
-    final Map<String, LoggerLevel> result = Maps.newHashMap();
+    final Map<String, LoggerLevel> result = new HashMap<>();
 
     SAXParserFactory parserFactory = SafeXml.newSaxParserFactory();
     parserFactory.setValidating(false);
@@ -82,9 +106,6 @@ public abstract class LogbackLoggerOverridesSupport
           final String qName,
           final Attributes attributes) throws SAXException
       {
-        // NOTE: ATM we are ignoring 'property' elements, this is needed for root, but is only needed
-        // NOTE: to persist as a property for use in top-level logback.xml file
-
         if ("logger".equals(localName)) {
           String name = attributes.getValue("name");
           String level = attributes.getValue("level");
@@ -116,12 +137,7 @@ public abstract class LogbackLoggerOverridesSupport
         out.write("<included>");
         out.newLine();
         for (Entry<String, LoggerLevel> entry : overrides.entrySet()) {
-          if (Logger.ROOT_LOGGER_NAME.equals(entry.getKey())) {
-            out.write(String.format("  <property name='root.level' value='%s'/>%n", entry.getValue()));
-          }
-          else {
-            out.write(String.format("  <logger name='%s' level='%s'/>%n", entry.getKey(), entry.getValue()));
-          }
+          out.write(String.format("  <logger name='%s' level='%s'/>%n", entry.getKey(), entry.getValue()));
         }
         out.write("</included>");
         out.newLine();

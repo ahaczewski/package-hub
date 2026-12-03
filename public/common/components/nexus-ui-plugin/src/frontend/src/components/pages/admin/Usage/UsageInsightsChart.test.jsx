@@ -36,7 +36,9 @@ jest.mock('@sonatype/react-shared-components', () => ({
       </button>
       {children}
     </div>
-  )
+  ),
+  NxWarningAlert: ({children}) => <div role="alert">{children}</div>,
+  NxErrorAlert: ({children}) => <div role="alert">{children}</div>
 }));
 jest.mock('@fortawesome/free-solid-svg-icons', () => ({
   faFilter: {}
@@ -45,8 +47,8 @@ jest.mock('./UsageInsightsChart.scss', () => ({}));
 jest.mock('@nivo/bar', () => ({
   ResponsiveBar: ({data, tooltip, colors, axisLeft, axisBottom}) => {
     // Test the colors function if provided
-    const storageColor = colors ? colors({id: 'storage'}) : null;
-    const egressColor = colors ? colors({id: 'egress'}) : null;
+    const storageColor = colors ? colors({id: 'Peak Storage'}) : null;
+    const egressColor = colors ? colors({id: 'Total Egress'}) : null;
 
     // Test axis format functions if provided
     const leftAxisFormatted = axisLeft?.format ? axisLeft.format(1000) : null;
@@ -57,7 +59,7 @@ jest.mock('@nivo/bar', () => ({
         <div data-testid="chart-data">{JSON.stringify(data)}</div>
         {tooltip && (
             <div data-testid="tooltip-function">
-              {tooltip({data: {metricDate: '2024-01-15', egress: 1000, storage: 2000}})}
+              {tooltip({data: {metricDate: '2024-01-15', 'Total Egress': 1000, 'Peak Storage': 2000}})}
             </div>
         )}
         {colors && (
@@ -108,9 +110,9 @@ describe('UsageInsightsChart', () => {
     mockState = {
       context: {
         combinedData: [
-          {metricDate: '2024-01-01', egress: 1000, storage: 500},
-          {metricDate: '2024-01-02', egress: 2000, storage: 1000},
-          {metricDate: '2024-01-03', egress: 1500, storage: 750}
+          {metricDate: '2024-01-01', egress: 1000, storage: 500, _available: {egress: true, storage: true}},
+          {metricDate: '2024-01-02', egress: 2000, storage: 1000, _available: {egress: true, storage: true}},
+          {metricDate: '2024-01-03', egress: 1500, storage: 750, _available: {egress: true, storage: true}}
         ],
         egressData: null,
         storageData: null,
@@ -177,7 +179,12 @@ describe('UsageInsightsChart', () => {
 
     const data = JSON.parse(chartData.textContent);
     expect(data).toHaveLength(3);
-    expect(data[0]).toEqual({metricDate: '2024-01-01', egress: 1000, storage: 500});
+    expect(data[0]).toEqual({
+      metricDate: '2024-01-01',
+      'Total Egress': 1000,
+      'Peak Storage': 500,
+      _available: {egress: true, storage: true}
+    });
   });
 
   it('initializes with useMachine without initial context', () => {
@@ -215,9 +222,9 @@ describe('UsageInsightsChart', () => {
 
   it('sorts data by date in ascending order', () => {
     mockState.context.combinedData = [
-      {metricDate: '2024-01-03', egress: 1500, storage: 750},
-      {metricDate: '2024-01-01', egress: 1000, storage: 500},
-      {metricDate: '2024-01-02', egress: 2000, storage: 1000}
+      {metricDate: '2024-01-03', egress: 1500, storage: 750, _available: {egress: true, storage: true}},
+      {metricDate: '2024-01-01', egress: 1000, storage: 500, _available: {egress: true, storage: true}},
+      {metricDate: '2024-01-02', egress: 2000, storage: 1000, _available: {egress: true, storage: true}}
     ];
     useMachine.mockReturnValue([mockState, mockSend]);
 
@@ -314,6 +321,78 @@ describe('UsageInsightsChart', () => {
 
     getMaxValueSpy.mockRestore();
     getScaleFactorSpy.mockRestore();
+  });
+
+  describe('Permission Error Handling', () => {
+    it('displays permission error alert when isPermissionError is true', () => {
+      mockState = {
+        context: {
+          ...mockState.context,
+          isPermissionError: true
+        }
+      };
+      useMachine.mockReturnValue([mockState, mockSend]);
+
+      render(<UsageInsightsChart />);
+
+      expect(screen.getByText('Insufficient Permissions: You need administrator privileges to view usage insights.')).toBeInTheDocument();
+    });
+
+    it('does not render chart when permission error occurs', () => {
+      mockState = {
+        context: {
+          ...mockState.context,
+          isPermissionError: true
+        }
+      };
+      useMachine.mockReturnValue([mockState, mockSend]);
+
+      render(<UsageInsightsChart />);
+
+      expect(screen.queryByTestId('responsive-bar')).not.toBeInTheDocument();
+    });
+
+    it('does not render dropdown when permission error occurs', () => {
+      mockState = {
+        context: {
+          ...mockState.context,
+          isPermissionError: true
+        }
+      };
+      useMachine.mockReturnValue([mockState, mockSend]);
+
+      render(<UsageInsightsChart />);
+
+      expect(screen.queryByRole('button', {name: /Jan 1st - Jan 31st/i})).not.toBeInTheDocument();
+    });
+
+    it('displays generic error alert when loadError is set', () => {
+      mockState = {
+        context: {
+          ...mockState.context,
+          loadError: 'Failed to load egress data: Network Error'
+        }
+      };
+      useMachine.mockReturnValue([mockState, mockSend]);
+
+      render(<UsageInsightsChart />);
+
+      expect(screen.getByText('Failed to load egress data: Network Error')).toBeInTheDocument();
+    });
+
+    it('does not render chart when loadError is set', () => {
+      mockState = {
+        context: {
+          ...mockState.context,
+          loadError: 'Failed to load storage data: Server Error'
+        }
+      };
+      useMachine.mockReturnValue([mockState, mockSend]);
+
+      render(<UsageInsightsChart />);
+
+      expect(screen.queryByTestId('responsive-bar')).not.toBeInTheDocument();
+    });
   });
 
   it('renders with correct CSS classes', () => {

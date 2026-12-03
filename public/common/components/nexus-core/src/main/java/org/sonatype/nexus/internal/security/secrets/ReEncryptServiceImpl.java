@@ -15,10 +15,7 @@ package org.sonatype.nexus.internal.security.secrets;
 import java.util.Optional;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.cooperation2.Cooperation2;
 import org.sonatype.nexus.common.cooperation2.Cooperation2Factory;
 import org.sonatype.nexus.common.db.DatabaseCheck;
@@ -36,8 +33,10 @@ import org.sonatype.nexus.scheduling.TaskScheduler;
 import org.sonatype.nexus.security.UserIdHelper;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.lang.String.format;
 import static org.sonatype.nexus.crypto.secrets.SecretsService.SECRETS_MIGRATION_VERSION;
 import org.springframework.stereotype.Component;
@@ -46,11 +45,11 @@ import org.springframework.stereotype.Component;
  * Implementation of {@link ReEncryptService}. It schedules a re-encryption task if one is not already running.
  */
 @Component
-@Singleton
 public class ReEncryptServiceImpl
-    extends ComponentSupport
     implements ReEncryptService
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final String KEY_NOT_FOUND_ERR_MSG =
       "Key id '%s' not found. Check secrets configuration, make sure the file and key id exists.";
 
@@ -66,7 +65,7 @@ public class ReEncryptServiceImpl
 
   private final Cooperation2 cooperation;
 
-  @Inject
+  @Autowired
   public ReEncryptServiceImpl(
       final KeyAccessValidator keyAccessValidator,
       final EncryptionKeyValidator encryptionKeyValidator,
@@ -76,12 +75,12 @@ public class ReEncryptServiceImpl
       final Cooperation2Factory cooperationFactory,
       @Value("${nexus.secrets.cooperation.enabled:true}") final boolean cooperationEnabled)
   {
-    this.keyAccessValidator = checkNotNull(keyAccessValidator);
-    this.encryptionKeyValidator = checkNotNull(encryptionKeyValidator);
-    this.taskScheduler = checkNotNull(taskScheduler);
-    this.eventManager = checkNotNull(eventManager);
-    this.databaseCheck = checkNotNull(databaseCheck);
-    this.cooperation = checkNotNull(cooperationFactory).configure()
+    this.keyAccessValidator = requireNonNull(keyAccessValidator);
+    this.encryptionKeyValidator = requireNonNull(encryptionKeyValidator);
+    this.taskScheduler = requireNonNull(taskScheduler);
+    this.eventManager = requireNonNull(eventManager);
+    this.databaseCheck = requireNonNull(databaseCheck);
+    this.cooperation = requireNonNull(cooperationFactory).configure()
         .enabled(cooperationEnabled)
         .build("re-encrypt-task");
   }

@@ -21,7 +21,7 @@ import org.sonatype.nexus.internal.security.apikey.ApiKeyInternal;
 
 import org.apache.shiro.subject.PrincipalCollection;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * An {@link ApiKeyInternal} data for use with {@link ApiKeyStoreV2Impl}
@@ -41,6 +41,10 @@ public class ApiKeyV2Data
 
   private OffsetDateTime created;
 
+  private String createdByUserId;
+
+  private String createdByRealm;
+
   ApiKeyV2Data() {
   }
 
@@ -51,12 +55,26 @@ public class ApiKeyV2Data
       final Secret secret,
       @Nullable final OffsetDateTime created)
   {
-    this.domain = checkNotNull(domain);
-    this.principals = checkNotNull(principals);
+    this(domain, principals, accessKey, secret, created, null, null);
+  }
+
+  ApiKeyV2Data(
+      final String domain,
+      final PrincipalCollection principals,
+      final String accessKey,
+      final Secret secret,
+      @Nullable final OffsetDateTime created,
+      @Nullable final String createdByUserId,
+      @Nullable final String createdByRealm)
+  {
+    this.domain = requireNonNull(domain);
+    this.principals = requireNonNull(principals);
     this.username = principals.getPrimaryPrincipal().toString();
-    this.accessKey = checkNotNull(accessKey);
-    this.secret = checkNotNull(secret);
+    this.accessKey = requireNonNull(accessKey);
+    this.secret = requireNonNull(secret);
     this.created = created;
+    this.createdByUserId = createdByUserId;
+    this.createdByRealm = createdByRealm;
   }
 
   public String getAccessKey() {
@@ -99,7 +117,7 @@ public class ApiKeyV2Data
   }
 
   public void setAccessKey(final String accessKey) {
-    this.accessKey = checkNotNull(accessKey);
+    this.accessKey = requireNonNull(accessKey);
   }
 
   @Override
@@ -114,11 +132,27 @@ public class ApiKeyV2Data
 
   @Override
   public void setPrincipals(final PrincipalCollection principals) {
-    this.principals = checkNotNull(principals);
+    this.principals = requireNonNull(principals);
     this.username = principals.getPrimaryPrincipal().toString();
   }
 
   public void setSecret(final Secret secret) {
     this.secret = secret;
+  }
+
+  public String getCreatedByUserId() {
+    return createdByUserId;
+  }
+
+  public void setCreatedByUserId(final String createdByUserId) {
+    this.createdByUserId = createdByUserId;
+  }
+
+  public String getCreatedByRealm() {
+    return createdByRealm;
+  }
+
+  public void setCreatedByRealm(final String createdByRealm) {
+    this.createdByRealm = createdByRealm;
   }
 }

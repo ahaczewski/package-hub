@@ -17,7 +17,16 @@
 export default {
   IQ: {
     ROOT: 'admin.iq',
+    CONNECTED: 'admin.iqconnected',
     TITLE: 'IQ Server',
+    SONATYPE_LIFECYCLE: {
+      ROOT: 'admin.sonatypelifecycle',
+      TITLE: 'Sonatype Lifecycle',
+    },
+    HOSTED_REPOS_EVAL: {
+      ROOT: 'admin.hostedreposeval',
+      TITLE: 'Hosted Repositories Evaluation',
+    },
   },
   DIRECTORY: 'admin',
   REPOSITORY: {
@@ -41,6 +50,10 @@ export default {
     PROPRIETARY: {
       ROOT: 'admin.repository.proprietary',
       TITLE: 'Proprietary Repositories',
+    },
+    GLOBAL_DISTRIBUTION: {
+      ROOT: 'admin.repository.globaldistribution',
+      TITLE: 'Global Distribution',
     },
     SELECTORS: {
       ROOT: 'admin.repository.selectors',
@@ -114,6 +127,10 @@ export default {
       ROOT: 'admin.security.usertoken',
       TITLE: 'User Tokens',
     },
+    SERVICE_ACCOUNT_TOKENS: {
+      ROOT: 'admin.security.serviceaccounttokens',
+      TITLE: 'Service Account Tokens',
+    },
   },
   SYSTEM: {
     DIRECTORY: 'admin.system',
@@ -142,9 +159,9 @@ export default {
       ROOT: 'admin.system.nodes',
       TITLE: 'Nodes',
     },
-    UPGRADE: {
-      ROOT: 'admin.system.upgrade',
-      TITLE: 'Upgrade',
+    PREVIEWUI: {
+      ROOT: 'admin.system.previewui',
+      TITLE: 'Nexus One UI',
     },
   },
   SUPPORT: {
@@ -164,6 +181,10 @@ export default {
       LIST: 'admin.support.logging.list',
       CREATE: 'admin.support.logging.create',
       EDIT: 'admin.support.logging.edit',
+    },
+    RECOVERY: {
+      ROOT: 'admin.support.recovery',
+      TITLE: 'Recovery Mode',
     },
     STATUS: {
       ROOT: 'admin.support.status',

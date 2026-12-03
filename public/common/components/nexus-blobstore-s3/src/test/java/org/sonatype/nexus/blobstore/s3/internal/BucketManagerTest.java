@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
 
-import org.sonatype.goodies.testsupport.Test5Support;
 import org.sonatype.nexus.blobstore.MockBlobStoreConfiguration;
 import org.sonatype.nexus.blobstore.api.BlobStoreConfiguration;
 import org.sonatype.nexus.blobstore.api.BlobStoreException;
@@ -26,6 +25,8 @@ import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.junit.jupiter.MockitoExtension;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.S3Exception;
@@ -35,6 +36,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -50,8 +52,8 @@ import static org.sonatype.nexus.blobstore.s3.internal.S3BlobStoreException.INSU
 /**
  * {@link BucketManager} tests.
  */
+@ExtendWith(MockitoExtension.class)
 class BucketManagerTest
-    extends Test5Support
 {
   @Mock
   private EncryptingS3Client s3;
@@ -66,7 +68,7 @@ class BucketManagerTest
 
   @BeforeEach
   void setup() throws Exception {
-    lenient().when(cacheService.validate(anyString()))
+    lenient().when(cacheService.validate(any(), any(), anyString()))
         .thenReturn(
             new BucketValidationResult(true, true));
     underTest = new BucketManager(cacheService, List.of(bucketOperations));
@@ -131,7 +133,7 @@ class BucketManagerTest
         AwsErrorDetails.builder()
             .errorCode(ACCESS_DENIED_CODE)
             .build());
-    when(cacheService.validate(anyString())).thenReturn(
+    when(cacheService.validate(any(), any(), anyString())).thenReturn(
         new BucketValidationResult(false, true));
     when(s3.createBucket(anyString())).thenThrow(s3Exception);
 
@@ -153,7 +155,7 @@ class BucketManagerTest
         AwsErrorDetails.builder()
             .errorCode("Some_Unexpected_Code")
             .build());
-    when(cacheService.validate(anyString())).thenReturn(
+    when(cacheService.validate(any(), any(), anyString())).thenReturn(
         new BucketValidationResult(false, true));
     when(s3.createBucket(anyString())).thenThrow(s3Exception);
 
@@ -173,7 +175,7 @@ class BucketManagerTest
     S3Exception s3Exception = mock(S3Exception.class);
 
     ExecutionException executionException = new ExecutionException(s3Exception);
-    when(cacheService.validate(anyString())).thenThrow(executionException);
+    when(cacheService.validate(any(), any(), anyString())).thenThrow(executionException);
 
     Map<String, Map<String, Object>> cfgAttributes = ImmutableMap.of(CONFIG_KEY,
         ImmutableMap.of(BUCKET_KEY, bucketName));
@@ -195,7 +197,7 @@ class BucketManagerTest
     cfg.setAttributes(cfgAttributes);
     underTest.setS3(s3);
 
-    when(cacheService.validate(anyString())).thenReturn(
+    when(cacheService.validate(any(), any(), anyString())).thenReturn(
         new BucketValidationResult(true, false));
 
     Exception ex = assertThrows(S3BlobStoreException.class, () -> underTest.prepareStorageLocation(cfg));

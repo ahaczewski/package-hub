@@ -26,9 +26,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.blobstore.api.BlobStoreException;
 import org.sonatype.nexus.blobstore.s3.internal.ProducerConsumerUploader.ChunkReader.Chunk;
 import org.sonatype.nexus.common.app.ManagedLifecycle;
@@ -54,9 +52,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.base.Preconditions.checkNotNull;
 import static java.lang.Integer.MIN_VALUE;
 import static java.lang.String.format;
+import static java.util.Objects.requireNonNull;
 import static java.util.Optional.empty;
 import static java.util.Optional.of;
 import static java.util.concurrent.Executors.newFixedThreadPool;
@@ -72,7 +70,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
  * @since 3.28
  */
 @ConditionalOnProperty(name = "nexus.s3.uploaderName", havingValue = "producerConsumerUploader", matchIfMissing = true)
-@Singleton
 @ManagedObject
 @ManagedLifecycle(phase = STORAGE)
 @Component
@@ -101,7 +98,7 @@ public class ProducerConsumerUploader
 
   private ExecutorService executorService;
 
-  @Inject
+  @Autowired
   public ProducerConsumerUploader(
       @Value("${nexus.s3.producerConsumerUploader.chunksize:10485760}") final int chunkSize,
       @Value("${nexus.s3.producerConsumerUploader.parallelism:0}") final int numberOfThreads,
@@ -298,8 +295,8 @@ public class ProducerConsumerUploader
         final Timer readTimer)
     {
       this.counter = new AtomicInteger(1);
-      this.input = checkNotNull(input);
-      this.readChunk = checkNotNull(readTimer);
+      this.input = requireNonNull(input);
+      this.readChunk = requireNonNull(readTimer);
     }
 
     synchronized Optional<Chunk> readChunk(final int size) throws IOException {

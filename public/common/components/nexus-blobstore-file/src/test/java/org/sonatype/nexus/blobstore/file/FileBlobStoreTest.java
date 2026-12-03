@@ -40,9 +40,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.blobstore.BlobIdLocationResolver;
-import org.sonatype.nexus.blobstore.BlobStoreReconciliationLogger;
 import org.sonatype.nexus.blobstore.DateBasedLocationStrategy;
 import org.sonatype.nexus.blobstore.MockBlobStoreConfiguration;
 import org.sonatype.nexus.blobstore.api.Blob;
@@ -58,7 +56,8 @@ import org.sonatype.nexus.blobstore.file.internal.FileOperations;
 import org.sonatype.nexus.blobstore.file.internal.SimpleFileOperations;
 import org.sonatype.nexus.blobstore.file.internal.datastore.metrics.DatastoreFileBlobStoreMetricsService;
 import org.sonatype.nexus.blobstore.quota.BlobStoreQuotaUsageChecker;
-import org.sonatype.nexus.common.app.ApplicationDirectories;
+import org.sonatype.nexus.bootstrap.entrypoint.configuration.ApplicationDirectories;
+import org.sonatype.nexus.bootstrap.entrypoint.configuration.DirectoryHelper;
 import org.sonatype.nexus.common.log.DryRunPrefix;
 import org.sonatype.nexus.common.node.NodeAccess;
 import org.sonatype.nexus.common.property.PropertiesFile;
@@ -66,18 +65,25 @@ import org.sonatype.nexus.common.time.UTC;
 import org.sonatype.nexus.scheduling.CancelableHelper;
 import org.sonatype.nexus.scheduling.TaskInterruptedException;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.google.common.cache.LoadingCache;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.hash.HashCode;
 import com.squareup.tape.QueueFile;
 import org.joda.time.DateTime;
 import org.junit.After;
+import org.slf4j.LoggerFactory;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import org.junit.runner.RunWith;
 import org.mockito.Mock;
 import org.mockito.Spy;
+import org.mockito.junit.MockitoJUnitRunner;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.nio.file.Files.write;
@@ -105,8 +111,9 @@ import static org.sonatype.nexus.blobstore.api.BlobStore.CREATED_BY_HEADER;
 /**
  * Tests {@link FileBlobStore}.
  */
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class FileBlobStoreTest
-    extends TestSupport
+
 {
   private static final byte[] VALID_BLOB_STORE_PROPERTIES = ("@BlobStore.created-by = admin\n" +
       "size = 40\n" +
@@ -118,15 +125,15 @@ public class FileBlobStoreTest
 
   private static final byte[] EMPTY_BLOB_STORE_PROPERTIES = "".getBytes(StandardCharsets.ISO_8859_1);
 
-  private static final String RECONCILIATION = "reconciliation";
-
   private AtomicBoolean cancelled = new AtomicBoolean(false);
+
+  private final DirectoryHelper directoryHelper = new DirectoryHelper();
 
   @Mock
   private BlobIdLocationResolver blobIdLocationResolver;
 
   @Spy
-  private FileOperations fileOperations = new SimpleFileOperations();
+  private FileOperations fileOperations = new SimpleFileOperations(directoryHelper);
 
   @Mock
   private ApplicationDirectories appDirs;
@@ -161,9 +168,6 @@ public class FileBlobStoreTest
   @Mock
   DryRunPrefix dryRunPrefix;
 
-  @Mock
-  BlobStoreReconciliationLogger reconciliationLogger;
-
   public static final ImmutableMap<String, String> TEST_HEADERS = ImmutableMap.of(
       CREATED_BY_HEADER, "test",
       BLOB_NAME_HEADER, "test/randomData.bin");
@@ -182,7 +186,7 @@ public class FileBlobStoreTest
     CancelableHelper.set(cancelled);
     when(nodeAccess.getId()).thenReturn("test");
     when(dryRunPrefix.get()).thenReturn("");
-    when(appDirs.getWorkDirectory(any())).thenReturn(util.createTempDir());
+    when(appDirs.getWorkDirectory(any())).thenReturn(temporaryFolder.newFolder());
     when(attributes.isDeleted()).thenReturn(true);
 
     Properties properties = new Properties();
@@ -198,9 +202,9 @@ public class FileBlobStoreTest
 
     configuration.setAttributes(attributes);
 
-    underTest = new FileBlobStore(util.createTempDir().toPath(), blobIdLocationResolver, fileOperations, metrics,
-        configuration, appDirs, nodeAccess, dryRunPrefix, reconciliationLogger, 0L, blobStoreQuotaUsageChecker,
-        fileBlobDeletionIndex);
+    underTest = new FileBlobStore(temporaryFolder.newFolder().toPath(), blobIdLocationResolver, fileOperations, appDirs,
+        directoryHelper, metrics, configuration, nodeAccess, dryRunPrefix, 0L,
+        blobStoreQuotaUsageChecker, fileBlobDeletionIndex);
 
     when(loadingCache.getUnchecked(any())).thenReturn(underTest.new FileBlob(new BlobId("fakeid")));
 
@@ -244,14 +248,12 @@ public class FileBlobStoreTest
   @Test
   public void impossibleHardLinkThrowsBlobStoreException() throws Exception {
 
-    Path path = util.createTempFile().toPath();
+    Path path = temporaryFolder.newFile().toPath();
 
     doThrow(new FileSystemException(null)).when(fileOperations).hardLink(any(), any());
 
     assertThrows(BlobStoreException.class,
         () -> underTest.create(path, TEST_HEADERS, 0, HashCode.fromString("da39a3ee5e6b4b0d3255bfef95601890afd80709")));
-
-    verifyNoInteractions(reconciliationLogger);
   }
 
   @Test
@@ -259,28 +261,25 @@ public class FileBlobStoreTest
 
     long size = 100L;
     HashCode sha1 = HashCode.fromString("356a192b7913b04c54574d18c28d46e6395428ab");
-    Path path = util.createTempFile().toPath();
+    Path path = temporaryFolder.newFile().toPath();
 
     Blob blob = underTest.create(path, TEST_HEADERS, size, sha1);
 
     assertThat(blob.getMetrics().getContentSize(), is(size));
     assertThat(blob.getMetrics().getSha1Hash(), is("356a192b7913b04c54574d18c28d46e6395428ab"));
-    verify(reconciliationLogger).logBlobCreated(eq(underTest.getAbsoluteBlobDir().resolve(RECONCILIATION)), any());
   }
 
   @Test
   public void blobIdCollisionCausesRetry() throws Exception {
     long size = 100L;
     HashCode sha1 = HashCode.fromString("356a192b7913b04c54574d18c28d46e6395428ab");
-    Path path = util.createTempFile().toPath();
+    Path path = temporaryFolder.newFile().toPath();
 
     doReturn(true, true, true, false).when(fileOperations).exists(any());
 
     underTest.create(path, TEST_HEADERS, size, sha1);
 
     verify(fileOperations, times(4)).exists(any());
-    verify(reconciliationLogger, times(1))
-        .logBlobCreated(eq(underTest.getAbsoluteBlobDir().resolve(RECONCILIATION)), any());
   }
 
   @Test
@@ -289,7 +288,7 @@ public class FileBlobStoreTest
     long size = 100L;
     HashCode sha1 = HashCode.fromString("356a192b7913b04c54574d18c28d46e6395428ab");
 
-    Path path = util.createTempFile().toPath();
+    Path path = temporaryFolder.newFile().toPath();
 
     doReturn(true).when(fileOperations).exists(any());
 
@@ -678,7 +677,7 @@ public class FileBlobStoreTest
     assertThat(underTest.isOwner(blob), is(true));
   }
 
-  private TestFileBlobStore createFixture() {
+  private TestFileBlobStore createFixture() throws IOException {
     BlobStoreConfiguration configuration = new MockBlobStoreConfiguration();
 
     Map<String, Map<String, Object>> attributes1 = new HashMap<>();
@@ -689,8 +688,9 @@ public class FileBlobStoreTest
     configuration.setAttributes(attributes1);
 
     TestFileBlobStore underTest = spy(new TestFileBlobStore(
-        util.createTempDir().toPath(), blobIdLocationResolver, fileOperations, metrics, configuration, appDirs,
-        nodeAccess, dryRunPrefix, reconciliationLogger, 0L, blobStoreQuotaUsageChecker, fileBlobDeletionIndex));
+        temporaryFolder.newFolder().toPath(), blobIdLocationResolver, fileOperations, appDirs, directoryHelper, metrics,
+        configuration, nodeAccess, dryRunPrefix, 0L, blobStoreQuotaUsageChecker,
+        fileBlobDeletionIndex));
 
     underTest.init(configuration);
     try {
@@ -711,9 +711,9 @@ public class FileBlobStoreTest
   }
 
   private FileBlobStore createBlobStore(final BlobStoreConfiguration configuration) throws Exception {
-    FileBlobStore blobstore = new FileBlobStore(util.createTempDir().toPath(), blobIdLocationResolver, fileOperations,
-        metrics, configuration, appDirs, nodeAccess, dryRunPrefix, reconciliationLogger, 0L, blobStoreQuotaUsageChecker,
-        fileBlobDeletionIndex);
+    FileBlobStore blobstore = new FileBlobStore(temporaryFolder.newFolder().toPath(), blobIdLocationResolver,
+        fileOperations, appDirs, directoryHelper, metrics, configuration, nodeAccess, dryRunPrefix,
+        0L, blobStoreQuotaUsageChecker, fileBlobDeletionIndex);
     blobstore.init(configuration);
     blobstore.setLiveBlobs(loadingCache);
     blobstore.start();
@@ -729,25 +729,30 @@ public class FileBlobStoreTest
         final Path root,
         final BlobIdLocationResolver blobIdLocationResolver,
         final FileOperations fileOperations,
+        final ApplicationDirectories appDirs,
+        final DirectoryHelper directoryHelper,
         final DatastoreFileBlobStoreMetricsService metrics,
         final BlobStoreConfiguration configuration,
-        final ApplicationDirectories appDirs,
         final NodeAccess nodeAccess,
         final DryRunPrefix dryRunPrefix,
-        final BlobStoreReconciliationLogger reconciliationLogger,
         final long blobStoreQuota,
         final BlobStoreQuotaUsageChecker blobStoreQuotaUsageChecker,
         final FileBlobDeletionIndex fileBlobDeletionIndex)
     {
-      super(root, blobIdLocationResolver, fileOperations, metrics, configuration, appDirs, nodeAccess, dryRunPrefix,
-          reconciliationLogger, blobStoreQuota, blobStoreQuotaUsageChecker, fileBlobDeletionIndex);
+      super(root, blobIdLocationResolver, fileOperations, appDirs, directoryHelper, metrics, configuration, nodeAccess,
+          dryRunPrefix, blobStoreQuota, blobStoreQuotaUsageChecker, fileBlobDeletionIndex);
     }
   }
 
   @Test
-  public void testGet_RetriesForSoftDeletedBlobWhenIncludeDeletedIsTrue() {
+  public void testGet_RetriesForSoftDeletedBlobWhenIncludeDeletedIsTrue() throws Exception {
     // Given
     BlobId blobId = new BlobId("soft-deleted-blob");
+
+    // Create dummy file for this blob ID so Files.exists() check passes
+    Path blobPath = fullPath.resolve(blobId.asUniqueString() + ".bytes");
+    Files.createDirectories(blobPath.getParent());
+    Files.write(blobPath, "dummy content".getBytes());
 
     // Mock a stale blob that fails refresh on first attempt, then succeeds
     FileBlobStore.FileBlob staleBlob = mock(FileBlobStore.FileBlob.class);
@@ -781,10 +786,15 @@ public class FileBlobStoreTest
   }
 
   @Test
-  public void testGet_ExhaustsAllRetries() {
+  public void testGet_ExhaustsAllRetries() throws Exception {
     // Given
     underTest.setRetryConfiguration(3, 25);
     BlobId blobId = new BlobId("exhausted-retry-blob");
+
+    // Create dummy file for this blob ID so Files.exists() check passes
+    Path blobPath = fullPath.resolve(blobId.asUniqueString() + ".bytes");
+    Files.createDirectories(blobPath.getParent());
+    Files.write(blobPath, "dummy content".getBytes());
 
     // Mock a stale blob that consistently fails to refresh
     FileBlobStore.FileBlob staleBlob = mock(FileBlobStore.FileBlob.class);
@@ -808,9 +818,14 @@ public class FileBlobStoreTest
   }
 
   @Test
-  public void testGet_IOExceptionDuringBlobAttributesLoad() {
+  public void testGet_IOExceptionDuringBlobAttributesLoad() throws Exception {
     // Given
     BlobId blobId = new BlobId("io-exception-blob");
+
+    // Create dummy file for this blob ID so Files.exists() check passes
+    Path blobPath = fullPath.resolve(blobId.asUniqueString() + ".bytes");
+    Files.createDirectories(blobPath.getParent());
+    Files.write(blobPath, "dummy content".getBytes());
 
     // Mock a stale blob that fails refresh on first attempt, then succeeds
     FileBlobStore.FileBlob staleBlob = mock(FileBlobStore.FileBlob.class);
@@ -844,9 +859,14 @@ public class FileBlobStoreTest
   }
 
   @Test
-  public void testGet_FirstAttemptSucceedsNoRetries() {
+  public void testGet_FirstAttemptSucceedsNoRetries() throws Exception {
     // Given
     BlobId blobId = new BlobId("first-success-blob");
+
+    // Create dummy file for this blob ID so Files.exists() check passes
+    Path blobPath = fullPath.resolve(blobId.asUniqueString() + ".bytes");
+    Files.createDirectories(blobPath.getParent());
+    Files.write(blobPath, "dummy content".getBytes());
 
     // Mock a non-stale blob that will succeed immediately
     FileBlobStore.FileBlob fileBlob = mock(FileBlobStore.FileBlob.class);
@@ -950,6 +970,103 @@ public class FileBlobStoreTest
 
     verify(fileBlobAttributes, times(1)).updateFrom(blobAttributes);
     verify(fileBlobAttributes, times(1)).store();
+  }
+
+  @Test
+  public void testSetBlobAttributes_HandlesNoSuchFileExceptionGracefully() throws Exception {
+    // Test for NEXUS-51247: NoSuchFileException during concurrent writes should not log ERROR
+    BlobId blobId = new BlobId("concurrent-write-blob");
+    BlobAttributes blobAttributes = mock(BlobAttributes.class);
+    FileBlobAttributes fileBlobAttributes = mock(FileBlobAttributes.class);
+
+    FileBlobStore spyUnderTest = spy(underTest);
+    when(spyUnderTest.getFileBlobAttributes(blobId)).thenReturn(fileBlobAttributes);
+    doThrow(new java.nio.file.NoSuchFileException("blob.properties")).when(fileBlobAttributes).store();
+
+    // Should not throw exception, should return gracefully
+    spyUnderTest.setBlobAttributes(blobId, blobAttributes);
+
+    // Verify it attempted to update but didn't retry (returned early due to race condition)
+    verify(fileBlobAttributes, times(1)).updateFrom(blobAttributes);
+    verify(fileBlobAttributes, times(1)).store();
+  }
+
+  @Test
+  public void testGetBlobAttributesWithException_FileNotFoundReturnNullNotError() throws Exception {
+    Logger logger = (Logger) LoggerFactory.getLogger(FileBlobStore.class);
+    ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+    listAppender.start();
+    logger.addAppender(listAppender);
+    try {
+      BlobId blobId = new BlobId("concurrent-read-blob");
+      FileBlobAttributes fileBlobAttributes = mock(FileBlobAttributes.class);
+      doThrow(new java.io.FileNotFoundException("blob.properties (No such file or directory)"))
+          .when(fileBlobAttributes)
+          .load();
+
+      FileBlobStore spyUnderTest = spy(underTest);
+      doReturn(fileBlobAttributes).when(spyUnderTest).newFileBlobAttributes(any());
+
+      BlobAttributes result = spyUnderTest.getBlobAttributesWithException(blobId);
+
+      assertNull(result);
+      verify(fileBlobAttributes, times(1)).load();
+      assertThat(listAppender.list.stream().anyMatch(e -> e.getLevel() == Level.ERROR), is(false));
+    }
+    finally {
+      logger.detachAppender(listAppender);
+    }
+  }
+
+  @Test
+  public void testGetBlobAttributesWithException_NoSuchFileReturnNullNotError() throws Exception {
+    Logger logger = (Logger) LoggerFactory.getLogger(FileBlobStore.class);
+    ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+    listAppender.start();
+    logger.addAppender(listAppender);
+    try {
+      BlobId blobId = new BlobId("concurrent-read-no-such-file");
+      FileBlobAttributes fileBlobAttributes = mock(FileBlobAttributes.class);
+      doThrow(new java.nio.file.NoSuchFileException("blob.properties"))
+          .when(fileBlobAttributes)
+          .load();
+
+      FileBlobStore spyUnderTest = spy(underTest);
+      doReturn(fileBlobAttributes).when(spyUnderTest).newFileBlobAttributes(any());
+
+      BlobAttributes result = spyUnderTest.getBlobAttributesWithException(blobId);
+
+      assertNull(result);
+      verify(fileBlobAttributes, times(1)).load();
+      assertThat(listAppender.list.stream().anyMatch(e -> e.getLevel() == Level.ERROR), is(false));
+    }
+    finally {
+      logger.detachAppender(listAppender);
+    }
+  }
+
+  @Test
+  public void testGetBlobAttributesWithException_OtherIOExceptionThrowsBlobStoreException() throws Exception {
+    Logger logger = (Logger) LoggerFactory.getLogger(FileBlobStore.class);
+    ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+    listAppender.start();
+    logger.addAppender(listAppender);
+    try {
+      BlobId blobId = new BlobId("corrupt-blob");
+      FileBlobAttributes fileBlobAttributes = mock(FileBlobAttributes.class);
+      doThrow(new IOException("Disk read error"))
+          .when(fileBlobAttributes)
+          .load();
+
+      FileBlobStore spyUnderTest = spy(underTest);
+      doReturn(fileBlobAttributes).when(spyUnderTest).newFileBlobAttributes(any());
+
+      assertThrows(BlobStoreException.class, () -> spyUnderTest.getBlobAttributesWithException(blobId));
+      assertThat(listAppender.list.stream().anyMatch(e -> e.getLevel() == Level.ERROR), is(true));
+    }
+    finally {
+      logger.detachAppender(listAppender);
+    }
   }
 
   @Test
@@ -1463,4 +1580,87 @@ public class FileBlobStoreTest
     assertThat(blob.getId().getBlobCreatedRef().isAfter(now.minusMinutes(1)), is(true));
     assertThat(blob.getId().getBlobCreatedRef().isBefore(now.plusSeconds(5)), is(true));
   }
+
+  @Test
+  public void testGet_blobNotInFileStore_returnsNull() throws Exception {
+    BlobId blobId = new BlobId(UUID.randomUUID().toString());
+
+    Blob result = underTest.get(blobId, false);
+
+    // Verify null is returned (triggers fallback in FluentAssetImpl)
+    assertThat(result, is(nullValue()));
+  }
+
+  /**
+   * Test that get() works normally when blob exists in file blob store.
+   */
+  @Test
+  public void testGet_blobExistsInFileStore_returnsBlob() throws Exception {
+    // Create a real blob
+    byte[] content = "test content".getBytes(UTF_8);
+    Map<String, String> headers = ImmutableMap.of(
+        BLOB_NAME_HEADER, "test",
+        CREATED_BY_HEADER, "test");
+
+    Blob createdBlob = underTest.create(new ByteArrayInputStream(content), headers);
+    BlobId blobId = createdBlob.getId();
+
+    Blob result = underTest.get(blobId, false);
+
+    // Verify blob is returned (not null)
+    assertThat(result, is(notNullValue()));
+    assertThat(result.getId(), is(blobId));
+    assertThat(result.getInputStream(), is(notNullValue()));
+    assertThat(result.getMetrics(), is(notNullValue()));
+    assertThat(result.getMetrics().getContentSize(), is((long) content.length));
+  }
+
+  /**
+   * NEXUS-51514: a single blob deletion failure during compaction must not abort the entire run.
+   */
+  @Test
+  public void testCompact_continuesPastSingleDeleteFailure_NEXUS_51514() throws Exception {
+    BlobId blobId1 = new BlobId(UUID.randomUUID().toString());
+    BlobId blobId2 = new BlobId(UUID.randomUUID().toString());
+    BlobId blobId3 = new BlobId(UUID.randomUUID().toString());
+
+    // Create .bytes files so deleteHard returns true for blob1 and blob3
+    Path blob1Bytes = fullPath.resolve(blobId1.asUniqueString() + ".bytes");
+    Path blob3Bytes = fullPath.resolve(blobId3.asUniqueString() + ".bytes");
+    Files.createFile(blob1Bytes);
+    Files.createFile(blob3Bytes);
+
+    // blob2: create files and make the .bytes deletion throw
+    Path blob2Bytes = fullPath.resolve(blobId2.asUniqueString() + ".bytes");
+    Files.createFile(blob2Bytes);
+    doThrow(new IOException("Permission denied")).when(fileOperations).delete(blob2Bytes);
+
+    when(fileBlobDeletionIndex.count(any(OffsetDateTime.class))).thenReturn(3);
+    when(fileBlobDeletionIndex.getRecordsBefore(any(OffsetDateTime.class)))
+        .thenReturn(Stream.of(blobId1, blobId2, blobId3));
+
+    underTest.compact(null, Duration.ZERO);
+
+    // blob1 and blob3 were hard-deleted successfully
+    verify(fileBlobDeletionIndex).deleteRecord(blobId1);
+    verify(fileBlobDeletionIndex).deleteRecord(blobId3);
+
+    // blob2 failed — its record stays in the index for retry
+    verify(fileBlobDeletionIndex, never()).deleteRecord(blobId2);
+  }
+
+  @Test
+  public void testCompact_taskCancellationPropagatesDuringBlobDeletion() throws Exception {
+    BlobId blobId = new BlobId(UUID.randomUUID().toString());
+
+    when(fileBlobDeletionIndex.count(any(OffsetDateTime.class))).thenReturn(1);
+    when(fileBlobDeletionIndex.getRecordsBefore(any(OffsetDateTime.class)))
+        .thenReturn(Stream.of(blobId));
+
+    cancelled.set(true);
+
+    assertThrows(TaskInterruptedException.class,
+        () -> underTest.compact(null, Duration.ZERO));
+  }
+
 }

@@ -14,11 +14,10 @@ package org.sonatype.nexus.security.privilege;
 
 import java.util.List;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 
-import org.sonatype.goodies.i18n.I18N;
-import org.sonatype.goodies.i18n.MessageBundle;
+import org.sonatype.nexus.common.i18n.I18N;
+import org.sonatype.nexus.common.i18n.MessageBundle;
 import org.sonatype.nexus.formfields.FormField;
 import org.sonatype.nexus.formfields.SetOfCheckboxesFormField;
 import org.sonatype.nexus.formfields.StringTextFormField;
@@ -28,12 +27,10 @@ import org.sonatype.nexus.security.privilege.rest.ApiPrivilegeApplication;
 import org.sonatype.nexus.security.privilege.rest.ApiPrivilegeApplicationRequest;
 import org.sonatype.nexus.security.privilege.rest.PrivilegeAction;
 
-import com.google.common.base.Joiner;
-import com.google.common.collect.ImmutableList;
 import org.apache.shiro.authz.Permission;
 import org.springframework.beans.factory.annotation.Value;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.app.FeatureFlags.REACT_PRIVILEGES_NAMED_VALUE;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -46,7 +43,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
  */
 @Component
 @Qualifier(ApplicationPrivilegeDescriptor.TYPE)
-@Singleton
 public class ApplicationPrivilegeDescriptor
     extends PrivilegeDescriptorSupport<ApiPrivilegeApplication, ApiPrivilegeApplicationRequest>
 {
@@ -86,12 +82,12 @@ public class ApplicationPrivilegeDescriptor
 
   private static final String P_OPTIONS = "options";
 
-  @Inject
+  @Autowired
   public ApplicationPrivilegeDescriptor(
       @Value(REACT_PRIVILEGES_NAMED_VALUE) final boolean isReactPrivileges)
   {
     super(TYPE);
-    this.formFields = ImmutableList.of(
+    this.formFields = List.of(
         new StringTextFormField(
             P_DOMAIN,
             messages.domain(),
@@ -114,7 +110,7 @@ public class ApplicationPrivilegeDescriptor
 
   @Override
   public Permission createPermission(final CPrivilege privilege) {
-    checkNotNull(privilege);
+    requireNonNull(privilege);
     String domain = readProperty(privilege, P_DOMAIN, ALL);
     List<String> actions = readListProperty(privilege, P_ACTIONS, ALL);
     return new ApplicationPermission(domain, actions);
@@ -135,7 +131,7 @@ public class ApplicationPrivilegeDescriptor
   //
 
   public static String id(final String domain, final String... actions) {
-    return String.format("%s-%s", domain, Joiner.on(',').join(actions));
+    return String.format("%s-%s", domain, String.join(",", actions));
   }
 
   public static CPrivilege privilege(final String domain, final String... actions) {

@@ -15,7 +15,7 @@
  * Eclipse Foundation. All other trademarks are the property of their respective owners.
  */
 
-export default {
+const APIConstants = {
   EXT: {
     URL: 'service/extdirect',
     REPOSITORY: {
@@ -45,6 +45,15 @@ export default {
         READ: 'read',
         UPDATE: 'update',
         ENABLE_ALL: 'enableAll'
+      }
+    },
+    // Component-level Repository Health Check intelligence (most popular version, age,
+    // popularity, and — on an entitled edition — security alerts and license threat).
+    // Distinct from HEALTH_CHECK above, which is repository-level status.
+    HEALTH_CHECK_INFO: {
+      ACTION: 'healthcheck_Info',
+      METHODS: {
+        READ: 'read'
       }
     },
     FIREWALL_REPOSITORY_STATUS: {
@@ -78,13 +87,6 @@ export default {
         READ_SOURCES: 'readSources',
         UPDATE_ROLE_MAPPINGS: 'updateRoleMappings',
       },
-    },
-    FREEZE: {
-      ACTION: 'coreui_Freeze',
-      METHODS: {
-        UPDATE: 'update',
-        FORCE_RELEASE: 'forceRelease'
-      }
     },
     CAPABILITY: {
       ACTION: 'capability_Capability',
@@ -247,7 +249,13 @@ export default {
       },
       get PRIVILEGES_TYPES() {
         return `${this.BASE_URL}privileges/types`;
-      }
+      },
+      get PREVIEW_UI_SETTINGS() {
+        return `${this.BASE_URL}preview-ui-settings`;
+      },
+      get RECOVERY_MODE() {
+        return `${this.BASE_URL}recovery-mode`;
+      },
     },
     PUBLIC: {
       BASE_URL: 'service/rest/v1/',
@@ -293,6 +301,9 @@ export default {
       get USER_TOKENS() {
         return `${this.BASE_URL}security/user-tokens`;
       },
+      get SERVICE_ACCOUNT_TOKENS() {
+        return `${this.BASE_URL}security/service-account-tokens`;
+      },
       get TAGS() {
         return `${this.BASE_URL}tags`;
       },
@@ -317,6 +328,27 @@ export default {
       get MALWARE_COMPONENTS_CSV() {
         return `${this.BASE_URL}malicious-risk/malware-components-csv`;
       },
+      get SAML() {
+        return `${this.BASE_URL}security/saml`;
+      },
+      get RECOVERY_MODE() {
+        return `${this.BASE_URL}recovery-mode`;
+      },
+      get REPOSITORY_DASHBOARD() {
+        return `${this.BASE_URL}repository-dashboard`;
+      },
+      get REPOSITORY_DASHBOARD_FORMATS() {
+        return `${this.BASE_URL}repository-dashboard/formats`;
+      },
+      get EVALUATION_SETTINGS() {
+        return `${this.BASE_URL}evaluation/settings`;
+      },
+      get EVALUATION_SETTINGS_WITH_REPOS() {
+        return `${this.BASE_URL}evaluation/settings-with-repos`;
+      },
+      get EVALUATION_REPOSITORIES() {
+        return `${this.BASE_URL}evaluation/repositories`;
+      },
     },
     SYSTEM_INFORMATION: 'service/rest/atlas/system-information',
     SYSTEM_INFORMATION_HA: 'service/rest/beta/system/information',
@@ -328,3 +360,9 @@ export default {
     ASC: 'asc',
   },
 };
+
+export default APIConstants;
+
+// Named re-export so consumers using `import { APIConstants } from '...'` get
+// the same dictionary as the default export under Babel CJS interop.
+export { APIConstants };

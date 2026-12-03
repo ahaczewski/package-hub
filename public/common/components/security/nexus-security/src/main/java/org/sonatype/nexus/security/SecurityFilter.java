@@ -15,15 +15,14 @@ package org.sonatype.nexus.security;
 import java.io.IOException;
 import java.security.Principal;
 
-import javax.servlet.FilterChain;
-import javax.servlet.ServletException;
-import javax.servlet.ServletRequest;
-import javax.servlet.ServletResponse;
-import javax.servlet.annotation.WebFilter;
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
+import jakarta.servlet.annotation.WebFilter;
+import jakarta.servlet.http.HttpServletRequest;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.apache.shiro.web.filter.mgt.FilterChainResolver;
 import org.apache.shiro.web.mgt.WebSecurityManager;
 import org.apache.shiro.web.servlet.AbstractShiroFilter;
@@ -31,7 +30,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.app.FeatureFlags.SESSION_ENABLED;
 
 /**
@@ -41,7 +40,6 @@ import static org.sonatype.nexus.common.app.FeatureFlags.SESSION_ENABLED;
  */
 @WebFilter("/*")
 @ConditionalOnProperty(name = SESSION_ENABLED, havingValue = "true", matchIfMissing = true)
-@Singleton
 public class SecurityFilter
     extends AbstractShiroFilter
 {
@@ -51,16 +49,16 @@ public class SecurityFilter
 
   public static final String ATTR_USER_ID = "nexus.user.id";
 
-  @Inject
+  @Autowired
   public SecurityFilter(
       final WebSecurityManager webSecurityManager,
       final FilterChainResolver filterChainResolver)
   {
-    checkNotNull(webSecurityManager);
+    requireNonNull(webSecurityManager);
     log.trace("Security manager: {}", webSecurityManager);
     setSecurityManager(webSecurityManager);
 
-    checkNotNull(filterChainResolver);
+    requireNonNull(filterChainResolver);
     log.trace("Filter chain resolver: {}", filterChainResolver);
     setFilterChainResolver(filterChainResolver);
   }

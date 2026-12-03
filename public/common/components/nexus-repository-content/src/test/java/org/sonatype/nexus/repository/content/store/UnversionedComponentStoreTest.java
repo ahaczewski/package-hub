@@ -13,7 +13,7 @@
 package org.sonatype.nexus.repository.content.store;
 
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import org.sonatype.nexus.testdb.DatabaseTest;
 
 class UnversionedComponentStoreTest
     extends ComponentStoreTestSupport
@@ -24,14 +24,32 @@ class UnversionedComponentStoreTest
   }
 
   @Override
-  @Test
+  @DatabaseTest
   protected void testPurge_byComponentIds() {
     super.testPurge_byComponentIds();
   }
 
   @Override
-  @Test
+  @DatabaseTest
+  protected void testUndoTrashComponent_liveComponent_returnsZeroAndFiresNoRestoredEvent() {
+    super.testUndoTrashComponent_liveComponent_returnsZeroAndFiresNoRestoredEvent();
+  }
+
+  @Override
+  @DatabaseTest
   protected void testPurge_byComponent() {
     super.testPurge_byComponent();
+  }
+
+  @Override
+  @DatabaseTest
+  protected void testPurge_byComponent_resolvesAssetComponents() throws Exception {
+    super.testPurge_byComponent_resolvesAssetComponents();
+  }
+
+  @Override
+  @DatabaseTest
+  protected void testPurge_byComponent_browsesEveryAssetPage() {
+    super.testPurge_byComponent_browsesEveryAssetPage();
   }
 }

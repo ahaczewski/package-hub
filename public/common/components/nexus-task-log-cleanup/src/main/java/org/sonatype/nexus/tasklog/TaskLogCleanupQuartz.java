@@ -14,9 +14,7 @@ package org.sonatype.nexus.tasklog;
 
 import java.util.Date;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.app.ManagedLifecycle;
 import org.sonatype.nexus.common.stateguard.StateGuardLifecycleSupport;
 import org.sonatype.nexus.scheduling.TaskConfiguration;
@@ -25,7 +23,7 @@ import org.sonatype.nexus.scheduling.schedule.Schedule;
 
 import org.springframework.beans.factory.annotation.Value;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.app.ManagedLifecycle.Phase.TASKS;
 import org.springframework.stereotype.Component;
 
@@ -36,7 +34,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ManagedLifecycle(phase = TASKS)
-@Singleton
 public class TaskLogCleanupQuartz
     extends StateGuardLifecycleSupport
 {
@@ -44,13 +41,13 @@ public class TaskLogCleanupQuartz
 
   private final String taskLogCleanupCron;
 
-  @Inject
+  @Autowired
   public TaskLogCleanupQuartz(
       final TaskScheduler taskScheduler,
       @Value("${nexus.tasks.log.cleanup.cron:0 0 0 * * ?}") final String taskLogCleanupCron)
   {
-    this.taskScheduler = checkNotNull(taskScheduler);
-    this.taskLogCleanupCron = checkNotNull(taskLogCleanupCron);
+    this.taskScheduler = requireNonNull(taskScheduler);
+    this.taskLogCleanupCron = requireNonNull(taskLogCleanupCron);
   }
 
   @Override

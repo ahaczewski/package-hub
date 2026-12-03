@@ -20,7 +20,7 @@
   <parent>
     <groupId>org.sonatype.nexus.common.components</groupId>
     <artifactId>nexus-common-components-parent</artifactId>
-    <version>3.89.0-09</version>
+    <version>3.98.1-01</version>
   </parent>
 
   <artifactId>nexus-repository-httpbridge</artifactId>
@@ -37,14 +37,33 @@
       <artifactId>nexus-repository-view</artifactId>
     </dependency>
 
+    <!-- STL-476: provides NexusReasonPhraseCustomizer.REASON_PHRASE_HEADER, the reason-phrase sentinel
+         header this module sets on quarantine/error responses. -->
     <dependency>
-      <groupId>commons-fileupload</groupId>
-      <artifactId>commons-fileupload</artifactId>
+      <groupId>org.sonatype.nexus.common.components</groupId>
+      <artifactId>nexus-spring</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>org.apache.commons</groupId>
+      <artifactId>commons-fileupload2-jakarta-servlet6</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>org.sonatype.nexus.common.components</groupId>
+      <artifactId>nexus-test-common</artifactId>
+      <scope>test</scope>
     </dependency>
 
     <dependency>
       <groupId>org.sonatype.nexus.common.components</groupId>
       <artifactId>nexus-testsupport</artifactId>
+      <scope>test</scope>
+    </dependency>
+
+    <dependency>
+      <groupId>org.sonatype.nexus.common.components</groupId>
+      <artifactId>nexus-base</artifactId>
       <scope>test</scope>
     </dependency>
   </dependencies>

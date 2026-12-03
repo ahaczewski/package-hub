@@ -22,7 +22,9 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 
+import org.sonatype.nexus.blobstore.api.BlobRef;
 import org.sonatype.nexus.repository.Repository;
+import org.sonatype.nexus.repository.cache.CacheAttributeUtils;
 import org.sonatype.nexus.repository.content.Asset;
 import org.sonatype.nexus.repository.content.AssetBlob;
 import org.sonatype.nexus.repository.rest.api.AssetXO;
@@ -39,25 +41,32 @@ import static org.sonatype.nexus.repository.content.store.InternalIds.toExternal
  */
 public class AssetXOBuilder
 {
-  /**
-   * Build AssetXO from an eagerly-loaded asset with blob information.
-   * Uses the actual blob_created timestamp for the blobCreated field.
-   *
-   * @since 3.73
-   */
+  // Defaults uploaderVisible=true: used by ConfigurationResource for migration, which must include all data
   public static AssetXO fromEagerAsset(
       final Asset asset,
       final Repository repository,
       final Map<String, AssetXODescriptor> assetDescriptors)
   {
-    // For eager-loaded assets, use the actual blob_created timestamp
+    return fromEagerAsset(asset, repository, assetDescriptors, true);
+  }
+
+  /**
+   * Build AssetXO from an eagerly-loaded asset with blob information.
+   * Uses the actual blob_created timestamp for the blobCreated field.
+   */
+  public static AssetXO fromEagerAsset(
+      final Asset asset,
+      final Repository repository,
+      final Map<String, AssetXODescriptor> assetDescriptors,
+      final boolean uploaderVisible)
+  {
     Date blobCreated = asset.blob()
         .map(AssetBlob::blobCreated)
         .map(OffsetDateTime::toInstant)
         .map(Date::from)
         .orElseGet(() -> Date.from(asset.created().toInstant()));
 
-    return doFromAsset(asset, repository, assetDescriptors)
+    return doFromAsset(asset, repository, assetDescriptors, uploaderVisible)
         .blobCreated(blobCreated)
         .build();
   }
@@ -65,12 +74,13 @@ public class AssetXOBuilder
   public static AssetXO fromAsset(
       final Asset asset,
       final Repository repository,
-      final Map<String, AssetXODescriptor> assetDescriptors)
+      final Map<String, AssetXODescriptor> assetDescriptors,
+      final boolean uploaderVisible)
   {
     // For backward compatibility, use asset.created() for blobCreated
     Date blobCreated = Date.from(asset.created().toInstant());
 
-    return doFromAsset(asset, repository, assetDescriptors)
+    return doFromAsset(asset, repository, assetDescriptors, uploaderVisible)
         .blobCreated(blobCreated)
         .build();
   }
@@ -78,7 +88,8 @@ public class AssetXOBuilder
   private static AssetXO.AssetXOBuilder doFromAsset(
       final Asset asset,
       final Repository repository,
-      final Map<String, AssetXODescriptor> assetDescriptors)
+      final Map<String, AssetXODescriptor> assetDescriptors,
+      final boolean uploaderVisible)
   {
     String externalId = toExternalId(internalAssetId(asset)).getValue();
 
@@ -89,9 +100,10 @@ public class AssetXOBuilder
 
     String contentType = assetBlob.map(AssetBlob::contentType).orElse(null);
     String format = repository.getFormat().getValue();
+    AssetXODescriptor descriptor = Optional.ofNullable(assetDescriptors).map(ad -> ad.get(format)).orElse(null);
 
-    String uploader = assetBlob.flatMap(AssetBlob::createdBy).orElse(null);
-    String uploaderIp = assetBlob.flatMap(AssetBlob::createdByIp).orElse(null);
+    String uploader = uploaderVisible ? assetBlob.flatMap(AssetBlob::createdBy).orElse(null) : null;
+    String uploaderIp = uploaderVisible ? assetBlob.flatMap(AssetBlob::createdByIp).orElse(null) : null;
     long fileSize = assetBlob.map(AssetBlob::blobSize).orElse(0L);
     String blobStoreName = assetBlob.map(AssetBlob::blobRef).map(blobRef -> blobRef.getStore()).orElse(null);
 
@@ -99,6 +111,20 @@ public class AssetXOBuilder
         .map(OffsetDateTime::toInstant)
         .map(Date::from)
         .orElseGet(() -> Date.from(asset.created().toInstant()));
+
+    // blobUpdated reflects when the binary last changed. AssetBlob is immutable and a new one is
+    // created only when the content changes, so blobCreated is the stable source (matching
+    // AssetSearchResultImpl.getBinaryUpdated).
+    Date blobUpdated = assetBlob.map(AssetBlob::blobCreated)
+        .map(OffsetDateTime::toInstant)
+        .map(Date::from)
+        .orElse(null);
+
+    String blobRef = assetBlob.map(AssetBlob::blobRef)
+        .map(BlobRef::toString)
+        .orElse(null);
+
+    Date lastVerified = CacheAttributeUtils.extractLastVerified(asset.attributes().backing());
 
     return AssetXO.builder()
         .path(asset.path())
@@ -114,7 +140,11 @@ public class AssetXOBuilder
         .uploader(uploader)
         .uploaderIp(uploaderIp)
         .fileSize(fileSize)
-        .blobStoreName(blobStoreName);
+        .blobStoreName(blobStoreName)
+        .blobUpdated(blobUpdated)
+        .blobRef(blobRef)
+        .lastVerified(lastVerified)
+        .registryUrl(descriptor != null ? descriptor.computeRegistryUrl(repository) : null);
   }
 
   @Nullable
@@ -127,18 +157,27 @@ public class AssetXOBuilder
       final String format,
       @Nullable final Map<String, AssetXODescriptor> assetDescriptors)
   {
-    Set<String> exposedAttributeKeys = Optional.ofNullable(assetDescriptors)
+    AssetXODescriptor descriptor = Optional.ofNullable(assetDescriptors)
         .map(ad -> ad.get(format))
-        .map(AssetXODescriptor::listExposedAttributeKeys)
-        .orElseGet(Collections::emptySet);
+        .orElse(null);
+
+    Set<String> exposedAttributeKeys = descriptor != null
+        ? descriptor.listExposedAttributeKeys()
+        : Collections.emptySet();
 
     Map<String, Object> exposedAttributes = asset.attributes(format)
         .backing()
         .entrySet()
         .stream()
         .filter(entry -> exposedAttributeKeys.contains(entry.getKey()))
-        .collect(Collectors.toMap(Entry::getKey, Entry::getValue));
+        .filter(entry -> entry.getValue() != null)
+        .collect(Collectors.toMap(
+            Entry::getKey,
+            entry -> descriptor != null
+                ? descriptor.transformAttributeValue(entry.getKey(), entry.getValue())
+                : entry.getValue()));
 
     return Collections.singletonMap(format, exposedAttributes);
   }
+
 }

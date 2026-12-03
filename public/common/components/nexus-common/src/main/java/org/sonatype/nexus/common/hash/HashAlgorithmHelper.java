@@ -24,14 +24,12 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.stream.Collectors;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import com.google.common.hash.HashCode;
 import org.springframework.beans.factory.annotation.Value;
 
-import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Preconditions.checkState;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -40,12 +38,11 @@ import org.springframework.stereotype.Component;
  */
 @Deprecated
 @Component
-@Singleton
 public class HashAlgorithmHelper
 {
   private final int bufferSize;
 
-  @Inject
+  @Autowired
   public HashAlgorithmHelper(
       @Value("${nexus.calculateChecksums.bufferSize:32768}") final int bufferSize)
   {
@@ -60,8 +57,8 @@ public class HashAlgorithmHelper
       final File content,
       final Iterable<HashAlgorithm> hashAlgorithms) throws IOException
   {
-    checkNotNull(content);
-    checkNotNull(hashAlgorithms);
+    requireNonNull(content);
+    requireNonNull(hashAlgorithms);
 
     Map<HashAlgorithm, MessageDigest> hashAlgorithmMessageDigestMap = new HashMap<>();
     for (HashAlgorithm hashAlgorithm : hashAlgorithms) {

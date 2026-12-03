@@ -17,7 +17,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.common.entity.EntityId;
 import org.sonatype.nexus.datastore.api.DataSession;
 import org.sonatype.nexus.repository.config.internal.ConfigurationData;
@@ -41,7 +40,6 @@ import static org.sonatype.nexus.datastore.api.DataStoreManager.DEFAULT_DATASTOR
 import static org.sonatype.nexus.repository.routing.RoutingMode.ALLOW;
 
 public class ConfigurationDAOTest
-    extends TestSupport
 {
   @Rule
   public DataSessionRule sessionRule =
@@ -184,6 +182,97 @@ public class ConfigurationDAOTest
     Collection<Configuration> results = dao.readByRecipe("conan-proxy");
 
     assertThat(results, hasSize(4));
+  }
+
+  @Test
+  public void testCountByBlobStore() {
+    // two repositories on "bs-a" (one with additional storage attributes), one on "bs-b"
+    ConfigurationData r1 =
+        configurationData("r1", "maven-hosted", true, Map.of("storage", Map.of("blobStoreName", "bs-a")), id1);
+    ConfigurationData r2 = configurationData("r2", "npm-hosted", true,
+        Map.of("storage", Map.of("blobStoreName", "bs-a", "strictContentTypeValidation", true)), id2);
+    ConfigurationData r3 =
+        configurationData("r3", "docker-hosted", true, Map.of("storage", Map.of("blobStoreName", "bs-b")), id3);
+    // a repository with no storage.blobStoreName (e.g. a group) must not be counted
+    ConfigurationData r4 =
+        configurationData("r4", "maven-group", true, Map.of("group", Map.of("memberNames", "r1")), id1);
+
+    dao.create(r1);
+    dao.create(r2);
+    dao.create(r3);
+    dao.create(r4);
+
+    assertThat(dao.countByBlobStore("bs-a"), is(2));
+    assertThat(dao.countByBlobStore("bs-b"), is(1));
+    assertThat(dao.countByBlobStore("bs-missing"), is(0));
+  }
+
+  @Test
+  public void testReadByIds() {
+    ConfigurationData config1 =
+        configurationData("repo1", "maven-hosted", true, Map.of("storage", Map.of("blobStoreName", "default")), id1);
+    ConfigurationData config2 =
+        configurationData("repo2", "npm-hosted", true, Map.of("storage", Map.of("blobStoreName", "default")), id2);
+    ConfigurationData config3 =
+        configurationData("repo3", "docker-hosted", true, Map.of("storage", Map.of("blobStoreName", "default")), id3);
+
+    dao.create(config1);
+    dao.create(config2);
+    dao.create(config3);
+
+    Collection<EntityId> requestedIds = Arrays.asList(config1.getId(), config3.getId());
+    Collection<ConfigurationData> results = dao.readByIds(requestedIds);
+
+    assertThat(results, hasSize(2));
+
+    List<String> names = results.stream().map(ConfigurationData::getName).toList();
+    assertThat(names, containsInAnyOrder("repo1", "repo3"));
+  }
+
+  @Test
+  public void testReadByIds_emptyCollection() {
+    Collection<ConfigurationData> results = dao.readByIds(Arrays.asList());
+
+    assertThat(results, hasSize(0));
+  }
+
+  @Test
+  public void testReadByIds_singleId() {
+    ConfigurationData config1 =
+        configurationData("repo1", "maven-hosted", true, Map.of("storage", Map.of("blobStoreName", "default")), id1);
+    ConfigurationData config2 =
+        configurationData("repo2", "npm-hosted", true, Map.of("storage", Map.of("blobStoreName", "default")), id2);
+
+    dao.create(config1);
+    dao.create(config2);
+
+    Collection<EntityId> requestedIds = Arrays.asList(config1.getId());
+    Collection<ConfigurationData> results = dao.readByIds(requestedIds);
+
+    assertThat(results, hasSize(1));
+    assertThat(results.iterator().next().getName(), is("repo1"));
+  }
+
+  @Test
+  public void testReadByIds_allIds() {
+    ConfigurationData config1 =
+        configurationData("repo1", "maven-hosted", true, Map.of("storage", Map.of("blobStoreName", "default")), id1);
+    ConfigurationData config2 =
+        configurationData("repo2", "npm-hosted", true, Map.of("storage", Map.of("blobStoreName", "default")), id2);
+    ConfigurationData config3 =
+        configurationData("repo3", "docker-hosted", true, Map.of("storage", Map.of("blobStoreName", "default")), id3);
+
+    dao.create(config1);
+    dao.create(config2);
+    dao.create(config3);
+
+    Collection<EntityId> requestedIds = Arrays.asList(config1.getId(), config2.getId(), config3.getId());
+    Collection<ConfigurationData> results = dao.readByIds(requestedIds);
+
+    assertThat(results, hasSize(3));
+
+    List<String> names = results.stream().map(ConfigurationData::getName).toList();
+    assertThat(names, containsInAnyOrder("repo1", "repo2", "repo3"));
   }
 
   private static ConfigurationData configurationData(

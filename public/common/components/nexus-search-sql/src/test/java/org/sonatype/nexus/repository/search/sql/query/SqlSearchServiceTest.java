@@ -20,11 +20,9 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-import org.sonatype.goodies.testsupport.Test5Support;
 import org.sonatype.nexus.repository.content.AssetBlob;
 import org.sonatype.nexus.repository.content.security.AssetPermissionChecker;
 import org.sonatype.nexus.repository.content.store.AssetData;
@@ -38,33 +36,52 @@ import org.sonatype.nexus.repository.search.sql.ExpressionGroup;
 import org.sonatype.nexus.repository.search.sql.SearchResult;
 import org.sonatype.nexus.repository.search.sql.SqlSearchResultDecorator;
 import org.sonatype.nexus.repository.search.sql.index.SqlSearchEventHandler;
+import org.sonatype.nexus.repository.search.sql.query.security.SqlSearchPermissionException;
+import org.sonatype.nexus.repository.search.sql.query.security.UnknownRepositoriesException;
 import org.sonatype.nexus.repository.search.sql.store.SearchStore;
 import org.sonatype.nexus.rest.ValidationErrorsException;
+import org.sonatype.nexus.testcommon.extensions.LoggingExtension;
+import org.sonatype.nexus.testcommon.extensions.LoggingExtension.CaptureLogsFor;
+import org.sonatype.nexus.testcommon.extensions.LoggingExtension.TestLogAccessor;
 
+import jakarta.ws.rs.BadRequestException;
+import org.apache.shiro.authz.UnauthorizedException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.event.Level;
 import org.springframework.beans.factory.annotation.Qualifier;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.sonatype.nexus.testcommon.matchers.NexusMatchers.logLevel;
 
+@ExtendWith({MockitoExtension.class, LoggingExtension.class})
 class SqlSearchServiceTest
-    extends Test5Support
 {
   private static final String FORMAT = "maven2";
+
+  @CaptureLogsFor(value = SqlSearchService.class, level = Level.DEBUG)
+  TestLogAccessor logs;
 
   @Mock
   private SearchStore searchStore;
@@ -191,15 +208,15 @@ class SqlSearchServiceTest
     when(blob.createdBy()).thenReturn(Optional.of("admin"));
     when(blob.createdByIp()).thenReturn(Optional.of("127.0.0.1"));
     when(blob.blobSize()).thenReturn(1024L);
-    when(blob.checksums()).thenReturn(Map.of());
 
     SearchResult componentInfo = mock();
+    when(componentInfo.format()).thenReturn("maven2");
 
     AssetSearchResult result = SqlSearchService.buildAssetSearch(asset, "maven-central", componentInfo);
 
     // Verify that blobCreated comes from asset.created()
     Date expectedBlobCreated = Date.from(assetCreatedTime.toInstant());
-    assertThat(result.getBlobCreated(), equalTo(expectedBlobCreated));
+    assertThat(result.getCreated(), equalTo(expectedBlobCreated));
 
     // Also verify that lastModified comes from asset.blobCreated()
     Date expectedLastModified = Date.from(blobCreatedTime.toInstant());
@@ -284,6 +301,96 @@ class SqlSearchServiceTest
   }
 
   /**
+   * Verifies that OrderBy returns null when distinctNameAndNamespace is true and sorting by namespace
+   */
+  @Test
+  void testSearch_distinctNameAndNamespace_withNamespaceSortReturnsNullOrderBy() {
+    SearchRequest searchRequest = SearchRequest.builder()
+        .limit(100)
+        .distinctNameAndNamespace()
+        .sortField("namespace")
+        .sortDirection(SortDirection.ASC)
+        .build();
+
+    SqlSearchQueryConditionGroup queryCondition = mockQueryCondition(searchRequest);
+    when(sqlSearchSortUtil.getSortExpression("namespace")).thenReturn(Optional.of("cs.namespace"));
+
+    SearchResult searchResult = createMockSearchResult("npm-hosted", "@scope/package", 1);
+    when(searchStore.searchComponents(anyInt(), anyInt(), any(), isNull(), isNull(), eq(true)))
+        .thenReturn(List.of(searchResult));
+
+    underTest.search(searchRequest);
+
+    verify(searchStore).searchComponents(
+        eq(100),
+        eq(0),
+        eq(queryCondition),
+        isNull(),
+        isNull(),
+        eq(true));
+  }
+
+  /**
+   * Verifies that OrderBy returns null when distinctNameAndNamespace is true and sorting by name
+   */
+  @Test
+  void testSearch_distinctNameAndNamespace_withNameSortReturnsNullOrderBy() {
+    SearchRequest searchRequest = SearchRequest.builder()
+        .limit(100)
+        .distinctNameAndNamespace()
+        .sortField("name")
+        .sortDirection(SortDirection.ASC)
+        .build();
+
+    SqlSearchQueryConditionGroup queryCondition = mockQueryCondition(searchRequest);
+    when(sqlSearchSortUtil.getSortExpression("name")).thenReturn(Optional.of("cs.search_component_name"));
+
+    SearchResult searchResult = createMockSearchResult("npm-hosted", "@scope/package", 1);
+    when(searchStore.searchComponents(anyInt(), anyInt(), any(), isNull(), isNull(), eq(true)))
+        .thenReturn(List.of(searchResult));
+
+    underTest.search(searchRequest);
+
+    verify(searchStore).searchComponents(
+        eq(100),
+        eq(0),
+        eq(queryCondition),
+        isNull(),
+        isNull(),
+        eq(true));
+  }
+
+  /**
+   * Verifies that OrderBy returns normal values when distinctNameAndNamespace is true but sorting by other field
+   */
+  @Test
+  void testSearch_distinctNameAndNamespace_withVersionSortReturnsNormalOrderBy() {
+    SearchRequest searchRequest = SearchRequest.builder()
+        .limit(100)
+        .distinctNameAndNamespace()
+        .sortField("version")
+        .sortDirection(SortDirection.DESC)
+        .build();
+
+    SqlSearchQueryConditionGroup queryCondition = mockQueryCondition(searchRequest);
+    when(sqlSearchSortUtil.getSortExpression("version")).thenReturn(Optional.of("cs.version"));
+
+    SearchResult searchResult = createMockSearchResult("npm-hosted", "@scope/package", 1);
+    when(searchStore.searchComponents(anyInt(), anyInt(), any(), eq("cs.version"), eq(SortDirection.DESC), eq(true)))
+        .thenReturn(List.of(searchResult));
+
+    underTest.search(searchRequest);
+
+    verify(searchStore).searchComponents(
+        eq(100),
+        eq(0),
+        eq(queryCondition),
+        eq("cs.version"),
+        eq(SortDirection.DESC),
+        eq(true));
+  }
+
+  /**
    * Verifies that assets for a component are filtered by the user's privileges
    */
   @Test
@@ -299,7 +406,7 @@ class SqlSearchServiceTest
 
     AssetStore<?> assetStore = mock();
     when(formatStoreManager.assetStore("nexus")).thenReturn(assetStore);
-    when(assetStore.findByComponentIds(eq(Set.of(1)), any(), any()))
+    when(assetStore.findByComponentIds(eq(Set.of(1)), any(), any(), anyBoolean()))
         .thenReturn(List.of(createAsset(1, 1), createAsset(1, 2)));
 
     when(assetPermissionChecker.findPermittedAssets(any(), any(), any()))
@@ -405,6 +512,20 @@ class SqlSearchServiceTest
   }
 
   /**
+   * Helper method to set up common mocks for expression builder and query factory
+   */
+  private SqlSearchQueryConditionGroup mockQueryCondition(final SearchRequest searchRequest) {
+    when(requestModifier.modify(searchRequest)).thenReturn(searchRequest);
+
+    SqlSearchQueryConditionGroup queryCondition = mock(SqlSearchQueryConditionGroup.class);
+    Optional<ExpressionGroup> expression = Optional.of(expressionGroup);
+    when(expressionBuilder.from(any(SearchRequest.class))).thenReturn(expression);
+    when(queryFactory.build(expression.get())).thenReturn(queryCondition);
+
+    return queryCondition;
+  }
+
+  /**
    * Helper method to create a mock SearchResult with specified values
    */
   private static SearchResult createMockSearchResult(
@@ -422,4 +543,168 @@ class SqlSearchServiceTest
     when(result.lastModified()).thenReturn(OffsetDateTime.now());
     return result;
   }
+
+  @Test
+  void testWaitForCalmReturnsSuccessfullyWhenCalmAfterMinimumWait() {
+    // Path 1: isCalm=true AND minWaitComplete=true -> returns successfully
+    when(sqlSearchEventHandler.getMinimumWaitTimeMs()).thenReturn(1000L);
+    when(sqlSearchEventHandler.isCalmPeriod()).thenReturn(true);
+
+    underTest.waitForCalm();
+
+    // Verify minimum wait logic was consulted
+    verify(sqlSearchEventHandler).getMinimumWaitTimeMs();
+    // Verify calm period was checked
+    verify(sqlSearchEventHandler, atLeastOnce()).isCalmPeriod();
+  }
+
+  @Test
+  void testWaitForCalmPollsUntilCalmPeriodReached() {
+    // Path 2: isCalm=false -> continues polling until calm
+    when(sqlSearchEventHandler.getMinimumWaitTimeMs()).thenReturn(1000L);
+    // Return false for first 10 polls, then true to allow minimum wait to complete and exit
+    when(sqlSearchEventHandler.isCalmPeriod())
+        .thenReturn(false, false, false, false, false, false, false, false, false, false)
+        .thenReturn(true);
+
+    underTest.waitForCalm();
+
+    // Verify it consulted minimum wait time
+    verify(sqlSearchEventHandler).getMinimumWaitTimeMs();
+    // Verify it polled multiple times until calm
+    verify(sqlSearchEventHandler, atLeast(10)).isCalmPeriod();
+    // Verify it eventually checked after minimum wait completed
+    verify(sqlSearchEventHandler, atLeast(11)).isCalmPeriod();
+  }
+
+  @Test
+  void testWaitForCalmRespectsMinimumWaitTimeEvenWhenImmediatelyCalm() {
+    // Path 3: minWaitComplete=false -> continues polling even if calm
+    // This tests the race condition fix: must wait minimum time before checking calm
+    when(sqlSearchEventHandler.getMinimumWaitTimeMs()).thenReturn(1000L);
+    // Calm immediately but must still wait minimum time
+    when(sqlSearchEventHandler.isCalmPeriod()).thenReturn(true);
+
+    underTest.waitForCalm();
+
+    // Verify minimum wait was calculated
+    verify(sqlSearchEventHandler).getMinimumWaitTimeMs();
+    // Verify it checked calm period multiple times during minimum wait (polls every 100ms for 1000ms = ~10 polls)
+    verify(sqlSearchEventHandler, atLeast(9)).isCalmPeriod();
+  }
+
+  /**
+   * Verifies that SqlSearchPermissionException is converted to UnauthorizedException.
+   * This exception is thrown when a user lacks permissions to search specified repositories,
+   * and is mapped to a 403 response by the Shiro exception mapper.
+   */
+  @Test
+  void testSearchThrowsUnauthorizedExceptionWhenPermissionDenied() {
+    SearchRequest searchRequest = SearchRequest.builder().limit(10).build();
+
+    when(requestModifier.modify(searchRequest)).thenReturn(searchRequest);
+
+    // Mock expressionBuilder to return an expression
+    Optional<ExpressionGroup> expression = Optional.of(expressionGroup);
+    when(expressionBuilder.from(any(SearchRequest.class))).thenReturn(expression);
+
+    // Mock queryFactory to throw SqlSearchPermissionException
+    when(queryFactory.build(expressionGroup))
+        .thenThrow(new SqlSearchPermissionException("User does not have permissions to required repositories."));
+
+    // The search should throw UnauthorizedException
+    UnauthorizedException exception = assertThrows(UnauthorizedException.class, () -> underTest.search(searchRequest));
+
+    assertThat(exception.getMessage(), equalTo("User lacks permission to specified repository"));
+
+    // Verify log level is DEBUG, not ERROR or WARN
+    assertThat(logs.logs(), not(hasItem(logLevel(Level.ERROR))));
+    assertThat(logs.logs(), not(hasItem(logLevel(Level.WARN))));
+    assertThat(logs.logs(), hasItem(logLevel(Level.DEBUG)));
+  }
+
+  /**
+   * Verifies that UnknownRepositoriesException is converted to BadRequestException in search.
+   */
+  @Test
+  void testSearchThrowsBadRequestExceptionWhenUnknownRepositories() {
+    SearchRequest searchRequest = SearchRequest.builder().limit(10).build();
+
+    when(requestModifier.modify(searchRequest)).thenReturn(searchRequest);
+
+    // Mock expressionBuilder to return an expression
+    Optional<ExpressionGroup> expression = Optional.of(expressionGroup);
+    when(expressionBuilder.from(any(SearchRequest.class))).thenReturn(expression);
+
+    // Mock queryFactory to throw UnknownRepositoriesException
+    when(queryFactory.build(expressionGroup))
+        .thenThrow(new UnknownRepositoriesException(List.of("unknown-repo")));
+
+    // The search should throw BadRequestException
+    BadRequestException exception = assertThrows(BadRequestException.class, () -> underTest.search(searchRequest));
+
+    assertThat(exception.getMessage(), equalTo("Unknown repository"));
+
+    // Verify log level is DEBUG, not ERROR or WARN
+    assertThat(logs.logs(), not(hasItem(logLevel(Level.ERROR))));
+    assertThat(logs.logs(), not(hasItem(logLevel(Level.WARN))));
+    assertThat(logs.logs(), hasItem(logLevel(Level.DEBUG)));
+  }
+
+  /**
+   * Verifies that count throws UnauthorizedException when SqlSearchPermissionException occurs.
+   */
+  @Test
+  void testCountThrowsUnauthorizedExceptionWhenPermissionDenied() {
+    SearchRequest searchRequest = SearchRequest.builder().limit(10).build();
+
+    when(requestModifier.modify(searchRequest)).thenReturn(searchRequest);
+
+    // Mock expressionBuilder to return an expression
+    Optional<ExpressionGroup> expression = Optional.of(expressionGroup);
+    when(expressionBuilder.from(any(SearchRequest.class))).thenReturn(expression);
+
+    // Mock queryFactory to throw SqlSearchPermissionException
+    when(queryFactory.build(expressionGroup))
+        .thenThrow(new SqlSearchPermissionException("User does not have permissions to required repositories."));
+
+    // The count should throw UnauthorizedException
+    UnauthorizedException exception = assertThrows(UnauthorizedException.class, () -> underTest.count(searchRequest));
+
+    assertThat(exception.getMessage(), equalTo("User lacks permission to specified repository"));
+
+    // Verify log level is DEBUG, not ERROR or WARN
+    assertThat(logs.logs(), not(hasItem(logLevel(Level.ERROR))));
+    assertThat(logs.logs(), not(hasItem(logLevel(Level.WARN))));
+    assertThat(logs.logs(), hasItem(logLevel(Level.DEBUG)));
+  }
+
+  /**
+   * Verifies that count throws BadRequestException when UnknownRepositoriesException occurs.
+   */
+  @Test
+  void testCountThrowsBadRequestExceptionWhenUnknownRepositories() {
+    SearchRequest searchRequest = SearchRequest.builder().limit(10).build();
+
+    when(requestModifier.modify(searchRequest)).thenReturn(searchRequest);
+
+    // Mock expressionBuilder to return an expression
+    Optional<ExpressionGroup> expression = Optional.of(expressionGroup);
+    when(expressionBuilder.from(any(SearchRequest.class))).thenReturn(expression);
+
+    // Mock queryFactory to throw UnknownRepositoriesException
+    when(queryFactory.build(expressionGroup))
+        .thenThrow(new UnknownRepositoriesException(List.of("unknown-repo")));
+
+    // The count should throw BadRequestException
+    BadRequestException exception = assertThrows(BadRequestException.class, () -> underTest.count(searchRequest));
+
+    assertThat(exception.getMessage(), equalTo("Unknown repository"));
+
+    // Verify log level is DEBUG, not ERROR or WARN
+    assertThat(logs.logs(), not(hasItem(logLevel(Level.ERROR))));
+    assertThat(logs.logs(), not(hasItem(logLevel(Level.WARN))));
+    assertThat(logs.logs(), hasItem(logLevel(Level.DEBUG)));
+  }
+
 }

@@ -18,10 +18,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import javax.validation.constraints.NotBlank;
-import javax.validation.constraints.NotEmpty;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 
 import com.sonatype.nexus.ssl.plugin.validator.PemCertificate;
 
@@ -40,7 +39,7 @@ import org.apache.shiro.authz.annotation.RequiresAuthentication;
 import org.apache.shiro.authz.annotation.RequiresPermissions;
 import org.springframework.context.annotation.Lazy;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.ssl.CertificateUtil.calculateFingerprint;
 import org.springframework.stereotype.Component;
 
@@ -50,16 +49,15 @@ import org.springframework.stereotype.Component;
  * @since 3.0
  */
 @Component
-@Singleton
 @DirectAction(action = "ssl_TrustStore")
 public class TrustStoreComponent
     extends DirectComponentSupport
 {
   private final TrustStore trustStore;
 
-  @Inject
+  @Autowired
   public TrustStoreComponent(@Lazy final TrustStore trustStore) {
-    this.trustStore = checkNotNull(trustStore);
+    this.trustStore = requireNonNull(trustStore);
   }
 
   /**

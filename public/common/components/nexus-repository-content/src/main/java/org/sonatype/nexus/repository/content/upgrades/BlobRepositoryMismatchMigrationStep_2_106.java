@@ -15,18 +15,17 @@ package org.sonatype.nexus.repository.content.upgrades;
 import java.sql.Connection;
 import java.util.Optional;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.repository.content.tasks.BlobRepositoryMismatchTaskDescriptor;
 import org.sonatype.nexus.scheduling.TaskConfiguration;
 import org.sonatype.nexus.scheduling.UpgradeTaskScheduler;
 import org.sonatype.nexus.upgrade.datastore.DatabaseMigrationStep;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.repository.RepositoryTaskSupport.ALL_REPOSITORIES;
 import static org.sonatype.nexus.repository.RepositoryTaskSupport.REPOSITORY_NAME_FIELD_ID;
 
@@ -34,16 +33,16 @@ import static org.sonatype.nexus.repository.RepositoryTaskSupport.REPOSITORY_NAM
  * Fixes any mismatch between the repository the blob is currently in and the Bucket.repo-name in the properties file
  */
 @Component
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class BlobRepositoryMismatchMigrationStep_2_106
-    extends ComponentSupport
     implements DatabaseMigrationStep
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final UpgradeTaskScheduler upgradeTaskScheduler;
 
   @Autowired
   public BlobRepositoryMismatchMigrationStep_2_106(final UpgradeTaskScheduler upgradeTaskScheduler) {
-    this.upgradeTaskScheduler = checkNotNull(upgradeTaskScheduler);
+    this.upgradeTaskScheduler = requireNonNull(upgradeTaskScheduler);
   }
 
   @Override
@@ -57,7 +56,7 @@ public class BlobRepositoryMismatchMigrationStep_2_106
     TaskConfiguration taskConfiguration = upgradeTaskScheduler
         .createTaskConfigurationInstance(BlobRepositoryMismatchTaskDescriptor.TYPE_ID);
     taskConfiguration.setString(REPOSITORY_NAME_FIELD_ID, ALL_REPOSITORIES);
-    upgradeTaskScheduler.schedule(taskConfiguration);
+    upgradeTaskScheduler.schedule(taskConfiguration, false);
     log.info("Scheduled blob repository mismatch task for all repositories");
   }
 }

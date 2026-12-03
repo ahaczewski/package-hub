@@ -19,23 +19,20 @@ import org.sonatype.nexus.bootstrap.entrypoint.edition.NexusEdition;
 import org.sonatype.nexus.bootstrap.entrypoint.edition.NexusEditionSelector;
 
 import jakarta.annotation.PostConstruct;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.bridge.SLF4JBridgeHandler;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.event.ContextRefreshedEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.convert.support.ConfigurableConversionService;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
-import static org.sonatype.nexus.bootstrap.entrypoint.configuration.NexusPropertiesVerifier.COMMUNITY;
-import static org.sonatype.nexus.bootstrap.entrypoint.configuration.NexusPropertiesVerifier.FALSE;
+import static java.util.Objects.requireNonNull;
 
 @Component
-@Singleton
 public class ApplicationLauncher
 {
   public static final String SYSTEM_USERID = "*SYSTEM";
@@ -50,7 +47,7 @@ public class ApplicationLauncher
 
   private final NexusProperties nexusProperties;
 
-  @Inject
+  @Autowired
   public ApplicationLauncher(
       final NexusEditionSelector nexusEditionSelector,
       final ConfigurableApplicationContext context,
@@ -58,10 +55,10 @@ public class ApplicationLauncher
       final NexusProperties nexusProperties)
 
   {
-    this.nexusEditionSelector = checkNotNull(nexusEditionSelector);
-    this.context = checkNotNull(context);
-    this.springComponentScan = checkNotNull(springComponentScan);
-    this.nexusProperties = checkNotNull(nexusProperties);
+    this.nexusEditionSelector = requireNonNull(nexusEditionSelector);
+    this.context = requireNonNull(context);
+    this.springComponentScan = requireNonNull(springComponentScan);
+    this.nexusProperties = requireNonNull(nexusProperties);
   }
 
   @PostConstruct
@@ -72,7 +69,11 @@ public class ApplicationLauncher
 
     LOG.info("Starting nexus with edition {}", nexusEdition.getShortName());
 
-    mayForceAnalytics(nexusEdition);
+    warnIfDeprecatedAnalyticsPropertySet();
+
+    // Allow the edition value below to resolve as a String when requested that way.
+    ConfigurableConversionService conversionService = context.getEnvironment().getConversionService();
+    conversionService.addConverter(NexusEdition.class, String.class, NexusEdition::getShortName);
 
     context
         .getEnvironment()
@@ -82,14 +83,13 @@ public class ApplicationLauncher
             Map.of("nexus.edition", nexusEdition)));
   }
 
-  private void mayForceAnalytics(final NexusEdition nexusEdition) {
-    // If edition is CE, ensure analytics is always enabled
-    if (COMMUNITY.equals(nexusEdition.getId())) {
-      if (FALSE.equals(nexusProperties.getProperty("nexus.analytics.enabled"))) {
-        LOG.warn(
-            "Attempt to disable analytics in Community Edition detected. Analytics will remain enabled as this is required for CE.");
-      }
-      nexusProperties.enforceCommunityEditionAnalytics();
+  private void warnIfDeprecatedAnalyticsPropertySet() {
+    String analyticsEnabled = nexusProperties.getProperty("nexus.analytics.enabled");
+    if (analyticsEnabled != null) {
+      LOG.warn("{} property is deprecated and has no effect. " +
+          "Telemetry configuration is managed through license provisioning. " +
+          "For opt-out provisioning, please contact Sonatype Sales.",
+          "nexus.analytics.enabled");
     }
   }
 

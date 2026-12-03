@@ -23,7 +23,15 @@ export default {
     MENU: 'Usage',
     MENU_DESCRIPTION: 'Monitor historical usage trends.',
     TITLE: 'Historical Usage',
-    DESCRIPTION: <>Monitor your repository usage trends over time. <NxTextLink external href="http://links.sonatype.com/products/nxrm3/license/historical-usage">Learn how usage is calculated</NxTextLink></>,
+    USAGE_DATA_UPDATE_FREQUENCY: 'Storage usage metrics may take up to 72 hours to update. Recent repository activity, such as publishing, downloading, or deleting components, may not appear immediately.',
+    USAGE_DATA_STORAGE_EXPLANATION: <>
+      <strong>Note:</strong> This value may differ from the sum of individual repository storage totals. The storage usage includes: version history retained for 45 days after deletion, overwritten file versions retained for 30 days, and tenant access logs from the past 90 days.
+    </>,
+    DESCRIPTION: <>Monitor your storage usage trends over time. <NxTextLink external
+                                                                               href="http://links.sonatype.com/products/nxrm3/license/historical-usage">Learn
+      how usage is calculated</NxTextLink></>,
+    PERMISSION_ERROR: 'Insufficient Permissions: You need administrator privileges to view usage data.',
+    LOAD_ERROR: 'Unable to load historical usage data. Please try again later.',
     MONTH: 'Month',
     PEAK_COMPONENTS: 'Peak Components',
     COMPONENTS_CHANGE: 'Components % Change',
@@ -38,6 +46,8 @@ export default {
     TOTAL_EGRESS_TOOLTIP: 'Egress is based on application-level tracking and may differ from actual network transfer measured by your cloud provider.',
     EGRESS_CHANGE: 'Egress % Change',
     EGRESS_CHANGE_TOOLTIP: 'Change rate of the total monthly egress from the previous month.',
+    TOTAL_USAGE: 'Total Usage',
+    TOTAL_USAGE_TOOLTIP: 'Combined total of egress and storage usage. This is your total usage value.',
     ICON: faServer,
     CHART: {
       LEGEND_EGRESS: 'Total Egress',
@@ -45,8 +55,10 @@ export default {
       FILTER_OPTION_HEADER: 'Month',
       AXIS_DAYS: 'Days',
       AXIS_EGRESS_STORAGE: "Egress and Storage",
-      TITLE: "Usage insights",
-      SUB_TITLE: "Month"
+      TITLE: "Usage Insights",
+      SUB_TITLE: "Month",
+      DATA_NOT_AVAILABLE: 'Data not available',
+      PERMISSION_ERROR: 'Insufficient Permissions: You need administrator privileges to view usage insights.'
     }
   }
 };

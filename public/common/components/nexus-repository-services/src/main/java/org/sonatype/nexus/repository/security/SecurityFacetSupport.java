@@ -12,6 +12,8 @@
  */
 package org.sonatype.nexus.repository.security;
 
+import javax.annotation.Nullable;
+
 import org.sonatype.nexus.repository.FacetSupport;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.config.Configuration;
@@ -22,7 +24,7 @@ import org.sonatype.nexus.selector.VariableSource;
 
 import org.apache.shiro.authz.AuthorizationException;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Support for {@link SecurityFacet} implementations.
@@ -44,9 +46,9 @@ public abstract class SecurityFacetSupport
       final VariableResolverAdapter variableResolverAdapter,
       final ContentPermissionChecker contentPermissionChecker)
   {
-    this.securityContributor = checkNotNull(securityContributor);
-    this.variableResolverAdapter = checkNotNull(variableResolverAdapter);
-    this.contentPermissionChecker = checkNotNull(contentPermissionChecker);
+    this.securityContributor = requireNonNull(securityContributor);
+    this.variableResolverAdapter = requireNonNull(variableResolverAdapter);
+    this.contentPermissionChecker = requireNonNull(contentPermissionChecker);
   }
 
   @Override
@@ -61,7 +63,12 @@ public abstract class SecurityFacetSupport
 
   @Override
   public void ensurePermitted(final Request request) {
-    checkNotNull(request);
+    ensurePermitted(request, null);
+  }
+
+  @Override
+  public void ensurePermitted(final Request request, @Nullable final SelectorEvaluationCache selectorCache) {
+    requireNonNull(request);
 
     // determine permission action from request
     String action = action(request);
@@ -69,7 +76,8 @@ public abstract class SecurityFacetSupport
     Repository repo = getRepository();
 
     VariableSource variableSource = variableResolverAdapter.fromRequest(request, getRepository());
-    if (!contentPermissionChecker.isPermitted(repo.getName(), repo.getFormat().getValue(), action, variableSource)) {
+    if (!contentPermissionChecker.isPermitted(repo.getName(), repo.getFormat().getValue(), action, variableSource,
+        selectorCache)) {
       throw new AuthorizationException();
     }
   }

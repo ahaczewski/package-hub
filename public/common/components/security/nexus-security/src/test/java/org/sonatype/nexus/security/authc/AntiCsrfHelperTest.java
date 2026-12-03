@@ -12,17 +12,11 @@
  */
 package org.sonatype.nexus.security.authc;
 
-import java.util.Collections;
-import java.util.List;
-
-import javax.servlet.http.Cookie;
-import javax.servlet.http.HttpServletRequest;
-import javax.ws.rs.HttpMethod;
-
-import org.sonatype.goodies.testsupport.Test5Support;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.ws.rs.HttpMethod;
 
 import com.google.common.net.HttpHeaders;
-import org.apache.shiro.authz.UnauthorizedException;
 import org.apache.shiro.mgt.SecurityManager;
 import org.apache.shiro.session.Session;
 import org.apache.shiro.subject.Subject;
@@ -30,13 +24,13 @@ import org.apache.shiro.util.ThreadContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
-import static org.junit.Assert.fail;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -47,8 +41,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+@ExtendWith(MockitoExtension.class)
 class AntiCsrfHelperTest
-    extends Test5Support
 {
   private AntiCsrfHelper underTest;
 
@@ -63,7 +57,7 @@ class AntiCsrfHelperTest
 
   @BeforeEach
   void setup() {
-    underTest = new AntiCsrfHelper(true, true, List.of());
+    underTest = new AntiCsrfHelper(true, true);
     lenient().when(httpServletRequest.getRequestURI()).thenReturn("/somepath");
     lenient().when(httpServletRequest.getHeader(HttpHeaders.SEC_FETCH_SITE)).thenReturn(null);
 
@@ -78,74 +72,11 @@ class AntiCsrfHelperTest
   }
 
   /*
-   * Test that an exception is not thrown when the CSRF protection is disabled.
-   */
-  @Test
-  void testRequireValidToken_Disabled() {
-    underTest = new AntiCsrfHelper(false, true, List.of());
-    underTest.requireValidToken(httpServletRequest, "a-token");
-    verifyNoInteractions(httpServletRequest);
-  }
-
-  /*
-   * Requests with a session but no token are invalid.
-   */
-  @Test
-  void testRequireValidToken_Session_NoToken() {
-    setupBrowserSubject();
-    assertThrows(UnauthorizedException.class, () -> underTest.requireValidToken(httpServletRequest, null));
-  }
-
-  /*
-   * Requests without a UserAgent or with an arbitrary UserAgent are likely non-browser clients.
-   */
-  @Test
-  void testRequireValidToken_NoSessionAndNoReferrer() {
-    underTest.requireValidToken(httpServletRequest, null);
-
-    setupClientSubject();
-    try {
-      underTest.requireValidToken(httpServletRequest, null);
-    }
-    catch (Exception e) {
-      fail("expected requiring a valid token to succeed");
-    }
-  }
-
-  /*
-   * Browser requests with a valid token are allowed
-   */
-  @Test
-  void testRequireValidToken() {
-    setupBrowserSubject();
-    when(httpServletRequest.getCookies())
-        .thenReturn(new Cookie[]{new Cookie(AntiCsrfHelper.ANTI_CSRF_TOKEN_NAME, "a-value")});
-    try {
-      underTest.requireValidToken(httpServletRequest, "a-value");
-    }
-    catch (Exception e) {
-      fail("expected requiring a valid token to succeed");
-    }
-  }
-
-  /*
-   * Requests with a browser UserAgent and mismatched tokens are invalid.
-   */
-  @Test
-  void testRequireValidToken_tokenMismatch() {
-    setupBrowserSubject();
-    when(httpServletRequest.getCookies())
-        .thenReturn(new Cookie[]{new Cookie(AntiCsrfHelper.ANTI_CSRF_TOKEN_NAME, "a-value")});
-    assertThrows(UnauthorizedException.class,
-        () -> underTest.requireValidToken(httpServletRequest, "a-different-value"));
-  }
-
-  /*
    * Test that the filter passes requests when disabled
    */
   @Test
   void testIsAccessAllowed_Disabled() {
-    underTest = new AntiCsrfHelper(false, true, List.of());
+    underTest = new AntiCsrfHelper(false, true);
     assertThat(underTest.isAccessAllowed(httpServletRequest), is(true));
     verifyNoInteractions(httpServletRequest);
   }
@@ -160,6 +91,84 @@ class AntiCsrfHelperTest
 
     when(httpServletRequest.getMethod()).thenReturn(HttpMethod.GET);
     assertThat(underTest.isAccessAllowed(httpServletRequest), is(true));
+  }
+
+  /*
+   * A CORS preflight must be allowed even from a cross-site origin. It carries no credentials and no
+   * body, and the browser discards its response body, so there is nothing to forge or to read back.
+   * Blocking it rejects the preflight with a 401 before any downstream handler runs, and since a failed
+   * preflight stops the browser from sending the real request at all, the client sees only an unexplained
+   * CORS error. Reproduced with VS Code derivatives, whose renderer origin is vscode-file://vscode-app
+   * and which therefore send Sec-Fetch-Site: cross-site on every gallery call.
+   *
+   * No subject is set up here on purpose: OPTIONS is answered as a safe method before authentication is
+   * consulted, so stubbing one would go unused.
+   */
+  @Test
+  void testIsAccessAllowed_CrossSitePreflightAllowed() {
+    // Deliberately stubbed leniently: OPTIONS is recognized as safe before isCrossSiteRequest is ever
+    // consulted, so the header is not read at all. That short-circuit is the behaviour under test — the
+    // preflight is allowed regardless of origin, not merely allowed for this one header value.
+    lenient().when(httpServletRequest.getHeader(HttpHeaders.SEC_FETCH_SITE)).thenReturn("cross-site");
+    when(httpServletRequest.getMethod()).thenReturn(HttpMethod.OPTIONS);
+
+    assertThat(underTest.isAccessAllowed(httpServletRequest), is(true));
+  }
+
+  /*
+   * The preflight exemption must not widen to state-changing methods on UI paths: a cross-site POST
+   * outside /repository is the exact case the Sec-Fetch-Site check exists for, and stays blocked.
+   * setup() stubs the URI as /somepath, so this exercises the non-repository branch.
+   */
+  @Test
+  void testIsAccessAllowed_CrossSitePostStillBlocked() {
+    when(httpServletRequest.getMethod()).thenReturn(HttpMethod.POST);
+    when(httpServletRequest.getHeader(HttpHeaders.SEC_FETCH_SITE)).thenReturn("cross-site");
+
+    assertThat(underTest.isAccessAllowed(httpServletRequest), is(false));
+  }
+
+  /*
+   * Repository content is a machine-facing API and is exempt from the Sec-Fetch-Site check.
+   * The exemption is safe because the anti-CSRF token check still applies for session-authenticated
+   * requests (see testIsAccessAllowed_RepositoryPathStillRequiresTokenWhenSessionAuthenticated).
+   * Token- and basic-authenticated repository calls are unaffected either way; they do not rely on a
+   * session, so CSRF does not apply to them. The only thing the Sec-Fetch-Site check blocked here was
+   * the legitimate client: VS Code derivatives render the gallery from origin vscode-file://vscode-app,
+   * making every gallery call cross-site by construction.
+   */
+  @Test
+  void testIsAccessAllowed_CrossSitePostAllowedForRepositoryPath() {
+    when(httpServletRequest.getRequestURI()).thenReturn("/repository/openvsx-proxy/vscode/gallery/extensionquery");
+    when(httpServletRequest.getMethod()).thenReturn(HttpMethod.POST);
+    lenient().when(httpServletRequest.getHeader(HttpHeaders.SEC_FETCH_SITE)).thenReturn("cross-site");
+
+    assertThat(underTest.isAccessAllowed(httpServletRequest), is(true));
+  }
+
+  /*
+   * The exemption is anchored, so a path that merely contains or resembles the prefix is not covered.
+   */
+  @Test
+  void testIsAccessAllowed_CrossSitePostBlockedForRepositoryLookalikePath() {
+    when(httpServletRequest.getRequestURI()).thenReturn("/service/rest/repository/attack");
+    when(httpServletRequest.getMethod()).thenReturn(HttpMethod.POST);
+    when(httpServletRequest.getHeader(HttpHeaders.SEC_FETCH_SITE)).thenReturn("cross-site");
+
+    assertThat(underTest.isAccessAllowed(httpServletRequest), is(false));
+  }
+
+  /*
+   * A session-authenticated POST to a repository path still requires a valid anti-CSRF token: the
+   * exemption removes only the Sec-Fetch-Site short-circuit, not the token check itself.
+   */
+  @Test
+  void testIsAccessAllowed_RepositoryPathStillRequiresTokenWhenSessionAuthenticated() {
+    setupBrowserSubject();
+    when(httpServletRequest.getRequestURI()).thenReturn("/repository/openvsx-proxy/vscode/gallery/extensionquery");
+    when(httpServletRequest.getMethod()).thenReturn(HttpMethod.POST);
+
+    assertThat(underTest.isAccessAllowed(httpServletRequest), is(false));
   }
 
   /*
@@ -209,7 +218,7 @@ class AntiCsrfHelperTest
   @Test
   void shouldAllowAccessWhenMissingSubject() {
     ThreadContext.unbindSubject();
-    underTest = new AntiCsrfHelper(true, true, List.of());
+    underTest = new AntiCsrfHelper(true, true);
 
     assertThat(underTest.isAccessAllowed(httpServletRequest), is(true));
   }
@@ -222,7 +231,7 @@ class AntiCsrfHelperTest
     when(httpServletRequest.getMethod()).thenReturn(HttpMethod.POST);
     setupBrowserSubject();
     when(httpServletRequest.getHeader("NX-ANTI-CSRF-TOKEN")).thenReturn("avalue");
-    when(httpServletRequest.getCookies()).thenReturn(new Cookie[] { new Cookie("NX-ANTI-CSRF-TOKEN", "avalue") });
+    when(httpServletRequest.getCookies()).thenReturn(new Cookie[]{new Cookie("NX-ANTI-CSRF-TOKEN", "avalue")});
 
     assertThat(underTest.isAccessAllowed(httpServletRequest), is(true));
 
@@ -279,43 +288,6 @@ class AntiCsrfHelperTest
   }
 
   /*
-   * Test that a request missing a CSRF cookie but with exempt path is allowed
-   */
-  @Test
-  void testIsAccessAllowed_MissingCsrfCookie_ExemptTelemetryPath() {
-    underTest = new AntiCsrfHelper(true, true, Collections.singletonList(() -> "user-telemetry/events"));
-    when(httpServletRequest.getMethod()).thenReturn(HttpMethod.POST);
-    setupBrowserSubject();
-    lenient().when(httpServletRequest.getHeader("NX-ANTI-CSRF-TOKEN")).thenReturn("avalue");
-
-    when(httpServletRequest.getRequestURI()).thenReturn("/service/rest/v1/user-telemetry/events/rte/v2/command");
-    lenient().when(httpServletRequest.getServletPath())
-        .thenThrow(
-            new RuntimeException("getServletPath() should not be used! Use getRequestURI() instead."));
-
-    assertThat(underTest.isAccessAllowed(httpServletRequest), is(true));
-  }
-
-  /*
-   * Test that a request missing a CSRF header but with exempt path is allowed
-   */
-  @Test
-  void testIsAccessAllowed_MissingCsrfHeader_ExemptTelemetryPath() {
-    underTest = new AntiCsrfHelper(true, true, Collections.singletonList(() -> "user-telemetry/events"));
-    setupBrowserSubject();
-    when(httpServletRequest.getMethod()).thenReturn(HttpMethod.POST);
-    // NX-ANTI-CSRF-TOKEN header not set
-    lenient().when(httpServletRequest.getCookies())
-        .thenReturn(new Cookie[]{new Cookie("NX-ANTI-CSRF-TOKEN", "avalue")});
-
-    when(httpServletRequest.getRequestURI()).thenReturn("/service/rest/v1/user-telemetry/events/rte/v2/command");
-    lenient().when(httpServletRequest.getServletPath())
-        .thenThrow(new RuntimeException("getServletPath() should not be used! Use getRequestURI() instead."));
-
-    assertThat(underTest.isAccessAllowed(httpServletRequest), is(true));
-  }
-
-  /*
    * Verify variations of Sec-Fetch-Site headers
    */
   @Test
@@ -347,6 +319,10 @@ class AntiCsrfHelperTest
 
     verify(httpServletRequest).getMethod();
     verify(httpServletRequest, times(2)).getHeader(HttpHeaders.SEC_FETCH_SITE);
+    // The repository-path exemption is consulted before the cross-site check. reset() above cleared the
+    // URI stub, so this returns null and the request is treated as non-repository — which is what keeps
+    // the assertion above at false.
+    verify(httpServletRequest).getRequestURI();
     verifyNoMoreInteractions(httpServletRequest);
   }
 
@@ -355,7 +331,7 @@ class AntiCsrfHelperTest
    */
   @Test
   void testIsCrossSite_disabled() {
-    underTest = new AntiCsrfHelper(true, false, List.of());
+    underTest = new AntiCsrfHelper(true, false);
 
     lenient().when(httpServletRequest.getHeader(HttpHeaders.SEC_FETCH_SITE)).thenReturn(null);
     assertFalse(underTest.isCrossSiteRequest(httpServletRequest), "Missing header not considered cross-site");

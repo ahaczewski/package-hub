@@ -14,13 +14,18 @@ package org.sonatype.nexus.extender;
 
 import java.lang.annotation.Annotation;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import javax.annotation.Priority;
 
-import org.sonatype.goodies.lifecycle.Lifecycle;
+import com.google.common.annotations.VisibleForTesting;
+import org.sonatype.nexus.common.PrecedenceConstants;
+import org.springframework.core.annotation.Order;
+
+import org.sonatype.nexus.common.lifecycle.Lifecycle;
+import org.sonatype.nexus.common.app.ManagedComponentRegistrar;
 import org.sonatype.nexus.common.app.ManagedLifecycle;
 import org.sonatype.nexus.common.app.ManagedLifecycle.Phase;
 import org.sonatype.nexus.common.app.ManagedLifecycleManager;
@@ -29,13 +34,12 @@ import com.google.common.collect.ArrayListMultimap;
 import com.google.common.collect.HashMultimap;
 import com.google.common.collect.ListMultimap;
 import com.google.common.collect.Multimap;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static com.google.common.collect.Lists.reverse;
 import static java.lang.Math.max;
 import static org.sonatype.nexus.common.app.FeatureFlags.STARTUP_TASKS_DELAY_SECONDS_VALUE;
@@ -48,7 +52,6 @@ import static org.sonatype.nexus.common.app.ManagedLifecycle.Phase.TASKS;
  * <p>
  * Components are managed during their appropriate phase in order of their priority.
  */
-@Singleton
 @Component
 public class NexusLifecycleManager
     extends ManagedLifecycleManager
@@ -63,13 +66,17 @@ public class NexusLifecycleManager
 
   private final ApplicationContext context;
 
-  @Inject
+  // Lazily resolved once the context has refreshed (all singletons exist before any phase runs); registrars are
+  // static singletons for the life of the context, so a single lookup is sufficient.
+  private volatile Collection<ManagedComponentRegistrar> registrars;
+
+  @Autowired
   public NexusLifecycleManager(
       @Value(STARTUP_TASKS_DELAY_SECONDS_VALUE) final int timeToDelay,
       final ApplicationContext context)
   {
     this.timeToDelay = timeToDelay;
-    this.context = checkNotNull(context);
+    this.context = requireNonNull(context);
   }
 
   @Override
@@ -148,6 +155,8 @@ public class NexusLifecycleManager
       if (components.put(phase, lifecycle)) {
         log.debug("Start {}: {}", phase, lifecycle);
         lifecycle.start();
+        // Notify registrars only after a successful start so a component is never wired up while half-initialised.
+        notifyRegistrars(lifecycle, true);
       }
     }
     catch (Exception | LinkageError e) {
@@ -169,6 +178,8 @@ public class NexusLifecycleManager
     try {
       if (components.remove(phase, lifecycle)) {
         log.debug("Stop {}: {}", phase, lifecycle);
+        // Notify registrars before the component stops so it is withdrawn while still fully operational.
+        notifyRegistrars(lifecycle, false);
         lifecycle.stop();
       }
     }
@@ -178,6 +189,40 @@ public class NexusLifecycleManager
         throw e;
       }
     }
+  }
+
+  /**
+   * Notifies every {@link ManagedComponentRegistrar} that a component has started (after its {@code start()}) or is
+   * about to stop (before its {@code stop()}). A misbehaving registrar is logged and skipped so it cannot break the
+   * lifecycle transition of the component itself.
+   */
+  private void notifyRegistrars(final Lifecycle lifecycle, final boolean started) {
+    for (ManagedComponentRegistrar registrar : getRegistrars()) {
+      try {
+        if (started) {
+          registrar.onStarted(lifecycle);
+        }
+        else {
+          registrar.onStopping(lifecycle);
+        }
+      }
+      catch (Exception e) {
+        log.warn("Registrar {} failed handling {} of {}",
+            registrar.getClass().getName(), started ? "start" : "stop", lifecycle, e);
+      }
+    }
+  }
+
+  private Collection<ManagedComponentRegistrar> getRegistrars() {
+    // Safe without extra synchronization: getRegistrars() is only reached from to(), which is
+    // synchronized, so at most one thread performs the lazy lookup. The volatile field then
+    // guarantees any later reader observes the fully-published collection.
+    Collection<ManagedComponentRegistrar> local = registrars;
+    if (local == null) {
+      local = context.getBeansOfType(ManagedComponentRegistrar.class).values();
+      registrars = local;
+    }
+    return local;
   }
 
   private void delayStartUpTask(final Phase phase, final Lifecycle lifecycle, final boolean propagateErrors) {
@@ -201,11 +246,11 @@ public class NexusLifecycleManager
     final int target = targetPhase.ordinal();
 
     List<Lifecycle> lifecycles = new ArrayList<>(context.getBeansOfType(Lifecycle.class).values());
-    // Make sure the lifecycles are processed in priority order, ideally could utilize spring's @Order annotation
+    // Make sure the lifecycles are processed in order (lower @Order value = higher precedence = first)
     lifecycles.sort((o1, o2) -> {
-      int priority1 = getPriority(o1.getClass());
-      int priority2 = getPriority(o2.getClass());
-      return -Integer.compare(priority1, priority2);
+      int order1 = getOrder(o1.getClass());
+      int order2 = getOrder(o2.getClass());
+      return Integer.compare(order1, order2);
     });
 
     log.info("Indexing lifecycle managed components up to phase {}", targetPhase);
@@ -220,13 +265,15 @@ public class NexusLifecycleManager
     return lifecyclesInPhase;
   }
 
-  private static int getPriority(final Class<?> clazz) {
-    Priority priorityAnnotation = getAnnotation(Priority.class, clazz);
-    // 0 is lowest priority, default value
-    return priorityAnnotation != null ? priorityAnnotation.value() : 0;
+  @VisibleForTesting
+  static int getOrder(final Class<?> clazz) {
+    Order orderAnnotation = getAnnotation(Order.class, clazz);
+    // Use DEFAULT_PRECEDENCE (0) for unannotated components to preserve historical ordering
+    return orderAnnotation != null ? orderAnnotation.value() : PrecedenceConstants.DEFAULT_PRECEDENCE;
   }
 
-  private static <A extends Annotation> A getAnnotation(final Class<A> annotation, final Class<?> clazz) {
+  @VisibleForTesting
+  static <A extends Annotation> A getAnnotation(final Class<A> annotation, final Class<?> clazz) {
     Class<?> impl = clazz.toString().contains("$$SpringCGLIB$$") ? clazz.getSuperclass() : clazz;
     return impl.getAnnotation(annotation);
   }

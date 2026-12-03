@@ -13,11 +13,14 @@
 package org.sonatype.nexus.repository.content.event.asset;
 
 import java.util.Arrays;
+import java.util.List;
+
+import javax.annotation.Nullable;
 
 import org.sonatype.nexus.repository.content.Asset;
 import org.sonatype.nexus.repository.content.store.ContentStoreEvent;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Event sent whenever a large number of {@link Asset}s without components are purged.
@@ -29,13 +32,28 @@ public class AssetPurgedEvent
 {
   private final int[] assetIds;
 
+  @Nullable
+  private final List<Asset> assets;
+
   public AssetPurgedEvent(final int contentRepositoryId, final int[] assetIds) { // NOSONAR
     super(contentRepositoryId);
-    this.assetIds = checkNotNull(assetIds);
+    this.assetIds = requireNonNull(assetIds);
+    this.assets = null;
+  }
+
+  public AssetPurgedEvent(final int contentRepositoryId, final int[] assetIds, final List<Asset> assets) { // NOSONAR
+    super(contentRepositoryId);
+    this.assetIds = requireNonNull(assetIds);
+    this.assets = requireNonNull(assets);
   }
 
   public int[] getAssetIds() {
     return assetIds; // NOSONAR
+  }
+
+  @Nullable
+  public List<Asset> getAssets() {
+    return assets;
   }
 
   @Override

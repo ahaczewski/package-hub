@@ -17,58 +17,42 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 
 import org.sonatype.nexus.common.Description;
 import org.sonatype.nexus.common.QualifierUtil;
-import org.sonatype.nexus.common.event.EventAware;
-import org.sonatype.nexus.common.event.EventHelper;
-import org.sonatype.nexus.distributed.event.service.api.common.AuthorizationChangedDistributedEvent;
-import org.sonatype.nexus.security.authz.AuthorizationConfigurationChanged;
+import org.sonatype.nexus.security.authz.PermissionCachingAuthorizingRealm;
+import org.sonatype.nexus.security.authz.PrincipalPermissionsCacheFactory;
 import org.sonatype.nexus.security.role.RoleIdentifier;
 import org.sonatype.nexus.security.user.RoleMappingUserManager;
 import org.sonatype.nexus.security.user.UserManager;
 import org.sonatype.nexus.security.user.UserNotFoundException;
 
-import com.google.common.cache.Cache;
-import com.google.common.cache.CacheBuilder;
-import com.google.common.eventbus.AllowConcurrentEvents;
-import com.google.common.eventbus.Subscribe;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import org.apache.shiro.SecurityUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.apache.shiro.authc.AuthenticationInfo;
 import org.apache.shiro.authc.AuthenticationToken;
 import org.apache.shiro.authc.credential.HashedCredentialsMatcher;
 import org.apache.shiro.authz.AuthorizationException;
 import org.apache.shiro.authz.AuthorizationInfo;
-import org.apache.shiro.authz.Permission;
 import org.apache.shiro.authz.SimpleAuthorizationInfo;
-import org.apache.shiro.crypto.hash.Sha1Hash;
 import org.apache.shiro.mgt.RealmSecurityManager;
-import org.apache.shiro.realm.AuthorizingRealm;
 import org.apache.shiro.realm.Realm;
 import org.apache.shiro.subject.PrincipalCollection;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import static org.sonatype.nexus.common.app.FeatureFlags.PRINCIPAL_PERMISSIONS_CACHE_ENABLED_NAMED_VALUE;
-
 /**
- * Default {@link AuthorizingRealm}.
+ * Default local authorizing realm.
  *
- * This realm ONLY handles authorization.
+ * This realm ONLY handles authorization; per-principal permission caching is provided by the shared
+ * {@link PermissionCachingAuthorizingRealm} base (NEXUS-52583/NEXUS-53719).
  */
-@Singleton
 @Component
 @Qualifier(AuthorizingRealmImpl.NAME)
 @Description("Local Authorizing Realm")
 public class AuthorizingRealmImpl
-    extends AuthorizingRealm
-    implements Realm, EventAware
+    extends PermissionCachingAuthorizingRealm
 {
   private static final Logger logger = LoggerFactory.getLogger(AuthorizingRealmImpl.class);
 
@@ -80,30 +64,26 @@ public class AuthorizingRealmImpl
 
   private final Map<String, UserManager> userManagerMap;
 
-  private final Cache<PrincipalCollection, Collection<Permission>> principalPermissionsCache = CacheBuilder.newBuilder()
-      .expireAfterWrite(60, TimeUnit.MINUTES)
-      .softValues()
-      .build();
-
-  private final boolean principalPermissionsCacheEnabled;
-
-  @Inject
+  @Autowired
   public AuthorizingRealmImpl(
       final RealmSecurityManager realmSecurityManager,
       final UserManager userManager,
       final List<UserManager> userManagerList,
-      @Value(PRINCIPAL_PERMISSIONS_CACHE_ENABLED_NAMED_VALUE) final boolean principalPermissionsCacheEnabled)
+      final PrincipalPermissionsCacheFactory principalPermissionsCacheFactory)
   {
+    super(NAME, principalPermissionsCacheFactory);
     this.realmSecurityManager = realmSecurityManager;
     this.userManager = userManager;
     this.userManagerMap = QualifierUtil.buildQualifierBeanMap(userManagerList);
-    this.principalPermissionsCacheEnabled = principalPermissionsCacheEnabled;
+
     HashedCredentialsMatcher credentialsMatcher = new HashedCredentialsMatcher();
-    credentialsMatcher.setHashAlgorithmName(Sha1Hash.ALGORITHM_NAME);
+    // Shiro 2.x removed the Sha1Hash class; its ALGORITHM_NAME constant was the literal "SHA-1".
+    // This realm is authorization-only (authentication caching disabled below; it never authenticates),
+    // so the matcher's algorithm is not used to verify credentials -- the value is retained as-is.
+    credentialsMatcher.setHashAlgorithmName("SHA-1");
     setCredentialsMatcher(credentialsMatcher);
-    setName(NAME);
     setAuthenticationCachingEnabled(false); // we authz only, no authc done by this realm
-    setAuthorizationCachingEnabled(true);
+    // Name and authorization caching are set by the base ctor (NEXUS-53719).
   }
 
   @Override
@@ -196,59 +176,5 @@ public class AuthorizingRealmImpl
       realmNames.remove(getName());
       realmNames.add("default");
     }
-  }
-
-  @Override
-  protected boolean isPermitted(final Permission permission, final AuthorizationInfo info) {
-    Collection<Permission> userPermissions;
-
-    if (principalPermissionsCacheEnabled) {
-      PrincipalCollection principals = SecurityUtils.getSubject().getPrincipals();
-      userPermissions = principalPermissionsCache.getIfPresent(principals);
-      if (userPermissions == null) {
-        userPermissions = this.getPermissions(info);
-        principalPermissionsCache.put(principals, userPermissions);
-      }
-    }
-    else {
-      userPermissions = this.getPermissions(info);
-    }
-
-    if (userPermissions == null || userPermissions.isEmpty()) {
-      return false;
-    }
-
-    for (Permission perm : userPermissions) {
-      if (perm.implies(permission)) {
-        return true;
-      }
-    }
-
-    return false;
-  }
-
-  @AllowConcurrentEvents
-  @Subscribe
-  public void on(final AuthorizationConfigurationChanged event) {
-    invalidatePermissionsCache();
-  }
-
-  @AllowConcurrentEvents
-  @Subscribe
-  public void on(final SecurityContributionChangedEvent event) {
-    invalidatePermissionsCache();
-  }
-
-  @AllowConcurrentEvents
-  @Subscribe
-  public void on(final AuthorizationChangedDistributedEvent event) {
-    if (EventHelper.isReplicating()) {
-      invalidatePermissionsCache();
-    }
-  }
-
-  private void invalidatePermissionsCache() {
-    principalPermissionsCache.invalidateAll();
-    logger.debug("Principal permissions cache invalidated");
   }
 }

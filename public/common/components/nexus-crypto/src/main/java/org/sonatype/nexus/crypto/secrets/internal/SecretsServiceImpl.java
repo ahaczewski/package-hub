@@ -19,10 +19,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.app.FeatureFlags;
 import org.sonatype.nexus.common.app.ManagedLifecycle;
 import org.sonatype.nexus.common.db.DatabaseCheck;
@@ -50,20 +47,24 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.eventbus.AllowConcurrentEvents;
 import com.google.common.eventbus.Subscribe;
 import org.springframework.beans.factory.annotation.Value;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.lang.String.format;
 import static org.sonatype.nexus.common.app.ManagedLifecycle.Phase.SERVICES;
+import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
-@Component
-@Singleton
+@Component("default")
+@Primary
 @ManagedLifecycle(phase = SERVICES)
 public class SecretsServiceImpl
-    extends ComponentSupport
     implements SecretsFactory, SecretsService, EventAware
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final Base64Variant BASE_64 = Base64Variants.getDefaultVariant();
 
   private static final String UNDERSCORE = "_";
@@ -100,7 +101,7 @@ public class SecretsServiceImpl
 
   private final SecretEncryptionKey defaultKey;
 
-  @Inject
+  @Autowired
   public SecretsServiceImpl(
       final LegacyCipherFactory legacyCipherFactory,
       final MavenCipher mavenCipher,
@@ -121,15 +122,15 @@ public class SecretsServiceImpl
       this.legacyCipher = null; // FIPS mode does not support legacy ciphers
     }
     else {
-      this.legacyCipher = checkNotNull(legacyCipherFactory).create(legacyPassword, legacySalt, legacyIv);// NOSONAR
+      this.legacyCipher = requireNonNull(legacyCipherFactory).create(legacyPassword, legacySalt, legacyIv);// NOSONAR
     }
 
-    this.mavenCipher = checkNotNull(mavenCipher);// NOSONAR
-    this.phraseService = checkNotNull(phraseService);// NOSONAR
-    this.cipherFactory = checkNotNull(pbeCipherFactory);
-    this.secretsStore = checkNotNull(secretsStore);
-    this.encryptionKeySource = checkNotNull(encryptionKeySource);
-    this.databaseCheck = checkNotNull(databaseCheck);
+    this.mavenCipher = requireNonNull(mavenCipher);// NOSONAR
+    this.phraseService = requireNonNull(phraseService);// NOSONAR
+    this.cipherFactory = requireNonNull(pbeCipherFactory);
+    this.secretsStore = requireNonNull(secretsStore);
+    this.encryptionKeySource = requireNonNull(encryptionKeySource);
+    this.databaseCheck = requireNonNull(databaseCheck);
     this.defaultKey = new SecretEncryptionKey(null, legacyPassword);
   }
 
@@ -204,7 +205,7 @@ public class SecretsServiceImpl
 
   @Override
   public void remove(final Secret secret) {
-    checkNotNull(secret);
+    requireNonNull(secret);
 
     if (isLegacyToken(secret.getId())) {
       log.debug("legacy tokens are not stored, deletion not needed.");
@@ -274,6 +275,16 @@ public class SecretsServiceImpl
       final String encryptedValue,
       final String userId) throws CipherException
   {
+    return importEncrypted(purpose, encryptedValue, userId, null);
+  }
+
+  @Override
+  public Secret importEncrypted(
+      final String purpose,
+      final String encryptedValue,
+      final String userId,
+      final String decryptionCipherPassword) throws CipherException
+  {
     if (encryptedValue == null) {
       return null;
     }
@@ -290,10 +301,122 @@ public class SecretsServiceImpl
     // 1) No security concerns when copying secrets between instances
     // 2) Secrets are properly migrated when instances use different encryption keys
     try {
-      return encrypt(purpose, toChars(cipherFactory.create(defaultKey, encryptedValue).decrypt()), null, userId);
+      SecretEncryptionKey decryptionKey = defaultKey;
+
+      // Use the migration cipher password if provided, otherwise use default key
+      if (decryptionCipherPassword != null && !decryptionCipherPassword.isEmpty()) {
+        log.debug("Using migration cipher password for secret import");
+        decryptionKey = new SecretEncryptionKey(null, decryptionCipherPassword);
+      }
+
+      return encrypt(purpose, toChars(cipherFactory.create(decryptionKey, encryptedValue).decrypt()), null, userId);
     }
     catch (Exception e) {
       throw new CipherException("Failed to import encrypted secret", e);
+    }
+  }
+
+  @Override
+  public String exportEncryptedWithPassword(final String secretId, final String customPassword) throws CipherException {
+    requireNonNull(secretId, "secretId cannot be null");
+    requireNonNull(customPassword, "customPassword cannot be null");
+
+    if (customPassword.isEmpty()) {
+      throw new CipherException("Custom password cannot be empty");
+    }
+
+    // Handle legacy tokens - return as-is since they're already encrypted
+    if (isLegacyToken(secretId)) {
+      log.debug("Exporting legacy encrypted secret");
+      return secretId;
+    }
+
+    try {
+      // 1. Get the secret from storage
+      SecretData data = secretsStore.read(parseToken(secretId))
+          .orElseThrow(() -> new CipherException("Secret not found for token: " + secretId));
+
+      // 2. Decrypt using instance key
+      char[] plaintext = doDecrypt(data);
+
+      // 3. Re-encrypt with custom password
+      SecretEncryptionKey exportKey = new SecretEncryptionKey(null, customPassword);
+      PbeCipherFactory.PbeCipher cipher = cipherFactory.create(exportKey);
+      String encrypted = cipher.encrypt(toBytes(plaintext)).toPhcString();
+
+      log.debug("Exported secret {} with custom password", secretId);
+      return encrypted;
+    }
+    catch (Exception e) {
+      throw new CipherException("Failed to export secret with custom password: " + secretId, e);
+    }
+  }
+
+  @Override
+  public String encryptPlaintextWithPassword(
+      final String plaintext,
+      final String customPassword) throws CipherException
+  {
+    requireNonNull(plaintext, "plaintext cannot be null");
+    requireNonNull(customPassword, "customPassword cannot be null");
+
+    if (customPassword.isEmpty()) {
+      throw new CipherException("Custom password cannot be empty");
+    }
+
+    try {
+      SecretEncryptionKey exportKey = new SecretEncryptionKey(null, customPassword);
+      PbeCipherFactory.PbeCipher cipher = cipherFactory.create(exportKey);
+      return cipher.encrypt(plaintext.getBytes(StandardCharsets.UTF_8)).toPhcString();
+    }
+    catch (Exception e) {
+      throw new CipherException("Failed to encrypt plaintext with custom password", e);
+    }
+  }
+
+  @Override
+  public String encryptBytesWithPassword(
+      final byte[] plaintext,
+      final String customPassword) throws CipherException
+  {
+    requireNonNull(plaintext, "plaintext cannot be null");
+    requireNonNull(customPassword, "customPassword cannot be null");
+
+    if (customPassword.isEmpty()) {
+      throw new CipherException("Custom password cannot be empty");
+    }
+
+    try {
+      SecretEncryptionKey exportKey = new SecretEncryptionKey(null, customPassword);
+      PbeCipherFactory.PbeCipher cipher = cipherFactory.create(exportKey);
+      return cipher.encrypt(plaintext).toPhcString();
+    }
+    catch (Exception e) {
+      throw new CipherException("Failed to encrypt bytes with custom password", e);
+    }
+  }
+
+  @Override
+  public boolean exists(final String secretId) {
+    if (secretId == null || secretId.isEmpty()) {
+      return false;
+    }
+
+    if (isLegacyToken(secretId)) {
+      log.debug("Legacy tokens are not stored, cannot check existence");
+      return false;
+    }
+
+    try {
+      return secretsStore.read(parseToken(secretId)).isPresent();
+    }
+    catch (IllegalArgumentException e) {
+      log.debug("Invalid secret ID format: {}", secretId);
+      return false;
+    }
+    catch (Exception e) {
+      log.warn("Failed to check secret existence for {}, treating as non-existent", secretId, e);
+      return false;
     }
   }
 

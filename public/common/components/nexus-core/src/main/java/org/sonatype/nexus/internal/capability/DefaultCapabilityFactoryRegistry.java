@@ -14,10 +14,8 @@ package org.sonatype.nexus.internal.capability;
 
 import java.util.List;
 import java.util.Map;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.capability.Capability;
 import org.sonatype.nexus.capability.CapabilityDescriptor;
 import org.sonatype.nexus.capability.CapabilityDescriptorRegistry;
@@ -26,15 +24,16 @@ import org.sonatype.nexus.capability.CapabilityFactoryRegistry;
 import org.sonatype.nexus.capability.CapabilityType;
 import org.sonatype.nexus.common.QualifierUtil;
 
-import com.google.common.collect.Maps;
 import org.springframework.beans.BeansException;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Default {@link CapabilityFactoryRegistry} implementation.
@@ -43,11 +42,10 @@ import static com.google.common.base.Preconditions.checkNotNull;
  */
 @Primary
 @Component
-@Singleton
 class DefaultCapabilityFactoryRegistry
-    extends ComponentSupport
     implements CapabilityFactoryRegistry, ApplicationContextAware
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
 
   private final Map<String, CapabilityFactory> factories;
 
@@ -59,19 +57,19 @@ class DefaultCapabilityFactoryRegistry
 
   private Map<String, String> capabilityByQualifier;
 
-  @Inject
+  @Autowired
   DefaultCapabilityFactoryRegistry(
       final List<CapabilityFactory> factoriesList,
       final CapabilityDescriptorRegistry capabilityDescriptorRegistry)
   {
-    this.capabilityDescriptorRegistry = checkNotNull(capabilityDescriptorRegistry);
-    this.factories = QualifierUtil.buildQualifierBeanMap(checkNotNull(factoriesList));
-    this.dynamicFactories = Maps.newConcurrentMap();
+    this.capabilityDescriptorRegistry = requireNonNull(capabilityDescriptorRegistry);
+    this.factories = QualifierUtil.buildQualifierBeanMap(requireNonNull(factoriesList));
+    this.dynamicFactories = new ConcurrentHashMap<>();
   }
 
   @Override
   public CapabilityFactoryRegistry register(final CapabilityType type, final CapabilityFactory factory) {
-    checkNotNull(factory);
+    requireNonNull(factory);
     checkArgument(!factories.containsKey(type.toString()), "Factory already registered for %s", type);
     checkArgument(!dynamicFactories.containsKey(type.toString()), "Factory already registered for %s", type);
 
@@ -93,9 +91,9 @@ class DefaultCapabilityFactoryRegistry
 
   @Override
   public CapabilityFactory get(final CapabilityType type) {
-    CapabilityFactory factory = factories.get(checkNotNull(type).toString());
+    CapabilityFactory factory = factories.get(requireNonNull(type).toString());
     if (factory == null) {
-      factory = dynamicFactories.get(checkNotNull(type).toString());
+      factory = dynamicFactories.get(requireNonNull(type).toString());
     }
     if (factory == null) {
       final CapabilityDescriptor descriptor = capabilityDescriptorRegistry.get(type);

@@ -17,16 +17,17 @@ import java.io.IOException;
 import javax.annotation.Nullable;
 import javax.net.ssl.SSLPeerUnverifiedException;
 
-import org.sonatype.goodies.common.Time;
+import org.sonatype.nexus.common.time.Time;
 import org.sonatype.nexus.common.sequence.FibonacciNumberSequence;
 import org.sonatype.nexus.common.sequence.NumberSequence;
 import org.sonatype.nexus.repository.httpclient.AutoBlockConfiguration;
 import org.sonatype.nexus.repository.httpclient.FilteredHttpClientSupport;
+import org.sonatype.nexus.repository.httpclient.HttpClientConfig;
+import org.sonatype.nexus.repository.httpclient.OutboundRequestMetricRecorder;
 import org.sonatype.nexus.repository.httpclient.RemoteBlockedIOException;
 import org.sonatype.nexus.repository.httpclient.RemoteConnectionStatus;
 import org.sonatype.nexus.repository.httpclient.RemoteConnectionStatusObserver;
 import org.sonatype.nexus.repository.httpclient.RemoteConnectionStatusType;
-import org.sonatype.nexus.repository.httpclient.HttpClientConfig;
 
 import com.google.common.annotations.VisibleForTesting;
 import org.apache.http.HttpHost;
@@ -35,15 +36,16 @@ import org.apache.http.client.methods.HttpHead;
 import org.apache.http.conn.ConnectionPoolTimeoutException;
 import org.apache.http.impl.EnglishReasonPhraseCatalog;
 import org.apache.http.impl.client.CloseableHttpClient;
+import org.apache.http.protocol.HttpContext;
 import org.joda.time.DateTime;
 import org.joda.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
 import static java.lang.String.format;
 import static java.lang.Thread.currentThread;
 import static java.util.Locale.ENGLISH;
+import static java.util.Objects.requireNonNull;
 import static org.apache.http.HttpStatus.SC_UNAUTHORIZED;
 import static org.sonatype.nexus.repository.httpclient.RemoteConnectionStatusType.AUTO_BLOCKED_UNAVAILABLE;
 import static org.sonatype.nexus.repository.httpclient.RemoteConnectionStatusType.AVAILABLE;
@@ -80,8 +82,13 @@ public class BlockingHttpClient
 
   private final RemoteConnectionStatusObserver statusObserver;
 
+  private final OutboundRequestMetricRecorder outboundRequestRecorder;
+
   private RemoteConnectionStatus status = new RemoteConnectionStatus(UNINITIALISED);
 
+  /**
+   * Constructor without outbound request metric recording.
+   */
   public BlockingHttpClient(
       final CloseableHttpClient delegate,
       final HttpClientConfig config,
@@ -89,10 +96,22 @@ public class BlockingHttpClient
       final boolean repositoryOnline,
       final AutoBlockConfiguration autoBlockConfiguration)
   {
+    this(delegate, config, statusObserver, repositoryOnline, autoBlockConfiguration, null);
+  }
+
+  public BlockingHttpClient(
+      final CloseableHttpClient delegate,
+      final HttpClientConfig config,
+      final RemoteConnectionStatusObserver statusObserver,
+      final boolean repositoryOnline,
+      final AutoBlockConfiguration autoBlockConfiguration,
+      final OutboundRequestMetricRecorder outboundRequestRecorder)
+  {
     super(delegate);
-    checkNotNull(config);
-    this.statusObserver = checkNotNull(statusObserver);
-    this.autoBlockConfiguration = checkNotNull(autoBlockConfiguration);
+    requireNonNull(config);
+    this.statusObserver = requireNonNull(statusObserver);
+    this.autoBlockConfiguration = requireNonNull(autoBlockConfiguration);
+    this.outboundRequestRecorder = outboundRequestRecorder;
 
     blocked = config.blocked != null ? config.blocked : false;
     autoBlock = config.autoBlock != null ? config.autoBlock : false;
@@ -137,6 +156,8 @@ public class BlockingHttpClient
       }
       else {
         updateStatusToAvailable();
+        // Record non-blocked outbound request for telemetry
+        recordOutboundRequest(filterable);
       }
       return response;
     }
@@ -145,6 +166,32 @@ public class BlockingHttpClient
         updateStatusToUnavailable(getReason(e), null, target);
       }
       throw e;
+    }
+  }
+
+  private void recordOutboundRequest(final Filterable filterable) {
+    if (outboundRequestRecorder == null) {
+      return;
+    }
+    try {
+      HttpContext context = filterable.getContext();
+      String format = "unknown";
+      String repositoryType = "unknown";
+
+      if (context != null) {
+        Object formatAttr = context.getAttribute(OutboundRequestMetricRecorder.CONTEXT_FORMAT);
+        format = formatAttr instanceof String ? (String) formatAttr : "unknown";
+
+        Object repositoryTypeAttr = context.getAttribute(OutboundRequestMetricRecorder.CONTEXT_REPOSITORY_TYPE);
+        repositoryType = repositoryTypeAttr instanceof String ? (String) repositoryTypeAttr : "unknown";
+      }
+
+      String httpMethod = filterable.getRequest().getRequestLine().getMethod();
+
+      outboundRequestRecorder.record(format, repositoryType, httpMethod);
+    }
+    catch (Exception e) {
+      log.warn("Failed to record outbound request metric", e);
     }
   }
 
@@ -226,6 +273,35 @@ public class BlockingHttpClient
 
   public void setRemoteConnectionStatus(final RemoteConnectionStatus status) {
     this.status = status;
+  }
+
+  /**
+   * Records a connection failure that occurred against the remote, mirroring the IOException
+   * catch in {@link #filter(HttpHost, Filterable)} for facets that issue their own HTTP
+   * requests outside {@code filter()}. When the failure signals the remote is unavailable
+   * (see {@link #isRemoteUnavailable(Exception)}), the remote status is updated: if
+   * auto-block is enabled, the auto-block timer is advanced and the status becomes
+   * {@code AUTO_BLOCKED_UNAVAILABLE}; otherwise the status becomes {@code UNAVAILABLE}.
+   *
+   * <p>
+   * Unlike {@link #filter(HttpHost, Filterable)}, this method does <b>not</b> gate on
+   * {@code mainTarget}: the passed-in {@code target} is used verbatim both to display the
+   * failing URL and as the host the reconnect-probe HEAD is issued against
+   * (see {@link #scheduleCheckStatus(String, org.joda.time.DateTime)}). Callers must therefore
+   * pass a host that is meaningful to auto-block — normally the repository's configured
+   * remote (the {@code mainTarget}), not a helper endpoint on a different host (e.g. an
+   * OAuth realm distinct from the registry). Recording against an unrelated host causes the
+   * probe to check the wrong URL and the auto-block state's {@code requestUrl} to be
+   * misleading.
+   *
+   * @param failure the IOException raised by the failing remote call
+   * @param target the remote host the failed call was directed at; should be the repository's
+   *          configured remote
+   */
+  public void recordConnectionFailure(final IOException failure, final HttpHost target) {
+    if (isRemoteUnavailable(failure)) {
+      updateStatusToUnavailable(getReason(failure), null, target);
+    }
   }
 
   private boolean isRemoteUnavailable(final Exception e) {

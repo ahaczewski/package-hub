@@ -20,7 +20,7 @@
   <parent>
     <groupId>org.sonatype.nexus.common.buildsupport</groupId>
     <artifactId>nexus-common-buildsupport-parent</artifactId>
-    <version>3.89.0-09</version>
+    <version>3.98.1-01</version>
   </parent>
 
   <artifactId>nexus-common-buildsupport-rest</artifactId>
@@ -28,11 +28,24 @@
   <packaging>pom</packaging>
 
   <properties>
-    <jackson2.version>2.20.1</jackson2.version>
-    <jaxb.version>2.3.3</jaxb.version>
-    <resteasy.version>3.15.6.Final</resteasy.version>
-    <swagger.version>1.6.11</swagger.version>
-    <snakeyaml.version>2.3</snakeyaml.version>
+    <!-- Security floor: 2.22.4 fixes CVE-2026-110879 (jackson-databind). Do not downgrade below it. -->
+    <jackson2.version>2.22.4</jackson2.version>
+    <!-- NEXUS-46395: Jakarta XML Binding 4.0 for Jakarta EE 10 (was 2.3.3). -->
+    <jaxb.version>4.0.5</jaxb.version>
+    <!-- NEXUS-46395: RESTEasy 7.x is the Jakarta EE 10 / JAX-RS 3.1 line.
+         Artifact rename: resteasy-jaxrs → resteasy-core. -->
+    <!-- 7.0.5.Final is a security floor: resteasy-core through 7.0.4.Final carries
+         CVE-2026-89058 (permissive CORS in CorsFilter, CWE-942), first fixed in
+         7.0.5.Final. Do not downgrade below 7.0.5.Final. -->
+    <resteasy.version>7.0.5.Final</resteasy.version>
+    <!-- NEXUS-46395: Swagger 1.x → OpenAPI 3.x (swagger-core 2.2.x).
+         The -jakarta classifier variants are required when running on Jakarta JAX-RS 3.1.
+         Swagger 1.x is incompatible with jakarta.ws.rs.* and must be replaced. -->
+    <swagger.version>2.2.35</swagger.version>
+    <!-- NEXUS-46395: legacy swagger-annotations 1.x is no longer required — the @Api*
+         sweep migrated all 390 consumer files to OpenAPI 3.x (@Tag/@Operation/@Schema
+         from io.swagger.v3.oas.annotations.*). -->
+    <snakeyaml.version>2.4</snakeyaml.version>
   </properties>
 
   <dependencyManagement>
@@ -66,54 +79,27 @@
         </exclusions>
       </dependency>
 
+      <!-- NEXUS-46395: javax.ws.rs-api replaced by jakarta.ws.rs-api 3.1 (JAX-RS 3.1).
+           Version pinned; RESTEasy 7 pulls this in transitively but pinning protects us
+           from any future transitive downgrade. -->
       <dependency>
-        <groupId>javax.ws.rs</groupId>
-        <artifactId>javax.ws.rs-api</artifactId>
-        <version>2.1.1</version>
+        <groupId>jakarta.ws.rs</groupId>
+        <artifactId>jakarta.ws.rs-api</artifactId>
+        <version>3.1.0</version>
       </dependency>
 
+      <!-- NEXUS-46395: jakarta.servlet-api 6.0 is required at compile time for any module
+           using HttpServletRequest etc. when running on RESTEasy 7. The Jetty EE10 BOM
+           supplies this transitively, but pinning here keeps modules that don't depend on
+           Jetty (e.g. nexus-siesta) able to compile. -->
       <dependency>
-        <groupId>org.jsoup</groupId>
-        <artifactId>jsoup</artifactId>
-        <version>1.15.3</version>
+        <groupId>jakarta.servlet</groupId>
+        <artifactId>jakarta.servlet-api</artifactId>
+        <version>6.0.0</version>
       </dependency>
 
-      <!--
-      FIXME: Remove all xstream?
-      -->
-      <dependency>
-        <groupId>com.thoughtworks.xstream</groupId>
-        <artifactId>xstream</artifactId>
-        <version>1.4.21</version>
-        <exclusions>
-          <exclusion>
-            <groupId>xmlpull</groupId>
-            <artifactId>xmlpull</artifactId>
-          </exclusion>
-          <exclusion>
-            <groupId>xpp3</groupId>
-            <artifactId>xpp3_min</artifactId>
-          </exclusion>
-        </exclusions>
-      </dependency>
-
-      <dependency>
-        <groupId>org.apache.servicemix.bundles</groupId>
-        <artifactId>org.apache.servicemix.bundles.xpp3</artifactId>
-        <version>1.1.4c_7</version>
-      </dependency>
-
-      <dependency>
-        <groupId>com.sun.xml.fastinfoset</groupId>
-        <artifactId>FastInfoset</artifactId>
-        <version>1.2.18</version>
-      </dependency>
-
-      <dependency>
-        <groupId>com.ning</groupId>
-        <artifactId>compress-lzf</artifactId>
-        <version>1.1.2</version>
-      </dependency>
+      <!-- NEXUS-46395: jakarta.validation-api 3.0.x is required by RESTEasy 7. The version
+           is pinned in buildsupport/other/pom.xml. -->
 
       <dependency>
         <groupId>org.yaml</groupId>
@@ -121,15 +107,22 @@
         <version>${snakeyaml.version}</version>
       </dependency>
 
+      <!-- NEXUS-46395: OpenAPI 3.x annotations and JAX-RS 2/3 integration (jakarta variants).
+           These replace io.swagger:swagger-jaxrs:1.x. The legacy io.swagger:swagger-annotations:1.x
+           artifact has been removed entirely — the @Api*/@ApiOperation/@ApiModelProperty
+           annotations across the codebase were migrated to @Tag/@Operation/@Schema from
+           io.swagger.v3.oas.annotations.*. -->
       <dependency>
-        <groupId>io.swagger</groupId>
-        <artifactId>swagger-annotations</artifactId>
+        <groupId>io.swagger.core.v3</groupId>
+        <artifactId>swagger-annotations-jakarta</artifactId>
         <version>${swagger.version}</version>
       </dependency>
 
+
+
       <dependency>
-        <groupId>io.swagger</groupId>
-        <artifactId>swagger-jaxrs</artifactId>
+        <groupId>io.swagger.core.v3</groupId>
+        <artifactId>swagger-jaxrs2-jakarta</artifactId>
         <version>${swagger.version}</version>
         <exclusions>
           <!--
@@ -142,13 +135,33 @@
         </exclusions>
       </dependency>
 
+      <dependency>
+        <groupId>io.swagger.core.v3</groupId>
+        <artifactId>swagger-core-jakarta</artifactId>
+        <version>${swagger.version}</version>
+      </dependency>
+
+      <dependency>
+        <groupId>io.swagger.core.v3</groupId>
+        <artifactId>swagger-models-jakarta</artifactId>
+        <version>${swagger.version}</version>
+      </dependency>
+
+      <dependency>
+        <groupId>io.swagger.core.v3</groupId>
+        <artifactId>swagger-integration-jakarta</artifactId>
+        <version>${swagger.version}</version>
+      </dependency>
+
       <!--
       RESTEasy
       -->
 
+      <!-- NEXUS-46395: RESTEasy 7 renamed resteasy-jaxrs to resteasy-core.
+           Consumers that currently depend on resteasy-jaxrs must update their GAV. -->
       <dependency>
         <groupId>org.jboss.resteasy</groupId>
-        <artifactId>resteasy-jaxrs</artifactId>
+        <artifactId>resteasy-core</artifactId>
         <version>${resteasy.version}</version>
         <exclusions>
           <exclusion>
@@ -175,6 +188,24 @@
             <groupId>com.sun.xml.bind</groupId>
             <artifactId>jaxb-impl</artifactId>
           </exclusion>
+          <!-- NEXUS-55859: schema generation/compilation tools are not used at runtime.
+               xsom carries CVE-2026-92877 (XXE in XmlFactory) with no fixed release. -->
+          <exclusion>
+            <groupId>org.glassfish.jaxb</groupId>
+            <artifactId>jaxb-jxc</artifactId>
+          </exclusion>
+          <exclusion>
+            <groupId>org.glassfish.jaxb</groupId>
+            <artifactId>jaxb-xjc</artifactId>
+          </exclusion>
+          <exclusion>
+            <groupId>org.glassfish.jaxb</groupId>
+            <artifactId>xsom</artifactId>
+          </exclusion>
+          <exclusion>
+            <groupId>org.glassfish.jaxb</groupId>
+            <artifactId>codemodel</artifactId>
+          </exclusion>
         </exclusions>
       </dependency>
 
@@ -200,7 +231,7 @@
       <dependency>
         <groupId>org.apache.james</groupId>
         <artifactId>apache-mime4j-core</artifactId>
-        <version>0.8.10</version>
+        <version>0.8.12</version>
       </dependency>
       <dependency>
         <groupId>org.jboss.resteasy</groupId>
@@ -218,12 +249,13 @@
         <groupId>org.jboss.resteasy</groupId>
         <artifactId>resteasy-jackson2-provider</artifactId>
         <version>${resteasy.version}</version>
-      </dependency>
-
-      <dependency>
-        <groupId>org.jboss.resteasy</groupId>
-        <artifactId>resteasy-validator-provider</artifactId>
-        <version>${resteasy.version}</version>
+        <exclusions>
+          <exclusion>
+            <!-- RESTEasy tracing is unused and includes copyleft licensing -->
+            <groupId>org.jboss.resteasy</groupId>
+            <artifactId>resteasy-tracing-api</artifactId>
+          </exclusion>
+        </exclusions>
       </dependency>
 
       <!--
@@ -238,16 +270,27 @@
         <type>pom</type>
       </dependency>
 
+      <!-- NEXUS-46395: removed dependencyManagement entry for the javax-flavored
+           jackson-module-jaxb-annotations. The Jakarta replacement
+           jackson-module-jakarta-xmlbind-annotations is brought in transitively via
+           jackson-jakarta-rs-* providers, so the legacy artifact is no longer needed.
+           Keeping a managed entry only invites a future regression: a consumer that
+           declares it would once again pull javax.xml.bind onto the runtime classpath
+           and trigger the NoClassDefFoundError on XmlElement seen at startup. -->
+
+      <!-- Jackson 3.x line. 3.2.4 is a security floor: tools.jackson.core:jackson-databind
+           3.2.3 carries CVE-2026-110879 (NEXUS-55947). 3.2.3 was the floor for
+           CVE-2026-89425 (uncontrolled resource consumption in jackson-core through 3.2.2,
+           CVSS 7.5, the same defect fixed on the 2.x line in 2.22.3) and CVE-2026-91777
+           (CVSS 6.9) on jackson-databind; 3.2.4 carries those fixes too.
+           Do not downgrade below 3.2.4; this floor is superseded only by a later 3.x
+           release that also carries the fixes for those CVEs. -->
       <dependency>
-        <groupId>com.fasterxml.jackson.module</groupId>
-        <artifactId>jackson-module-jaxb-annotations</artifactId>
-        <version>${jackson2.version}</version>
-        <exclusions>
-          <exclusion>
-            <groupId>javax.xml.bind</groupId>
-            <artifactId>jaxb-api</artifactId>
-          </exclusion>
-        </exclusions>
+        <groupId>tools.jackson</groupId>
+        <artifactId>jackson-bom</artifactId>
+        <version>3.2.4</version>
+        <type>pom</type>
+        <scope>import</scope>
       </dependency>
     </dependencies>
   </dependencyManagement>

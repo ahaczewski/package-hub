@@ -12,9 +12,7 @@
  */
 package org.sonatype.nexus.repository.content.blobstore.metrics;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.blobstore.api.metrics.BlobStoreMetricsEntity;
 import org.sonatype.nexus.blobstore.api.metrics.BlobStoreMetricsStore;
 import org.sonatype.nexus.datastore.ConfigStoreSupport;
@@ -23,13 +21,14 @@ import org.sonatype.nexus.datastore.api.DuplicateKeyException;
 import org.sonatype.nexus.transaction.Transactional;
 import org.springframework.stereotype.Component;
 
+import static java.util.Objects.requireNonNull;
+
 @Component
-@Singleton
 public class BlobStoreMetricsStoreImpl
     extends ConfigStoreSupport<BlobStoreMetricsDAO>
     implements BlobStoreMetricsStore
 {
-  @Inject
+  @Autowired
   protected BlobStoreMetricsStoreImpl(
       final DataSessionSupplier sessionSupplier)
   {
@@ -78,5 +77,13 @@ public class BlobStoreMetricsStoreImpl
       log.debug("Failed to initialize blobstore metrics as they are already initialized.",
           e); // this is likely an HA race condition between multiple nodes - this is not a problem
     }
+  }
+
+  @Override
+  @Transactional
+  public void rename(final String oldName, final String newName) {
+    requireNonNull(oldName);
+    requireNonNull(newName);
+    dao().rename(oldName, newName);
   }
 }

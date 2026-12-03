@@ -15,20 +15,16 @@ package org.sonatype.nexus.transaction;
 import java.io.IOException;
 
 import com.google.common.base.Suppliers;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import static com.google.common.base.Preconditions.checkNotNull;
+import org.springframework.beans.factory.annotation.Autowired;
+import static java.util.Objects.requireNonNull;
 import static com.google.common.base.Preconditions.checkState;
 
 /**
  * Miscellaneous methods to exercise transactional aspects.
  */
 @SuppressWarnings("unused")
-@Singleton
 public class ExampleMethods
 {
-  @Singleton
   static class ExampleNestedStore
       implements TransactionalStore<TransactionalSession<?>>
   {
@@ -45,9 +41,9 @@ public class ExampleMethods
 
   final ExampleNestedStore nestedStore;
 
-  @Inject
+  @Autowired
   public ExampleMethods(final ExampleNestedStore nestedStore) {
-    this.nestedStore = checkNotNull(nestedStore);
+    this.nestedStore = requireNonNull(nestedStore);
   }
 
   public String nonTransactional() {

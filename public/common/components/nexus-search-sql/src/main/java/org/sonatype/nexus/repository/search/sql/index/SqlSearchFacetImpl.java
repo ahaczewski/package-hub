@@ -13,7 +13,6 @@
 package org.sonatype.nexus.repository.search.sql.index;
 
 import java.util.Collection;
-import javax.annotation.Priority;
 
 import org.sonatype.nexus.common.entity.Continuation;
 import org.sonatype.nexus.common.entity.EntityId;
@@ -28,7 +27,7 @@ import org.sonatype.nexus.repository.content.search.SearchFacet;
 import org.sonatype.nexus.repository.search.sql.store.SearchStore;
 
 import com.google.common.base.Stopwatch;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Primary;
@@ -37,8 +36,8 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Preconditions.checkState;
+import static java.util.Objects.requireNonNull;
 import static org.apache.shiro.util.CollectionUtils.isEmpty;
 import static org.sonatype.nexus.repository.FacetSupport.State.STARTED;
 import static org.sonatype.nexus.scheduling.CancelableHelper.checkCancellation;
@@ -47,7 +46,6 @@ import static org.sonatype.nexus.scheduling.CancelableHelper.checkCancellation;
  * The {@link SearchFacet} implementation for the SQL Table search.
  */
 @Primary
-@Priority(Integer.MAX_VALUE)
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
@@ -61,14 +59,14 @@ public class SqlSearchFacetImpl
 
   private final int batchSize;
 
-  @Inject
+  @Autowired
   public SqlSearchFacetImpl(
       final SearchStore store,
       final SqlSearchIndexService sqlSearchIndexService,
       @Value("${nexus.rebuild.search.batchSize:500}") final int batchSize)
   {
-    this.store = checkNotNull(store);
-    this.sqlSearchIndexService = checkNotNull(sqlSearchIndexService);
+    this.store = requireNonNull(store);
+    this.sqlSearchIndexService = requireNonNull(sqlSearchIndexService);
 
     checkState(batchSize >= 1, "batchSize should be greater than 1");
     this.batchSize = batchSize;
@@ -92,11 +90,19 @@ public class SqlSearchFacetImpl
     Integer repositoryId = repository.facet(ContentFacet.class).contentRepositoryId();
     log.info("Processing the {} repository: {}", repositoryFormat, repository.getName());
 
-    // delete the old search data
-    store.deleteAllForRepository(repositoryId, repositoryFormat);
-    store.deleteAllSearchAssets(repositoryId, repositoryFormat);
-
     populateComponents(repository);
+
+    // Remove orphaned records: search_components entries whose component_id no longer
+    // exists in the format-specific component table. Using NOT EXISTS is correct
+    // regardless of blob age — last_modified reflects blob.blobCreated() which can be
+    // arbitrarily old and must not be used for orphan detection.
+    log.info("Removing orphaned search records for repository: {}", repository.getName());
+    // deleteOrphanedComponents must run before deleteOrphanedAssets because
+    // deleteOrphanedAssets relies on search_components rows to identify which
+    // asset rows are still valid. Reversing the order would cause all assets
+    // to appear orphaned and be incorrectly deleted.
+    store.deleteOrphanedComponents(repositoryId, repositoryFormat);
+    store.deleteOrphanedAssets(repositoryId, repositoryFormat);
   }
 
   private void populateComponents(final Repository repository) {
@@ -133,11 +139,20 @@ public class SqlSearchFacetImpl
     sqlSearchIndexService.purge(componentIds, getRepository());
   }
 
+  @Override
+  public void deleteIndex() {
+    deleteSearchRecords();
+  }
+
   /**
    * Deletes all search records for the repository.
    */
   @Override
   protected void doDelete() {
+    deleteSearchRecords();
+  }
+
+  private void deleteSearchRecords() {
     Repository repository = getRepository();
     String repositoryFormat = repository.getFormat().getValue();
     String repositoryName = repository.getName();

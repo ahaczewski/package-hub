@@ -15,15 +15,14 @@ package org.sonatype.nexus.repository.content.tasks;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.datastore.api.DataSessionSupplier;
 import org.sonatype.nexus.repository.Format;
 import org.sonatype.nexus.upgrade.datastore.DatabaseMigrationUtility;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.datastore.api.DataStoreManager.DEFAULT_DATASTORE_NAME;
 import org.springframework.stereotype.Component;
 
@@ -31,11 +30,11 @@ import org.springframework.stereotype.Component;
  * Service to remove the older component indexes on repository_id, namespace, name. And add new indexes on
  * repository_id, namespace, name AND version.
  */
-@Singleton
 @Component
 public class CreateComponentIndexService
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final String TABLE_NAME = "{format}_component";
 
   private final String OLD_INDEX_NAME = "idx_{format}_component_set";
@@ -52,15 +51,15 @@ public class CreateComponentIndexService
 
   private final List<Format> formats;
 
-  @Inject
+  @Autowired
   public CreateComponentIndexService(
       final DataSessionSupplier dataSessionSupplier,
       final DatabaseMigrationUtility databaseMigrationUtility,
       final List<Format> formats)
   {
-    this.dataSessionSupplier = checkNotNull(dataSessionSupplier);
-    this.databaseMigrationUtility = checkNotNull(databaseMigrationUtility);
-    this.formats = checkNotNull(formats);
+    this.dataSessionSupplier = requireNonNull(dataSessionSupplier);
+    this.databaseMigrationUtility = requireNonNull(databaseMigrationUtility);
+    this.formats = requireNonNull(formats);
   }
 
   public void recreateComponentIndexes() throws SQLException {

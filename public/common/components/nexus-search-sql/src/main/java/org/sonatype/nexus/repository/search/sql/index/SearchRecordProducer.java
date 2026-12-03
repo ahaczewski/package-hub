@@ -19,13 +19,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.nexus.repository.search.sql.query.DatabaseTypeDetector;
-import org.sonatype.nexus.repository.search.sql.store.SearchRecordData;
-
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.content.Asset;
@@ -41,10 +34,16 @@ import org.sonatype.nexus.repository.content.utils.PreReleaseEvaluator;
 import org.sonatype.nexus.repository.content.utils.SearchComponentPathFilter;
 import org.sonatype.nexus.repository.search.normalize.VersionNormalizerService;
 import org.sonatype.nexus.repository.search.sql.SearchRecord;
+import org.sonatype.nexus.repository.search.sql.query.DatabaseTypeDetector;
+import org.sonatype.nexus.repository.search.sql.store.SearchRecordData;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import static java.util.Arrays.asList;
 import static java.util.Collections.singletonList;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.hash.HashAlgorithm.MD5;
 import static org.sonatype.nexus.common.hash.HashAlgorithm.SHA1;
 import static org.sonatype.nexus.common.hash.HashAlgorithm.SHA256;
@@ -54,10 +53,10 @@ import static org.sonatype.nexus.common.hash.HashAlgorithm.SHA512;
  * Producer of {@link SearchRecordData} objects to be stored in the sql search table.
  */
 @org.springframework.stereotype.Component
-@Singleton
 public class SearchRecordProducer
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final Map<String, SearchCustomFieldContributor> searchCustomFieldContributors;
 
   private final VersionNormalizerService versionNormalizerService;
@@ -70,7 +69,7 @@ public class SearchRecordProducer
 
   private final DatabaseTypeDetector databaseTypeDetector;
 
-  @Inject
+  @Autowired
   public SearchRecordProducer(
       final List<SearchCustomFieldContributor> searchCustomFieldContributorsList,
       final VersionNormalizerService versionNormalizerService,
@@ -80,12 +79,12 @@ public class SearchRecordProducer
       final DatabaseTypeDetector databaseTypeDetector)
   {
     this.searchCustomFieldContributors =
-        QualifierUtil.buildQualifierBeanMap(checkNotNull(searchCustomFieldContributorsList));
-    this.versionNormalizerService = checkNotNull(versionNormalizerService);
-    this.formatToReleaseEvaluators = QualifierUtil.buildQualifierBeanMap(checkNotNull(formatToReleaseEvaluatorsList));
-    this.formatToValidatePath = QualifierUtil.buildQualifierBeanMap(checkNotNull(formatToValidatePathList));
-    this.searchTableDataExtensions = checkNotNull(searchTableDataExtensions);
-    this.databaseTypeDetector = checkNotNull(databaseTypeDetector);
+        QualifierUtil.buildQualifierBeanMap(requireNonNull(searchCustomFieldContributorsList));
+    this.versionNormalizerService = requireNonNull(versionNormalizerService);
+    this.formatToReleaseEvaluators = QualifierUtil.buildQualifierBeanMap(requireNonNull(formatToReleaseEvaluatorsList));
+    this.formatToValidatePath = QualifierUtil.buildQualifierBeanMap(requireNonNull(formatToValidatePathList));
+    this.searchTableDataExtensions = requireNonNull(searchTableDataExtensions);
+    this.databaseTypeDetector = requireNonNull(databaseTypeDetector);
   }
 
   public Optional<SearchRecordData> createSearchRecord(
@@ -120,13 +119,18 @@ public class SearchRecordProducer
     data.setEntityVersion(component.entityVersion());
     data.setAttributes(component.attributes());
 
-    assets.stream()
+    // Always set last_modified to a non-null value. Orphan detection now uses
+    // NOT EXISTS against the component table rather than timestamp comparison,
+    // so last_modified no longer drives orphan detection. The orElse(now()) fallback
+    // ensures the DB column is non-null for components whose assets have no blob.
+    OffsetDateTime lastModified = assets.stream()
         .map(Asset::blob)
         .filter(Optional::isPresent)
         .map(Optional::get)
         .map(AssetBlob::blobCreated)
         .max(OffsetDateTime::compareTo)
-        .ifPresent(data::setLastModified);
+        .orElse(OffsetDateTime.now());
+    data.setLastModified(lastModified);
 
     assets.forEach(asset -> addAssetData(data, component, asset, repository));
     addSearchExtensions(data, component);

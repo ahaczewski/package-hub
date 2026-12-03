@@ -13,9 +13,7 @@
 package org.sonatype.nexus.cleanup.preview;
 
 import java.util.Map;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.rapture.StateContributor;
 
 import com.google.common.collect.ImmutableMap;
@@ -23,24 +21,31 @@ import org.springframework.beans.factory.annotation.Value;
 
 import static org.sonatype.nexus.common.app.FeatureFlags.CLEANUP_PREVIEW_ENABLED;
 import static org.sonatype.nexus.common.app.FeatureFlags.CLEANUP_PREVIEW_ENABLED_NAMED_VALUE;
+import static org.sonatype.nexus.common.app.FeatureFlags.CLEANUP_RETAIN_ALL_FORMATS;
+import static org.sonatype.nexus.common.app.FeatureFlags.CLEANUP_RETAIN_ALL_FORMATS_NAMED_VALUE;
 import org.springframework.stereotype.Component;
 
-@Singleton
 @Component
 public class CleanupPreviewStateContributor
     implements StateContributor
 {
   private final boolean cleanupPreviewEnabled;
 
-  @Inject
+  private final boolean cleanupRetainAllFormatsEnabled;
+
+  @Autowired
   public CleanupPreviewStateContributor(
-      @Value(CLEANUP_PREVIEW_ENABLED_NAMED_VALUE) final boolean cleanupPreviewEnabled)
+      @Value(CLEANUP_PREVIEW_ENABLED_NAMED_VALUE) final boolean cleanupPreviewEnabled,
+      @Value(CLEANUP_RETAIN_ALL_FORMATS_NAMED_VALUE) final boolean cleanupRetainAllFormatsEnabled)
   {
     this.cleanupPreviewEnabled = cleanupPreviewEnabled;
+    this.cleanupRetainAllFormatsEnabled = cleanupRetainAllFormatsEnabled;
   }
 
   @Override
   public Map<String, Object> getState() {
-    return ImmutableMap.of(CLEANUP_PREVIEW_ENABLED, cleanupPreviewEnabled);
+    return ImmutableMap.of(
+        CLEANUP_PREVIEW_ENABLED, cleanupPreviewEnabled,
+        CLEANUP_RETAIN_ALL_FORMATS, cleanupRetainAllFormatsEnabled);
   }
 }

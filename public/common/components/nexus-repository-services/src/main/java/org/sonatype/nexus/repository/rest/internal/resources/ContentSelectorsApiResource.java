@@ -13,16 +13,16 @@
 package org.sonatype.nexus.repository.rest.internal.resources;
 
 import java.util.List;
-import jakarta.inject.Inject;
-import javax.validation.Valid;
-import javax.ws.rs.Consumes;
-import javax.ws.rs.DELETE;
-import javax.ws.rs.GET;
-import javax.ws.rs.POST;
-import javax.ws.rs.PUT;
-import javax.ws.rs.Path;
-import javax.ws.rs.PathParam;
-import javax.ws.rs.Produces;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.Valid;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
 
 import org.sonatype.nexus.common.event.EventManager;
 import org.sonatype.nexus.selector.ContentSelectorCreatedEvent;
@@ -45,11 +45,12 @@ import org.sonatype.nexus.validation.Validate;
 import org.apache.shiro.authz.annotation.RequiresAuthentication;
 import org.apache.shiro.authz.annotation.RequiresPermissions;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.util.Collections.singletonMap;
 import static java.util.stream.Collectors.toList;
-import static javax.ws.rs.core.MediaType.APPLICATION_JSON;
-import static javax.ws.rs.core.Response.Status.NOT_FOUND;
+import static jakarta.ws.rs.core.MediaType.APPLICATION_JSON;
+import static jakarta.ws.rs.core.Response.Status.BAD_REQUEST;
+import static jakarta.ws.rs.core.Response.Status.NOT_FOUND;
 import static org.sonatype.nexus.selector.SelectorConfiguration.EXPRESSION;
 
 /**
@@ -68,17 +69,17 @@ public class ContentSelectorsApiResource
 
   private final EventManager eventManager;
 
-  @Inject
+  @Autowired
   public ContentSelectorsApiResource(
       final SelectorFactory selectorFactory,
       final SelectorManager selectorManager,
       final SelectorConfigurationStore store,
       final EventManager eventManager)
   {
-    this.selectorFactory = checkNotNull(selectorFactory);
-    this.selectorManager = checkNotNull(selectorManager);
-    this.store = checkNotNull(store);
-    this.eventManager = checkNotNull(eventManager);
+    this.selectorFactory = requireNonNull(selectorFactory);
+    this.selectorManager = requireNonNull(selectorManager);
+    this.store = requireNonNull(store);
+    this.eventManager = requireNonNull(eventManager);
   }
 
   @GET
@@ -98,9 +99,9 @@ public class ContentSelectorsApiResource
   @RequiresPermissions("nexus:selectors:create")
   public void createContentSelector(@Valid final ContentSelectorApiCreateRequest request) {
     selectorFactory.validateSelector(CselSelector.TYPE, request.getExpression());
-    selectorManager.create(request.getName(), CselSelector.TYPE, request.getDescription(),
-        singletonMap(EXPRESSION, request.getExpression()));
-    SelectorConfiguration configuration = findConfigurationByNameOrThrowNotFound(request.getName());
+    SelectorConfiguration configuration =
+        selectorManager.create(request.getName(), CselSelector.TYPE, request.getDescription(),
+            singletonMap(EXPRESSION, request.getExpression()));
     eventManager.post(new ContentSelectorCreatedEvent(configuration));
 
   }
@@ -141,9 +142,13 @@ public class ContentSelectorsApiResource
   public void deleteContentSelector(@PathParam("name") final String name) {
     SelectorConfiguration configuration = findConfigurationByNameOrThrowNotFound(name);
 
-    selectorManager.delete(configuration);
-    eventManager.post(new ContentSelectorDeletedEvent(configuration));
-
+    try {
+      selectorManager.delete(configuration);
+      eventManager.post(new ContentSelectorDeletedEvent(configuration));
+    }
+    catch (IllegalStateException e) {
+      throw new WebApplicationMessageException(BAD_REQUEST, "\"" + e.getMessage() + "\"", APPLICATION_JSON);
+    }
   }
 
   private SelectorConfiguration findConfigurationByNameOrThrowNotFound(final String name) {

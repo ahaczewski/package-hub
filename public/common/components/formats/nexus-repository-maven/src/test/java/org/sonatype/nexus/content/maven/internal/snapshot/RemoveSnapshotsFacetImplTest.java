@@ -15,12 +15,12 @@ package org.sonatype.nexus.content.maven.internal.snapshot;
 import java.time.OffsetDateTime;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.common.collect.NestedAttributesMap;
 import org.sonatype.nexus.content.maven.MavenContentFacet;
 import org.sonatype.nexus.content.maven.store.GAV;
@@ -31,10 +31,11 @@ import org.sonatype.nexus.repository.content.store.AssetData;
 import org.sonatype.nexus.repository.maven.tasks.RemoveSnapshotsConfig;
 import org.sonatype.nexus.repository.types.GroupType;
 
-import com.google.common.collect.Maps;
 import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 import org.mockito.Mock;
+import org.mockito.junit.MockitoJUnitRunner;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
@@ -52,8 +53,9 @@ import static org.sonatype.nexus.content.maven.internal.recipe.MavenProxyFacet.P
 import static org.sonatype.nexus.repository.maven.internal.Attributes.P_BASE_VERSION;
 import static org.sonatype.nexus.repository.maven.internal.Maven2Format.NAME;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class RemoveSnapshotsFacetImplTest
-    extends TestSupport
+
 {
   @Mock
   private Repository repository;
@@ -283,7 +285,7 @@ public class RemoveSnapshotsFacetImplTest
       final String group,
       final String name)
   {
-    NestedAttributesMap attributes = new NestedAttributesMap(P_ATTRIBUTES, Maps.<String, Object>newHashMap());
+    NestedAttributesMap attributes = new NestedAttributesMap(P_ATTRIBUTES, new HashMap<>());
     attributes.child(NAME).set(P_BASE_VERSION, baseVersion);
     Maven2ComponentData component = new Maven2ComponentData();
     component.setComponentId(1);

@@ -12,7 +12,6 @@
  */
 package org.sonatype.nexus.selector.internal;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.selector.JexlEngine;
 import org.sonatype.nexus.selector.SelectorSqlBuilder;
 
@@ -24,18 +23,12 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 
 public class DatastoreCselToSqlTest
-    extends TestSupport
 {
   private JexlEngine jexlEngine = new JexlEngine();
 
   private SelectorSqlBuilder builder;
 
-  private DatastoreCselToSql underTest;
-
-  @Before
-  public void setup() {
-    underTest = new DatastoreCselToSql();
-  }
+  private DatastoreCselToSql underTest = new DatastoreCselToSql();
 
   @Before
   public void createSqlBuilder() {
@@ -142,7 +135,7 @@ public class DatastoreCselToSqlTest
 
     script.childrenAccept(underTest, builder);
 
-    assertThat(builder.getQueryParameters().get("param_0"), is("^woof"));
+    assertThat(builder.getQueryParameters().get("param_0"), is("^(^woof)$"));
 
     reset();
 
@@ -150,7 +143,7 @@ public class DatastoreCselToSqlTest
 
     script.childrenAccept(underTest, builder);
 
-    assertThat(builder.getQueryParameters().get("param_0"), is("^/woof|/woof/foo"));
+    assertThat(builder.getQueryParameters().get("param_0"), is("^(^/woof|/woof/foo)$"));
   }
 
   @Test

@@ -12,7 +12,8 @@
  */
 package org.sonatype.nexus.blobstore.internal;
 
-import org.sonatype.goodies.testsupport.Test5Support;
+import java.util.List;
+
 import org.sonatype.nexus.blobstore.api.BlobId;
 import org.sonatype.nexus.blobstore.api.BlobStore;
 import org.sonatype.nexus.blobstore.api.BlobStoreConfiguration;
@@ -22,6 +23,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -29,8 +32,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+@ExtendWith(MockitoExtension.class)
 class SoftDeletedBlobIndexImplTest
-    extends Test5Support
 {
   @Mock
   BlobStore blobStore;
@@ -60,5 +63,15 @@ class SoftDeletedBlobIndexImplTest
 
     // this should not trigger an exception
     underTest.init(blobStore);
+  }
+
+  @Test
+  void deleteRecords_delegatesToStoreWithBlobstoreName() {
+    underTest.init(blobStore);
+
+    List<BlobId> ids = List.of(mock(BlobId.class), mock(BlobId.class));
+    underTest.deleteRecords(ids);
+
+    verify(softDeletedBlobsStore).deleteRecords(eq("a-blobstore"), eq(ids));
   }
 }

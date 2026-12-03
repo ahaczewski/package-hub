@@ -12,10 +12,9 @@
  */
 package org.sonatype.nexus.internal.security;
 
-import jakarta.inject.Inject;
+import com.google.common.eventbus.AllowConcurrentEvents;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.inject.Provider;
-import jakarta.inject.Singleton;
-
 import org.sonatype.nexus.common.event.EventAware;
 import org.sonatype.nexus.common.event.EventManager;
 import org.sonatype.nexus.security.ClientInfo;
@@ -25,7 +24,7 @@ import org.sonatype.nexus.security.authc.NexusAuthenticationEvent;
 
 import com.google.common.eventbus.Subscribe;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -34,7 +33,6 @@ import org.springframework.stereotype.Component;
  * @since 3.0
  */
 @Component
-@Singleton
 public class AuthenticationEventSubscriber
     implements EventAware
 {
@@ -42,16 +40,17 @@ public class AuthenticationEventSubscriber
 
   private final Provider<ClientInfoProvider> clientInfoProvider;
 
-  @Inject
+  @Autowired
   public AuthenticationEventSubscriber(
       final Provider<EventManager> eventManager,
       final Provider<ClientInfoProvider> clientInfoProvider)
   {
-    this.eventManager = checkNotNull(eventManager);
-    this.clientInfoProvider = checkNotNull(clientInfoProvider);
+    this.eventManager = requireNonNull(eventManager);
+    this.clientInfoProvider = requireNonNull(clientInfoProvider);
   }
 
   @Subscribe
+  @AllowConcurrentEvents
   public void on(final AuthenticationEvent event) {
     final ClientInfo clientInfo = clientInfoProvider.get().getCurrentThreadClientInfo();
 

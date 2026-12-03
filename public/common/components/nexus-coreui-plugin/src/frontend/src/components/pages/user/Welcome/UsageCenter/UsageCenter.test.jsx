@@ -27,18 +27,22 @@ jest.mock('axios', () => ({
   get: jest.fn()
 }));
 
-jest.mock('@sonatype/nexus-ui-plugin', () => ({
-  ...jest.requireActual('@sonatype/nexus-ui-plugin'),
-  ExtJS: {
-    isProEdition: jest.fn().mockReturnValue(false),
-    state: jest.fn().mockReturnValue({
-      getValue: jest.fn(),
-      getUser: jest.fn().mockReturnValue({ administrator: true }),
-      getEdition: jest.fn().mockReturnValue('COMMUNITY')
-    }),
-    useState: jest.fn()
-  },
-}));
+jest.mock('@sonatype/nexus-ui-plugin', () => {
+  const isProEdition = jest.fn().mockReturnValue(false);
+  return {
+    ...jest.requireActual('@sonatype/nexus-ui-plugin'),
+    ExtJS: {
+      isProEdition,
+      state: jest.fn().mockReturnValue({
+        getValue: jest.fn(),
+        getUser: jest.fn().mockReturnValue({ administrator: true }),
+        getEdition: jest.fn().mockReturnValue('COMMUNITY')
+      }),
+      useState: jest.fn()
+    },
+    useIsLicensedEdition: (...args) => isProEdition(...args),
+  };
+});
 
 const selectors = {
   ...TestUtils.selectors,
@@ -50,10 +54,26 @@ const selectors = {
   getCardContent: (c, t) => within(c).getByText(t),
   getCardInfoIcon: (c) => c.querySelector('[data-icon="info-circle"]'),
   getCardMeter: (c) => within(c).getByTestId('meter'),
-  getStatusIndicator: () => screen.getByRole('status')
+  getStatusIndicator: (text) => screen.getByText(text)
 };
 
 describe('Usage Center', () => {
+  beforeEach(() => {
+    // Clear localStorage test overrides before each test
+    localStorage.clear();
+
+    // Default mock for useState - calls the function argument
+    ExtJS.useState.mockImplementation((arg) => {
+      if (typeof arg === 'function') return arg();
+      return arg;
+    });
+
+    // Default mock for throttlingStatus
+    when(ExtJS.state().getValue)
+      .calledWith('nexus.community.throttlingStatus')
+      .mockReturnValue('Under limits');
+  });
+
   async function renderView(usage = USAGE_CENTER_CONTENT_CE)
   {
     when(ExtJS.state().getValue)
@@ -79,6 +99,12 @@ describe('Usage Center', () => {
     when(ExtJS.state().getValue)
         .calledWith('nexus.datastore.clustered.enabled')
         .mockReturnValue(true);
+
+    // Mock useState for useCommunityEdition
+    ExtJS.useState.mockImplementation((arg) => {
+      if (typeof arg === 'function') return arg();
+      return arg;
+    });
 
     await act(async () => {
       render(<UsageCenter />);
@@ -134,9 +160,9 @@ describe('Usage Center', () => {
 
       expectCardToRender(card1, card1Header, totalComponents);
 
-      // card 2 of monthly metrics
-      const card2 = selectors.getCard('Peak Requests Per Month'),
-          card2Header = selectors.getCardHeader(card2,'Peak Requests Per Month'),
+      // card 2 of monthly metrics (non-PostgreSQL Pro uses base title)
+      const card2 = selectors.getCard('Requests Per Month'),
+          card2Header = selectors.getCardHeader(card2,'Requests Per Month'),
           totalRequests = selectors.getCardContent(card2, 'Past 12 months');
 
       expectCardToRender(
@@ -145,9 +171,9 @@ describe('Usage Center', () => {
           totalRequests
       );
 
-      // card 3 of peak requests per day
-      const card3 = selectors.getCard('Peak Requests Per Day'),
-        card3Header = selectors.getCardHeader(card3, 'Peak Requests Per Day'),
+      // card 3 of requests per day (non-PostgreSQL Pro uses base title)
+      const card3 = selectors.getCard('Requests Per Day'),
+        card3Header = selectors.getCardHeader(card3, 'Requests Per Day'),
         card3SubTitle = selectors.getCardContent(card3, 'Past 30 days'),
         peakReqPerDay = selectors.getCardContent(card3, '145,302');
 
@@ -160,8 +186,8 @@ describe('Usage Center', () => {
       expect(selectors.getAllCards().length).toBe(3);
 
       expect(selectors.getCard('Total Components')).toBeInTheDocument();
-      expect(selectors.getCard('Peak Requests Per Month')).toBeInTheDocument();
-      expect(selectors.getCard('Peak Requests Per Day')).toBeInTheDocument();
+      expect(selectors.getCard('Requests Per Month')).toBeInTheDocument();
+      expect(selectors.getCard('Requests Per Day')).toBeInTheDocument();
     });
   });
 
@@ -176,30 +202,71 @@ describe('Usage Center', () => {
     });
 
     it("renders text and status indicator when usage is under limits", async () => {
-      jest.spyOn(ExtJS, 'useState').mockReturnValue('Under limits');
-  
+      // Mock useState to return appropriate values based on what function is called
+      ExtJS.useState.mockImplementation((arg) => {
+        if (typeof arg === 'function') {
+          const result = arg();
+          // If result is 'COMMUNITY', it's from getEdition
+          if (result === 'COMMUNITY') return result;
+          // Otherwise return Under limits for throttling status
+          return 'Under limits';
+        }
+        return arg;
+      });
+
+      // Mock getValue for throttlingStatus
+      when(ExtJS.state().getValue)
+        .calledWith('nexus.community.throttlingStatus')
+        .mockReturnValue('Under limits');
+
       await renderView();
-  
+
       expect(selectors.getHeading('Monitor this instance\'s usage to ensure your deployment is appropriate for your needs. Learn more about the usage center . Usage Metrics Overview')).toBeInTheDocument();
-      expect(selectors.getStatusIndicator()).toHaveTextContent('Usage below limits');
+      expect(selectors.getStatusIndicator('Usage below limits')).toBeInTheDocument();
     });
 
     it("renders text and status indicator when usage is nearing limits", async () => {
-      jest.spyOn(ExtJS, 'useState').mockReturnValue('75% usage');    
-  
+      // Mock useState to return appropriate values based on what function is called
+      ExtJS.useState.mockImplementation((arg) => {
+        if (typeof arg === 'function') {
+          const result = arg();
+          if (result === 'COMMUNITY') return result;
+          return '75% usage';
+        }
+        return arg;
+      });
+
+      // Mock getValue for throttlingStatus
+      when(ExtJS.state().getValue)
+        .calledWith('nexus.community.throttlingStatus')
+        .mockReturnValue('75% usage');
+
       await renderView();
-  
+
       expect(selectors.getHeading('Monitor this instance\'s usage to ensure your deployment is appropriate for your needs. Learn more about the usage center . Usage Metrics Overview')).toBeInTheDocument();
-      expect(selectors.getStatusIndicator()).toHaveTextContent('Usage nearing limits')
+      expect(selectors.getStatusIndicator('Usage nearing limits')).toBeInTheDocument();
     });
 
     it("renders text and status indicator when usage is over limits", async () => {
-      jest.spyOn(ExtJS, 'useState').mockReturnValue('Over limits');
-  
+      // Mock useState to return appropriate values based on what function is called
+      ExtJS.useState.mockImplementation((arg) => {
+        if (typeof arg === 'function') {
+          const result = arg();
+          if (result === 'COMMUNITY') return result;
+          return 'Over limits';
+        }
+        return arg;
+      });
+
+      // Mock getValue for throttlingStatus
+      when(ExtJS.state().getValue)
+        .calledWith('nexus.community.throttlingStatus')
+        .mockReturnValue('Over limits');
+
       await renderView();
-  
+
       expect(selectors.getHeading('Monitor this instance\'s usage to ensure your deployment is appropriate for your needs. Learn more about the usage center . Usage Metrics Overview')).toBeInTheDocument();
-      expect(selectors.getStatusIndicator()).toHaveTextContent('Usage over limits')
+      expect(selectors.getStatusIndicator('Usage over limits')).toBeInTheDocument();
     });
 
     it('renders data correctly', async () => {

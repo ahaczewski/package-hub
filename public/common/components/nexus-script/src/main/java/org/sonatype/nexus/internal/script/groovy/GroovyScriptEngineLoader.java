@@ -12,15 +12,14 @@
  */
 package org.sonatype.nexus.internal.script.groovy;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import javax.script.ScriptEngineManager;
 
-import org.sonatype.nexus.common.app.ApplicationDirectories;
+import org.sonatype.nexus.bootstrap.entrypoint.configuration.ApplicationDirectories;
 import org.sonatype.nexus.common.app.ManagedLifecycle;
 import org.sonatype.nexus.common.stateguard.StateGuardLifecycleSupport;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.app.ManagedLifecycle.Phase.SERVICES;
 import org.springframework.stereotype.Component;
 
@@ -28,7 +27,6 @@ import org.springframework.stereotype.Component;
  * Groovy script engine loader. Is used to run groovy scripts.
  */
 @Component
-@Singleton
 @ManagedLifecycle(phase = SERVICES)
 public class GroovyScriptEngineLoader
     extends StateGuardLifecycleSupport
@@ -37,13 +35,13 @@ public class GroovyScriptEngineLoader
 
   private final ScriptEngineManager scriptEngineManager;
 
-  @Inject
+  @Autowired
   public GroovyScriptEngineLoader(
       final ApplicationDirectories applicationDirectories,
       final ScriptEngineManager scriptEngineManager)
   {
-    this.applicationDirectories = checkNotNull(applicationDirectories);
-    this.scriptEngineManager = checkNotNull(scriptEngineManager);
+    this.applicationDirectories = requireNonNull(applicationDirectories);
+    this.scriptEngineManager = requireNonNull(scriptEngineManager);
   }
 
   @Override

@@ -12,38 +12,38 @@
  */
 package org.sonatype.nexus.repository.config.internal.datastore;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.event.EventAware;
 import org.sonatype.nexus.common.event.EventConsumer;
 import org.sonatype.nexus.repository.MissingRepositoryException;
 import org.sonatype.nexus.repository.config.ConfigurationCreatedEvent;
 import org.sonatype.nexus.repository.config.ConfigurationDeletedEvent;
 import org.sonatype.nexus.repository.config.ConfigurationEvent;
+import org.sonatype.nexus.repository.config.ConfigurationTrashedEvent;
 import org.sonatype.nexus.repository.config.ConfigurationUpdatedEvent;
 import org.sonatype.nexus.repository.manager.RepositoryManager;
 
 import com.google.common.eventbus.Subscribe;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
  * Repository configuration subscriber on DB events like CREATE/UPDATE/DELETE.
  */
 @Component
-@Singleton
 public class ConfigurationSubscriber
-    extends ComponentSupport
     implements EventAware
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final RepositoryManager repositoryManager;
 
-  @Inject
+  @Autowired
   public ConfigurationSubscriber(final RepositoryManager repositoryManager) {
-    this.repositoryManager = checkNotNull(repositoryManager);
+    this.repositoryManager = requireNonNull(repositoryManager);
   }
 
   @Subscribe
@@ -79,6 +79,11 @@ public class ConfigurationSubscriber
   @Subscribe
   public void on(final ConfigurationDeletedEvent event) {
     handleReplication(event, e -> repositoryManager.delete(e.getRepositoryName()));
+  }
+
+  @Subscribe
+  public void on(final ConfigurationTrashedEvent event) {
+    handleReplication(event, e -> repositoryManager.trash(e.getRepositoryName(), "system:replication"));
   }
 
   private void handleReplication(final ConfigurationEvent event, final EventConsumer<ConfigurationEvent> consumer) {

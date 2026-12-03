@@ -12,12 +12,14 @@
  */
 package org.sonatype.nexus.repository.rest.api;
 
-import jakarta.inject.Inject;
+import java.util.HashSet;
 
 import org.sonatype.nexus.common.collect.NestedAttributesMap;
 import org.sonatype.nexus.common.text.Strings2;
 import org.sonatype.nexus.repository.config.Configuration;
+import org.sonatype.nexus.repository.firewall.FirewallMode;
 import org.sonatype.nexus.repository.rest.api.model.CleanupPolicyAttributes;
+import org.sonatype.nexus.repository.rest.api.model.FirewallAttributes;
 import org.sonatype.nexus.repository.rest.api.model.HttpClientAttributes;
 import org.sonatype.nexus.repository.rest.api.model.HttpClientConnectionAttributes;
 import org.sonatype.nexus.repository.rest.api.model.HttpClientConnectionAuthenticationAttributes;
@@ -28,31 +30,24 @@ import org.sonatype.nexus.repository.rest.api.model.ReplicationAttributes;
 import org.sonatype.nexus.repository.rest.api.model.StorageAttributes;
 import org.sonatype.nexus.repository.routing.RoutingRule;
 import org.sonatype.nexus.repository.routing.RoutingRuleStore;
+import org.sonatype.nexus.rest.ValidationErrorsException;
 
-import com.google.common.collect.Sets;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
 
 import static java.util.Objects.nonNull;
 import static org.sonatype.nexus.httpclient.HttpSchemes.HTTPS;
-import static org.sonatype.nexus.repository.config.ConfigurationConstants.BLOB_STORE_NAME;
-import static org.sonatype.nexus.repository.config.ConfigurationConstants.STORAGE;
-import static org.sonatype.nexus.repository.config.ConfigurationConstants.STRICT_CONTENT_TYPE_VALIDATION;
-
-import org.sonatype.nexus.rest.ValidationErrorsException;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
 
 /**
  * @since 3.20
  */
 @Component
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class ProxyRepositoryApiRequestToConfigurationConverter<T extends ProxyRepositoryApiRequest>
-    extends AbstractRepositoryApiRequestToConfigurationConverter<T>
+    extends AbstractRepositoryApiRequestToConfigurationConverter<StorageAttributes, T>
 {
   private final RoutingRuleStore routingRuleStore;
 
-  @Inject
+  @Autowired
   public ProxyRepositoryApiRequestToConfigurationConverter(final RoutingRuleStore routingRuleStore) {
     this.routingRuleStore = routingRuleStore;
   }
@@ -61,21 +56,38 @@ public class ProxyRepositoryApiRequestToConfigurationConverter<T extends ProxyRe
   public Configuration convert(final T request) {
     Configuration configuration = super.convert(request);
     convertRoutingRule(request, configuration);
-    convertStorage(request, configuration);
     convertCleanup(request, configuration);
     convertProxy(request, configuration);
     convertNegativeCache(request, configuration);
     convertHttpClient(request, configuration);
     convertReplication(request, configuration);
+    convertFirewall(request, configuration);
     return configuration;
+  }
+
+  protected boolean isPccsSupported() {
+    return false;
+  }
+
+  protected void convertFirewall(final T request, final Configuration configuration) {
+    FirewallAttributes firewall = request.getFirewall();
+    if (nonNull(firewall) && nonNull(firewall.getMode())) {
+      if (FirewallMode.PCCS == firewall.getMode() && !isPccsSupported()) {
+        throw new IllegalArgumentException(
+            "PCCS mode is only supported for npm and pypi repository formats.");
+      }
+      NestedAttributesMap firewallConfiguration =
+          configuration.attributes(FirewallAttributes.FIREWALL_CHILD_ATTRIBUTE_KEY);
+      firewallConfiguration.set(FirewallAttributes.MODE, firewall.getMode().name());
+    }
   }
 
   private void convertHttpClient(final T request, final Configuration configuration) {
     HttpClientAttributes httpClient = request.getHttpClient();
     if (nonNull(httpClient)) {
       NestedAttributesMap httpClientConfiguration = configuration.attributes("httpclient");
-      httpClientConfiguration.set("blocked", httpClient.getBlocked());
-      httpClientConfiguration.set("autoBlock", httpClient.getAutoBlock());
+      httpClientConfiguration.set("blocked", httpClient.getBlocked() != null ? httpClient.getBlocked() : false);
+      httpClientConfiguration.set("autoBlock", httpClient.getAutoBlock() != null ? httpClient.getAutoBlock() : true);
       HttpClientConnectionAttributes connection = httpClient.getConnection();
       NestedAttributesMap connectionConfiguration = httpClientConfiguration.child("connection");
       convertConnection(connection, connectionConfiguration, request.getProxy().getRemoteUrl().startsWith(HTTPS));
@@ -134,6 +146,7 @@ public class ProxyRepositoryApiRequestToConfigurationConverter<T extends ProxyRe
       proxyConfiguration.set("remoteUrl", proxy.getRemoteUrl());
       proxyConfiguration.set("contentMaxAge", proxy.getContentMaxAge());
       proxyConfiguration.set("metadataMaxAge", proxy.getMetadataMaxAge());
+      proxyConfiguration.set("preserveEncodedCharacters", proxy.getPreserveEncodedCharacters());
     }
   }
 
@@ -141,22 +154,12 @@ public class ProxyRepositoryApiRequestToConfigurationConverter<T extends ProxyRe
     CleanupPolicyAttributes cleanup = request.getCleanup();
     if (nonNull(cleanup)) {
       NestedAttributesMap cleanupConfiguration = configuration.attributes("cleanup");
-      cleanupConfiguration.set("policyName", Sets.newHashSet(cleanup.getPolicyNames()));
-    }
-  }
-
-  private void convertStorage(final T request, final Configuration configuration) {
-    StorageAttributes storage = request.getStorage();
-    if (nonNull(storage)) {
-      NestedAttributesMap storageConfiguration = configuration.attributes(STORAGE);
-      storageConfiguration.set(BLOB_STORE_NAME, storage.getBlobStoreName());
-      storageConfiguration.set(STRICT_CONTENT_TYPE_VALIDATION, storage.getStrictContentTypeValidation());
-      maybeAddDataStoreName(configuration);
+      cleanupConfiguration.set("policyName", new HashSet<>(cleanup.getPolicyNames()));
     }
   }
 
   private void convertRoutingRule(final T request, final Configuration configuration) {
-    String routingRuleName = request.getRoutingRule();
+    String routingRuleName = request.getRoutingRuleName();
     if (!Strings2.isBlank(routingRuleName)) {
       RoutingRule routingRule = routingRuleStore.getByName(routingRuleName);
       if (nonNull(routingRule)) {
@@ -164,7 +167,7 @@ public class ProxyRepositoryApiRequestToConfigurationConverter<T extends ProxyRe
       }
       else {
         String errorMessage = String.format("Routing rule '%s' does not exist.", routingRuleName);
-        throw new ValidationErrorsException("routingRule", errorMessage);
+        throw new ValidationErrorsException("routingRuleName", errorMessage);
       }
     }
   }

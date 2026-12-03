@@ -12,10 +12,9 @@
  */
 package org.sonatype.nexus.coreui;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import javax.validation.Valid;
-import javax.validation.constraints.NotNull;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 
 import org.sonatype.nexus.extdirect.DirectComponent;
 import org.sonatype.nexus.extdirect.DirectComponentSupport;
@@ -29,23 +28,22 @@ import com.softwarementors.extjs.djn.config.annotations.DirectMethod;
 import org.apache.shiro.authz.annotation.RequiresAuthentication;
 import org.apache.shiro.authz.annotation.RequiresPermissions;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
  * Anonymous Security Settings {@link DirectComponent}.
  */
 @Component
-@Singleton
 @DirectAction(action = "coreui_AnonymousSettings")
 public class AnonymousSettingsComponent
     extends DirectComponentSupport
 {
   private final AnonymousManager anonymousManager;
 
-  @Inject
+  @Autowired
   public AnonymousSettingsComponent(final AnonymousManager anonymousManager) {
-    this.anonymousManager = checkNotNull(anonymousManager);
+    this.anonymousManager = requireNonNull(anonymousManager);
   }
 
   /**

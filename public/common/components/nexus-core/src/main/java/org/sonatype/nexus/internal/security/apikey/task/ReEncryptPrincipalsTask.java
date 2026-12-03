@@ -34,14 +34,14 @@ import org.sonatype.nexus.logging.task.TaskLogging;
 import org.sonatype.nexus.scheduling.Cancelable;
 import org.sonatype.nexus.scheduling.TaskSupport;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.bouncycastle.util.encoders.Hex;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.app.FeatureFlags.NEXUS_SECURITY_SECRETS_ALGORITHM_NAMED_VALUE;
 import static org.sonatype.nexus.common.app.FeatureFlags.NEXUS_SECURITY_SECRETS_ITERATIONS_NAMED_VALUE;
 import static org.sonatype.nexus.crypto.internal.EncryptionHelper.IV;
@@ -93,7 +93,7 @@ public class ReEncryptPrincipalsTask
 
   private final Integer nexusSecretsIterations;
 
-  @Inject
+  @Autowired
   public ReEncryptPrincipalsTask(
       final DataSessionSupplier sessionSupplier,
       final EncryptionKeySource encryptionKeySource,
@@ -104,9 +104,9 @@ public class ReEncryptPrincipalsTask
       @Value(NEXUS_SECURITY_SECRETS_ALGORITHM_NAMED_VALUE) final String nexusSecretsAlgorithm,
       @Value(NEXUS_SECURITY_SECRETS_ITERATIONS_NAMED_VALUE) final Integer nexusSecretsIterations)
   {
-    this.sessionSupplier = checkNotNull(sessionSupplier);
-    this.encryptionKeySource = checkNotNull(encryptionKeySource);
-    this.pbeCipherFactory = checkNotNull(pbeCipherFactory);
+    this.sessionSupplier = requireNonNull(sessionSupplier);
+    this.encryptionKeySource = requireNonNull(encryptionKeySource);
+    this.pbeCipherFactory = requireNonNull(pbeCipherFactory);
     this.password = password;
     this.salt = salt;
     this.iv = iv;

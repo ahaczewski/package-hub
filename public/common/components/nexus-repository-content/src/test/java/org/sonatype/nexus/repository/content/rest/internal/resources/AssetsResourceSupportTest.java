@@ -15,7 +15,6 @@ package org.sonatype.nexus.repository.content.rest.internal.resources;
 import java.util.List;
 import java.util.Optional;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.common.entity.Continuation;
 import org.sonatype.nexus.repository.Format;
 import org.sonatype.nexus.repository.Repository;
@@ -26,7 +25,7 @@ import org.sonatype.nexus.repository.content.fluent.FluentAsset;
 import org.sonatype.nexus.repository.content.fluent.FluentAssets;
 import org.sonatype.nexus.repository.content.fluent.internal.FluentAssetImpl;
 import org.sonatype.nexus.repository.content.fluent.FluentContinuation;
-import org.sonatype.nexus.repository.content.maintenance.MaintenanceService;
+import org.sonatype.nexus.repository.content.maintenance.ContentDeletionService;
 import org.sonatype.nexus.repository.content.store.AssetData;
 import org.sonatype.nexus.repository.move.RepositoryMoveService;
 import org.sonatype.nexus.repository.rest.api.RepositoryManagerRESTAdapter;
@@ -35,7 +34,9 @@ import org.sonatype.nexus.repository.types.HostedType;
 
 import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 import org.mockito.Mock;
+import org.mockito.junit.MockitoJUnitRunner;
 
 import static java.util.Arrays.asList;
 import static java.util.stream.IntStream.range;
@@ -54,8 +55,8 @@ import static org.sonatype.nexus.repository.content.rest.internal.resources.Asse
 import static org.sonatype.nexus.repository.content.rest.internal.resources.AssetsResourceSupport.toInternalToken;
 import static org.sonatype.nexus.repository.content.rest.internal.resources.AssetsResourceSupport.trim;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class AssetsResourceSupportTest
-    extends TestSupport
 {
   private static final String A_FORMAT = "A_Format";
 
@@ -100,7 +101,7 @@ public class AssetsResourceSupportTest
   private RepositoryManagerRESTAdapter repositoryManagerRESTAdapter;
 
   @Mock
-  private MaintenanceService maintenanceService;
+  private ContentDeletionService contentDeletionService;
 
   private AssetsResource underTest;
 
@@ -109,7 +110,7 @@ public class AssetsResourceSupportTest
     mockRepository();
     mockContentFacet();
     mockFluentAssets();
-    underTest = new AssetsResource(repositoryManagerRESTAdapter, maintenanceService, contentAuthHelper, null);
+    underTest = new AssetsResource(repositoryManagerRESTAdapter, contentDeletionService, contentAuthHelper, null);
   }
 
   @Test

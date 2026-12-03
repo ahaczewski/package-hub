@@ -20,7 +20,7 @@
   <parent>
     <groupId>org.sonatype.nexus.common.buildsupport</groupId>
     <artifactId>nexus-common-buildsupport-parent</artifactId>
-    <version>3.89.0-09</version>
+    <version>3.98.1-01</version>
   </parent>
 
   <artifactId>nexus-common-buildsupport-metrics</artifactId>
@@ -28,8 +28,8 @@
   <packaging>pom</packaging>
 
   <properties>
-    <metrics.version>4.2.30</metrics.version>
-    <prometheus.version>0.6.0</prometheus.version>
+    <metrics.version>4.2.40</metrics.version>
+    <prometheus.version>0.16.0</prometheus.version>
   </properties>
 
   <dependencyManagement>
@@ -48,14 +48,22 @@
         <version>${metrics.version}</version>
         <exclusions>
           <exclusion>
-            <groupId>org.eclipse.jetty</groupId>
-            <artifactId>jetty-server</artifactId>
-          </exclusion>
-          <exclusion>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>
           </exclusion>
         </exclusions>
+      </dependency>
+
+      <!-- NEXUS-46395: Jakarta-namespace replacement for the legacy
+           com.codahale.metrics:metrics-servlet (which is locked on javax.servlet). The new
+           coordinates put InstrumentedFilter in the io.dropwizard.metrics.servlet package and
+           bind to jakarta.servlet.Filter. The metric NAMES emitted are unchanged when our
+           Spring InstrumentedFilter subclass extends it - getClass().getName() resolves to
+           our own subclass FQN, exactly as it did pre-migration with the codahale parent. -->
+      <dependency>
+        <groupId>io.dropwizard.metrics</groupId>
+        <artifactId>metrics-jakarta-servlet</artifactId>
+        <version>${metrics.version}</version>
       </dependency>
 
       <dependency>

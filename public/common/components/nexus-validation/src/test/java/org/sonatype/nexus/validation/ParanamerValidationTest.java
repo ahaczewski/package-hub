@@ -12,14 +12,13 @@
  */
 package org.sonatype.nexus.validation;
 
-import javax.validation.ConstraintViolation;
-import javax.validation.Validation;
-import javax.validation.ValidatorFactory;
-import javax.validation.constraints.NotNull;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validation;
+import jakarta.validation.ValidatorFactory;
+import jakarta.validation.constraints.NotNull;
 
 import org.junit.Before;
 import org.junit.Test;
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.validation.internal.AopAwareParanamerParameterNameProvider;
 
 import java.lang.reflect.Method;
@@ -30,7 +29,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 
 public class ParanamerValidationTest
-    extends TestSupport
+
 {
 
   private ValidatorFactory factory;

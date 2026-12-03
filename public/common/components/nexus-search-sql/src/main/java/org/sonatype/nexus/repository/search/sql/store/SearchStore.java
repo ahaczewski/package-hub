@@ -18,37 +18,34 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
-
-import org.sonatype.nexus.repository.search.sql.query.SqlSearchQueryCondition;
-
-import com.google.common.collect.Iterables;
-import org.sonatype.nexus.repository.search.sql.query.SqlSearchQueryConditionGroup;
-import org.sonatype.nexus.repository.search.sql.query.SqlSearchRequest;
 
 import org.sonatype.nexus.datastore.ConfigStoreSupport;
 import org.sonatype.nexus.datastore.api.DataSessionSupplier;
 import org.sonatype.nexus.repository.search.SortDirection;
 import org.sonatype.nexus.repository.search.sql.SearchAssetRecord;
 import org.sonatype.nexus.repository.search.sql.SearchResult;
+import org.sonatype.nexus.repository.search.sql.query.SqlSearchQueryCondition;
+import org.sonatype.nexus.repository.search.sql.query.SqlSearchQueryConditionGroup;
+import org.sonatype.nexus.repository.search.sql.query.SqlSearchRequest;
 import org.sonatype.nexus.transaction.Transaction;
 import org.sonatype.nexus.transaction.Transactional;
 import org.sonatype.nexus.transaction.UnitOfWork;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import com.google.common.collect.Iterables;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.apache.ibatis.annotations.Param;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
 
 import static org.sonatype.nexus.scheduling.CancelableHelper.checkCancellation;
-import org.springframework.stereotype.Component;
 
 /**
  * Store for the single table search implementation.
  */
 @Component
-@Singleton
 public class SearchStore
     extends ConfigStoreSupport<SearchTableDAO>
 {
@@ -56,7 +53,7 @@ public class SearchStore
 
   private final int assetSaveBatchSize;
 
-  @Inject
+  @Autowired
   public SearchStore(
       final DataSessionSupplier sessionSupplier,
       @Value("${nexus.content.deleteBatchSize:1000}") final int deleteBatchSize,
@@ -161,6 +158,37 @@ public class SearchStore
   }
 
   /**
+   * Delete search_components entries whose component_id no longer exists in the
+   * format-specific component table (orphaned records). Uses NOT EXISTS to avoid
+   * dependency on last_modified timestamps, which reflect blob.blobCreated() and
+   * can be arbitrarily old regardless of when the component was last indexed.
+   *
+   * @param repositoryId the content repository identification
+   * @param format the repository format
+   */
+  @Transactional
+  public void deleteOrphanedComponents(final Integer repositoryId, final String format) {
+    while (dao().deleteOrphanedComponents(repositoryId, format, deleteBatchSize)) {
+      commitChangesSoFar();
+    }
+  }
+
+  /**
+   * Delete search_assets entries whose component_id no longer exists in search_components.
+   * Used after a rebuild to remove asset records for components deleted from the repository.
+   * Note: search_assets has no last_modified column, so orphans are identified via a NOT EXISTS anti-join.
+   *
+   * @param repositoryId the content repository identification
+   * @param format the repository format
+   */
+  @Transactional
+  public void deleteOrphanedAssets(final Integer repositoryId, final String format) {
+    while (dao().deleteOrphanedAssets(repositoryId, format, deleteBatchSize)) {
+      commitChangesSoFar();
+    }
+  }
+
+  /**
    * Search for components using the given {@link SqlSearchQueryCondition}
    */
   @Transactional
@@ -191,6 +219,32 @@ public class SearchStore
     log.debug("Search request - filters: {}, filter values: {}", request.filter, request.filterParams);
 
     return dao().count(request);
+  }
+
+  /**
+   * Browses distinct versions of a component.
+   *
+   * @param request the filter, sort, and page bounds
+   * @return one entry per distinct version, newest first
+   */
+  @Transactional
+  public List<ComponentVersionData> browseComponentVersions(final ComponentVersionSearchRequest request) {
+    log.debug("Browse component versions - filter: {}, params: {}, sort: {} {}, limit: {}, offset: {}",
+        request.filter, request.filterParams, request.sortExpression, request.sortDirection,
+        request.limit, request.offset);
+    return dao().browseComponentVersions(request);
+  }
+
+  /**
+   * Counts distinct versions matching the filter.
+   *
+   * @param request the filter
+   * @return the number of distinct versions
+   */
+  @Transactional
+  public long countComponentVersions(final ComponentVersionSearchRequest request) {
+    log.debug("Count component versions - filter: {}, params: {}", request.filter, request.filterParams);
+    return dao().countComponentVersions(request);
   }
 
   /**
@@ -290,11 +344,11 @@ public class SearchStore
   }
 
   private String getFilterFormat(SqlSearchQueryCondition componentFilterQuery) {
-    return Objects.nonNull(componentFilterQuery) ? componentFilterQuery.getSqlConditionFormat() : null;
+    return Objects.nonNull(componentFilterQuery) ? componentFilterQuery.getSqlFilter() : null;
   }
 
-  private Map<String, String> getFormatValues(SqlSearchQueryCondition componentFilterQuery) {
-    return Objects.nonNull(componentFilterQuery) ? componentFilterQuery.getValues() : null;
+  private Map<String, Object> getFormatValues(SqlSearchQueryCondition componentFilterQuery) {
+    return Objects.nonNull(componentFilterQuery) ? componentFilterQuery.getParameters() : null;
   }
 
   private String getSortDirection(SortDirection sortDirectionEnum) {
@@ -305,7 +359,7 @@ public class SearchStore
       int limit,
       int offset,
       String filterFormat,
-      Map<String, String> formatValues,
+      Map<String, Object> formatValues,
       Optional<SqlSearchQueryCondition> assetFilterQuery,
       @Nullable final String sortColumnName,
       @Nullable final String sortDirection,
@@ -317,8 +371,8 @@ public class SearchStore
         .offset(offset)
         .searchFilter(filterFormat)
         .searchFilterValues(formatValues)
-        .searchAssetFilter(assetFilterQuery.map(SqlSearchQueryCondition::getSqlConditionFormat).orElse(null))
-        .searchAssetFilterValues(assetFilterQuery.map(SqlSearchQueryCondition::getValues).orElse(null))
+        .searchAssetFilter(assetFilterQuery.map(SqlSearchQueryCondition::getSqlFilter).orElse(null))
+        .searchAssetFilterValues(assetFilterQuery.map(SqlSearchQueryCondition::getParameters).orElse(null))
         .distinctNameAndNamespace(distinct);
 
     if (Objects.nonNull(sortColumnName)) {
@@ -342,7 +396,7 @@ public class SearchStore
     Optional<SqlSearchQueryCondition> assetFilterQuery = getAssetFilterQuery(sqlSearchQueryConditionGroup);
 
     String filterFormat = getFilterFormat(componentFilterQuery);
-    Map<String, String> formatValues = getFormatValues(componentFilterQuery);
+    Map<String, Object> formatValues = getFormatValues(componentFilterQuery);
 
     String sortDirection = getSortDirection(sortDirectionEnum);
 
@@ -355,22 +409,22 @@ public class SearchStore
     Optional<SqlSearchQueryCondition> assetFilterQuery = getAssetFilterQuery(sqlSearchQueryConditionGroup);
 
     String filterFormat = getFilterFormat(componentFilterQuery);
-    Map<String, String> formatValues = getFormatValues(componentFilterQuery);
+    Map<String, Object> formatValues = getFormatValues(componentFilterQuery);
 
     return buildSearchRequest(filterFormat, formatValues, assetFilterQuery);
   }
 
   private SqlSearchRequest buildSearchRequest(
       String filterFormat,
-      Map<String, String> formatValues,
+      Map<String, Object> formatValues,
       Optional<SqlSearchQueryCondition> assetFilterQuery)
   {
     SqlSearchRequest.Builder builder = SqlSearchRequest
         .builder()
         .searchFilter(filterFormat)
         .searchFilterValues(formatValues)
-        .searchAssetFilter(assetFilterQuery.map(SqlSearchQueryCondition::getSqlConditionFormat).orElse(null))
-        .searchAssetFilterValues(assetFilterQuery.map(SqlSearchQueryCondition::getValues).orElse(null));
+        .searchAssetFilter(assetFilterQuery.map(SqlSearchQueryCondition::getSqlFilter).orElse(null))
+        .searchAssetFilterValues(assetFilterQuery.map(SqlSearchQueryCondition::getParameters).orElse(null));
 
     return builder.build();
   }

@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.entity.Continuation;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.content.facet.ContentFacet;
@@ -28,7 +27,11 @@ import org.sonatype.nexus.repository.rest.api.RepositoryManagerRESTAdapter;
 import org.sonatype.nexus.repository.selector.ContentAuthHelper;
 import org.sonatype.nexus.repository.types.GroupType;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import com.google.common.annotations.VisibleForTesting;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.toList;
 import static org.sonatype.nexus.repository.content.rest.internal.resources.AssetsResourceSupport.toInternalToken;
 import static org.sonatype.nexus.repository.content.rest.internal.resources.AssetsResourceSupport.trim;
@@ -40,8 +43,9 @@ import static org.sonatype.nexus.repository.content.rest.internal.resources.Asse
  * @since 3.27
  */
 abstract class ComponentsResourceSupport
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   /**
    * Limit the number of components returned per page. This value is aligned with AssetsResourceSupport.PAGE_SIZE_LIMIT
    * and also matches the number of component identifiers that can be passed as input to the Firewall component
@@ -57,10 +61,11 @@ abstract class ComponentsResourceSupport
       final ContentAuthHelper contentAuthHelper,
       final RepositoryManagerRESTAdapter repositoryManagerRESTAdapter)
   {
-    this.contentAuthHelper = checkNotNull(contentAuthHelper);
-    this.repositoryManagerRESTAdapter = checkNotNull(repositoryManagerRESTAdapter);
+    this.contentAuthHelper = requireNonNull(contentAuthHelper);
+    this.repositoryManagerRESTAdapter = requireNonNull(repositoryManagerRESTAdapter);
   }
 
+  @VisibleForTesting
   List<FluentComponent> browse(final Repository browsedRepository, final String continuationToken) {
     List<FluentComponent> permittedComponents = new ArrayList<>();
     String internalToken = toInternalToken(continuationToken);
@@ -73,7 +78,7 @@ abstract class ComponentsResourceSupport
     return trim(permittedComponents, PAGE_SIZE_LIMIT);
   }
 
-  private Continuation<FluentComponent> getComponents(Repository repository, final String continuationToken) {
+  private Continuation<FluentComponent> getComponents(final Repository repository, final String continuationToken) {
     if (GroupType.NAME.equals(repository.getType().getValue())) {
       return repository.facet(ContentFacet.class)
           .components()
@@ -96,7 +101,7 @@ abstract class ComponentsResourceSupport
     return component -> contentAuthHelper.checkPathPermissions(component.name(), format, repositoryName);
   }
 
-  Predicate<FluentAsset> assetPermitted(Repository repository) {
+  Predicate<FluentAsset> assetPermitted(final Repository repository) {
     String repositoryName = repository.getName();
     Set<String> repoNames = new HashSet<>(repositoryManagerRESTAdapter.findContainingGroups(repositoryName));
     repoNames.add(repositoryName);

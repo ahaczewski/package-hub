@@ -24,7 +24,6 @@ import javax.management.MBeanServer;
 import javax.management.ObjectName;
 import javax.management.ReflectionException;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.common.text.Strings2;
 import org.sonatype.nexus.jmx.MBean;
@@ -33,18 +32,18 @@ import org.sonatype.nexus.jmx.reflect.ManagedObject;
 import org.sonatype.nexus.jmx.reflect.ReflectionMBeanBuilder;
 
 import com.google.common.base.Strings;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.inject.Named;
 import org.springframework.beans.BeansException;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
-import org.springframework.context.annotation.Scope;
 import org.springframework.context.event.ContextRefreshedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Handles registration of {@link ManagedObject} components.
@@ -52,16 +51,16 @@ import static com.google.common.base.Preconditions.checkNotNull;
  * @since 3.0
  */
 @Component
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class ManagedObjectRegistrar
-    extends ComponentSupport
     implements ApplicationContextAware
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private MBeanServer server;
 
-  @Inject
+  @Autowired
   public ManagedObjectRegistrar(final MBeanServer server) {
-    this.server = checkNotNull(server);
+    this.server = requireNonNull(server);
   }
 
   @Override
@@ -179,7 +178,7 @@ public class ManagedObjectRegistrar
     if (name == null) {
       // try various annotations
       List<Function<Object, Optional<String>>> nameSources =
-          List.of(QualifierUtil::value, ManagedObjectRegistrar::getJakartaNamed, ManagedObjectRegistrar::getJavaxNamed);
+          List.of(QualifierUtil::value, ManagedObjectRegistrar::getJakartaNamed);
       for (Function<Object, Optional<String>> nameSource : nameSources) {
         name = nameSource.apply(managedObject)
             .filter(Strings2::notBlank)
@@ -198,14 +197,6 @@ public class ManagedObjectRegistrar
         .map(Object::getClass)
         .map(clazz -> clazz.getAnnotation(Named.class))
         .map(Named::value);
-  }
-
-  @Nullable
-  private static Optional<String> getJavaxNamed(final Object managedObject) {
-    return Optional.ofNullable(managedObject)
-        .map(Object::getClass)
-        .map(clazz -> clazz.getAnnotation(javax.inject.Named.class))
-        .map(javax.inject.Named::value);
   }
 
   /**

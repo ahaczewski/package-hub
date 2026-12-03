@@ -19,10 +19,7 @@ import java.util.Set;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.io.InputStreamSupplier;
 import org.sonatype.nexus.mime.MimeRulesSource;
 import org.sonatype.nexus.mime.MimeSupport;
@@ -35,8 +32,10 @@ import com.google.common.net.MediaType;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Default {@link ContentValidator}.
@@ -46,11 +45,11 @@ import static com.google.common.base.Preconditions.checkNotNull;
 @Primary
 @Component
 @Qualifier(DefaultContentValidator.NAME)
-@Singleton
 public class DefaultContentValidator
-    extends ComponentSupport
     implements ContentValidator
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   public static final String NAME = "default";
 
   protected MimeSupport getMimeSupport() {
@@ -59,9 +58,9 @@ public class DefaultContentValidator
 
   private final MimeSupport mimeSupport;
 
-  @Inject
+  @Autowired
   public DefaultContentValidator(final MimeSupport mimeSupport) {
-    this.mimeSupport = checkNotNull(mimeSupport);
+    this.mimeSupport = requireNonNull(mimeSupport);
   }
 
   @Nonnull
@@ -73,7 +72,7 @@ public class DefaultContentValidator
       @Nullable final String contentName,
       @Nullable final String declaredContentType) throws IOException
   {
-    checkNotNull(contentSupplier);
+    requireNonNull(contentSupplier);
     final String declaredBaseContentType = mediaTypeWithoutParameters(declaredContentType);
 
     final LinkedHashSet<String> contentDetectedMimeTypes = new LinkedHashSet<>();

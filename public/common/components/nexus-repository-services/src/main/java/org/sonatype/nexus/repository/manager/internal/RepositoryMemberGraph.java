@@ -16,9 +16,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.StreamSupport;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.Type;
 import org.sonatype.nexus.repository.manager.RepositoryManager;
@@ -27,26 +26,26 @@ import org.sonatype.nexus.repository.types.GroupType;
 import com.google.common.graph.Graph;
 import com.google.common.graph.GraphBuilder;
 import com.google.common.graph.MutableGraph;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Qualifier;
 
 @Component
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class RepositoryMemberGraph
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final RepositoryManager repositoryManager;
 
   private final Type groupType;
 
-  @Inject
+  @Autowired
   public RepositoryMemberGraph(final RepositoryManager repositoryManager, @Qualifier(GroupType.NAME) final Type type) {
-    this.repositoryManager = checkNotNull(repositoryManager);
-    this.groupType = checkNotNull(type);
+    this.repositoryManager = requireNonNull(repositoryManager);
+    this.groupType = requireNonNull(type);
   }
 
   public Graph<Repository> renderAllRepos() {

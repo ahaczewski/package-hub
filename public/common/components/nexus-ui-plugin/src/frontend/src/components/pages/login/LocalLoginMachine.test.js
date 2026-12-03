@@ -40,7 +40,7 @@ describe("LocalLoginMachine", () => {
       const service = interpret(localLoginMachine);
       service.start();
 
-      expect(service.state.matches("loaded")).toBe(true);
+      expect(service.state.matches("editing")).toBe(true);
       service.stop();
     });
 
@@ -52,22 +52,18 @@ describe("LocalLoginMachine", () => {
         username: "",
         password: "",
       });
-      expect(service.state.context.pristineData).toEqual({
-        username: "",
-        password: "",
-      });
       expect(service.state.context.skipValidation).toBe(false);
       service.stop();
     });
   });
 
   describe("validation logic", () => {
-    it("validates username and password as required when blank on entry to loaded state", () => {
+    it("validates username and password as required when blank on entry to editing state", () => {
       const service = interpret(localLoginMachine);
 
       service.onTransition((state) => {
-        if (state.matches("loaded") && state.changed) {
-          // Validation happens on entry to loaded state
+        if (state.matches("editing") && state.changed) {
+          // Validation happens on entry to editing state
           // When both fields are blank, both should have errors
           expect(state.context.validationErrors.username).toBe(
             LoginPageStrings.ERRORS.USERNAME_REQUIRED
@@ -92,7 +88,7 @@ describe("LocalLoginMachine", () => {
         value: "testuser",
       });
 
-      // Validation happens on entry to loaded state after UPDATE
+      // Validation happens on entry to editing state after UPDATE
       expect(service.state.context.validationErrors.username).toBeUndefined();
       expect(service.state.context.validationErrors.password).toBe(
         LoginPageStrings.ERRORS.PASSWORD_REQUIRED
@@ -127,7 +123,7 @@ describe("LocalLoginMachine", () => {
       // Set skipValidation to true (simulating after auth error)
       service.state.context.skipValidation = true;
 
-      // Trigger validation by sending UPDATE (which re-enters loaded state)
+      // Trigger validation by sending UPDATE (which re-enters editing state)
       service.send({
         type: "UPDATE",
         name: "username",
@@ -137,6 +133,19 @@ describe("LocalLoginMachine", () => {
       // When skipValidation is true, validation should return empty object
       // But then skipValidation is reset to false
       expect(service.state.context.skipValidation).toBe(false);
+      service.stop();
+    });
+  });
+
+  describe("SUBMIT guard", () => {
+    it("does not transition to authenticating when validation fails", () => {
+      const service = interpret(localLoginMachine);
+      service.start();
+
+      service.send({ type: "SUBMIT" });
+
+      expect(service.state.matches("editing")).toBe(true);
+      expect(mockRequestSession).not.toHaveBeenCalled();
       service.stop();
     });
   });
@@ -166,22 +175,19 @@ describe("LocalLoginMachine", () => {
 
       mockRequestSession.mockRejectedValue(error403);
 
-      // Ensure guard passes so SAVE transitions to saving
-      service.state.context.isPristine = false;
-
       let saveStarted = false;
       service.onTransition((state) => {
-        if (state.matches("saving")) {
+        if (state.matches("authenticating")) {
           saveStarted = true;
         }
-        if (saveStarted && state.matches("loaded") && state.context.saveError) {
+        if (saveStarted && state.matches("editing") && state.context.saveError) {
           expect(state.context.data.password).toBe("");
           expect(state.context.data.username).toBe("testuser");
           done();
         }
       });
 
-      service.send({ type: "SAVE" });
+      service.send({ type: "SUBMIT" });
     });
 
     it("sets blank field errors for username and password on 403", (done) => {
@@ -208,22 +214,19 @@ describe("LocalLoginMachine", () => {
 
       mockRequestSession.mockRejectedValue(error403);
 
-      // Ensure guard passes so SAVE transitions to saving
-      service.state.context.isPristine = false;
-
       let saveStarted = false;
       service.onTransition((state) => {
-        if (state.matches("saving")) {
+        if (state.matches("authenticating")) {
           saveStarted = true;
         }
-        if (saveStarted && state.matches("loaded") && state.context.saveError) {
+        if (saveStarted && state.matches("editing") && state.context.saveError) {
           expect(state.context.saveErrors.username).toBe(" ");
           expect(state.context.saveErrors.password).toBe(" ");
           done();
         }
       });
 
-      service.send({ type: "SAVE" });
+      service.send({ type: "SUBMIT" });
     });
 
     it("clears validation errors on 403 error", (done) => {
@@ -241,7 +244,6 @@ describe("LocalLoginMachine", () => {
         value: "testpass",
       });
 
-
       const error403 = {
         response: {
           status: 403,
@@ -249,23 +251,20 @@ describe("LocalLoginMachine", () => {
         },
       };
 
-      // Set validation errors first
-      service.send({ type: "VALIDATE" });
-
       mockRequestSession.mockRejectedValue(error403);
 
       let saveStarted = false;
       service.onTransition((state) => {
-        if (state.matches("saving")) {
+        if (state.matches("authenticating")) {
           saveStarted = true;
         }
-        if (saveStarted && state.matches("loaded") && state.context.saveError) {
+        if (saveStarted && state.matches("editing") && state.context.saveError) {
           expect(state.context.validationErrors).toEqual({});
           done();
         }
       });
 
-      service.send({ type: "SAVE" });
+      service.send({ type: "SUBMIT" });
     });
   });
 
@@ -285,7 +284,6 @@ describe("LocalLoginMachine", () => {
         value: "testpass",
       });
 
-
       const error500 = {
         response: {
           status: 500,
@@ -299,17 +297,17 @@ describe("LocalLoginMachine", () => {
 
       let saveStarted = false;
       service.onTransition((state) => {
-        if (state.matches("saving")) {
+        if (state.matches("authenticating")) {
           saveStarted = true;
         }
-        if (saveStarted && state.matches("loaded") && state.context.saveError) {
+        if (saveStarted && state.matches("editing") && state.context.saveError) {
           expect(state.context.saveError).toBe("Internal server error");
           expect(state.context.saveErrors).toEqual({});
           done();
         }
       });
 
-      service.send({ type: "SAVE" });
+      service.send({ type: "SUBMIT" });
     });
 
     it("uses default authentication failed message when no error message provided", (done) => {
@@ -327,7 +325,6 @@ describe("LocalLoginMachine", () => {
         value: "testpass",
       });
 
-
       const error500 = {
         response: {
           status: 500,
@@ -339,10 +336,10 @@ describe("LocalLoginMachine", () => {
 
       let saveStarted = false;
       service.onTransition((state) => {
-        if (state.matches("saving")) {
+        if (state.matches("authenticating")) {
           saveStarted = true;
         }
-        if (saveStarted && state.matches("loaded") && state.context.saveError) {
+        if (saveStarted && state.matches("editing") && state.context.saveError) {
           expect(state.context.saveError).toBe(
             LoginPageStrings.ERRORS.AUTHENTICATION_FAILED
           );
@@ -350,7 +347,7 @@ describe("LocalLoginMachine", () => {
         }
       });
 
-      service.send({ type: "SAVE" });
+      service.send({ type: "SUBMIT" });
     });
   });
 
@@ -370,7 +367,6 @@ describe("LocalLoginMachine", () => {
         value: "testpass",
       });
 
-
       const connectionError = {
         response: {
           status: 0,
@@ -382,10 +378,10 @@ describe("LocalLoginMachine", () => {
 
       let saveStarted = false;
       service.onTransition((state) => {
-        if (state.matches("saving")) {
+        if (state.matches("authenticating")) {
           saveStarted = true;
         }
-        if (saveStarted && state.matches("loaded") && state.context.saveError) {
+        if (saveStarted && state.matches("editing") && state.context.saveError) {
           expect(state.context.saveError).toBe(
             LoginPageStrings.ERRORS.CONNECTION_FAILED
           );
@@ -393,7 +389,7 @@ describe("LocalLoginMachine", () => {
         }
       });
 
-      service.send({ type: "SAVE" });
+      service.send({ type: "SUBMIT" });
     });
   });
 
@@ -413,17 +409,16 @@ describe("LocalLoginMachine", () => {
         value: "testpass",
       });
 
-
       const error = new Error("Network error");
 
       mockRequestSession.mockRejectedValue(error);
 
       let saveStarted = false;
       service.onTransition((state) => {
-        if (state.matches("saving")) {
+        if (state.matches("authenticating")) {
           saveStarted = true;
         }
-        if (saveStarted && state.matches("loaded") && state.context.saveError) {
+        if (saveStarted && state.matches("editing") && state.context.saveError) {
           expect(state.context.saveError).toBe(
             LoginPageStrings.ERRORS.AUTHENTICATION_FAILED
           );
@@ -431,7 +426,7 @@ describe("LocalLoginMachine", () => {
         }
       });
 
-      service.send({ type: "SAVE" });
+      service.send({ type: "SUBMIT" });
     });
   });
 
@@ -483,10 +478,10 @@ describe("LocalLoginMachine", () => {
 
       let saveStarted = false;
       service.onTransition((state) => {
-        if (state.matches("saving")) {
+        if (state.matches("authenticating")) {
           saveStarted = true;
         }
-        if (saveStarted && state.matches("loaded") && state.context.saveError) {
+        if (saveStarted && state.matches("editing") && state.context.saveError) {
           expect(state.context.saveErrorData).toEqual({
             username: "testuser",
             password: "testpass",
@@ -495,7 +490,7 @@ describe("LocalLoginMachine", () => {
         }
       });
 
-      service.send({ type: "SAVE" });
+      service.send({ type: "SUBMIT" });
     });
   });
 
@@ -523,10 +518,10 @@ describe("LocalLoginMachine", () => {
 
       let saveStarted = false;
       service.onTransition((state) => {
-        if (state.matches("saving")) {
+        if (state.matches("authenticating")) {
           saveStarted = true;
         }
-        if (saveStarted && state.matches("loaded") && !state.context.saveError) {
+        if (saveStarted && state.matches("editing") && !state.context.saveError) {
           expect(mockRequestSession).toHaveBeenCalledWith(
             "testuser",
             "testpass"
@@ -535,7 +530,7 @@ describe("LocalLoginMachine", () => {
         }
       });
 
-      service.send({ type: "SAVE" });
+      service.send({ type: "SUBMIT" });
     });
 
     it("returns response and username in success data", (done) => {
@@ -561,10 +556,10 @@ describe("LocalLoginMachine", () => {
 
       let saveStarted = false;
       service.onTransition((state) => {
-        if (state.matches("saving")) {
+        if (state.matches("authenticating")) {
           saveStarted = true;
         }
-        if (saveStarted && state.matches("loaded") && !state.context.saveError) {
+        if (saveStarted && state.matches("editing") && !state.context.saveError) {
           // The success data should be available in the event
           // This is tested indirectly through the component integration
           expect(mockRequestSession).toHaveBeenCalled();
@@ -572,10 +567,10 @@ describe("LocalLoginMachine", () => {
         }
       });
 
-      service.send({ type: "SAVE" });
+      service.send({ type: "SUBMIT" });
     });
 
-    it("transitions from loaded to saving to loaded on error", (done) => {
+    it("transitions from editing to authenticating to editing on error", (done) => {
       const service = interpret(localLoginMachine);
       service.start();
 
@@ -590,7 +585,6 @@ describe("LocalLoginMachine", () => {
         value: "testpass",
       });
 
-
       const error = {
         response: {
           status: 500,
@@ -601,20 +595,20 @@ describe("LocalLoginMachine", () => {
       const states = [];
       service.onTransition((state) => {
         states.push(state.value);
-        if (state.matches("loaded") && state.context.saveError) {
-          expect(states).toContain("saving");
-          expect(state.value).toBe("loaded");
+        if (state.matches("editing") && state.context.saveError) {
+          expect(states).toContain("authenticating");
+          expect(state.value).toBe("editing");
           done();
         }
       });
 
       mockRequestSession.mockRejectedValue(error);
-      service.send({ type: "SAVE" });
+      service.send({ type: "SUBMIT" });
     });
   });
 
   describe("CLEAR_SAVE_ERROR event", () => {
-    it("handles CLEAR_SAVE_ERROR event in loaded state", () => {
+    it("handles CLEAR_SAVE_ERROR event in editing state", () => {
       const service = interpret(localLoginMachine);
       service.start();
 
@@ -626,46 +620,121 @@ describe("LocalLoginMachine", () => {
 
       expect(service.state.context.saveError).toBeUndefined();
       expect(service.state.context.saveErrors).toEqual({});
-      expect(service.state.matches("loaded")).toBe(true);
+      expect(service.state.matches("editing")).toBe(true);
       service.stop();
     });
   });
 
-  describe("dirty flag actions", () => {
-    it("setDirtyFlag is a no-op", () => {
+  describe("rate limiting (429)", () => {
+    it("transitions to rateLimited state and sets context on 429", (done) => {
       const service = interpret(localLoginMachine);
       service.start();
 
-      // setDirtyFlag is defined in LocalLoginMachine withConfig as a no-op
-      // It's called internally by the form machine but does nothing
-      // We can't directly test it, but we can verify the machine works correctly
-      // even when UPDATE events are sent (which would normally trigger setDirtyFlag)
-      service.send({
-        type: "UPDATE",
-        name: "username",
-        value: "test",
+      service.send({ type: "UPDATE", name: "username", value: "testuser" });
+      service.send({ type: "UPDATE", name: "password", value: "testpass" });
+
+      const error429 = {
+        response: { status: 429, headers: { "retry-after": "30" } },
+      };
+      mockRequestSession.mockRejectedValue(error429);
+
+      let inRateLimited = false;
+      service.onTransition((state) => {
+        if (state.matches("rateLimited") && !inRateLimited) {
+          inRateLimited = true;
+          expect(state.context.rateLimitWarning).toBe(true);
+          expect(state.context.retryAfterSeconds).toBe(30);
+          service.stop();
+          done();
+        }
       });
 
-      // If setDirtyFlag had an error, this would throw
-      expect(service.state.context.data.username).toBe("test");
-      service.stop();
+      service.send({ type: "SUBMIT" });
     });
 
-    it("clearDirtyFlag is a no-op", () => {
+    it("TICK decrements retryAfterSeconds when > 1", (done) => {
       const service = interpret(localLoginMachine);
       service.start();
 
-      // clearDirtyFlag is defined in LocalLoginMachine withConfig as a no-op
-      // It's called internally by the form machine but does nothing
-      // We can verify the machine continues to work correctly
-      service.send({
-        type: "UPDATE",
-        name: "username",
-        value: "test",
+      service.send({ type: "UPDATE", name: "username", value: "testuser" });
+      service.send({ type: "UPDATE", name: "password", value: "testpass" });
+
+      const error429 = {
+        response: { status: 429, headers: { "retry-after": "5" } },
+      };
+      mockRequestSession.mockRejectedValue(error429);
+
+      let tickSent = false;
+      service.onTransition((state) => {
+        if (state.matches("rateLimited")) {
+          if (!tickSent) {
+            tickSent = true;
+            expect(state.context.retryAfterSeconds).toBe(5);
+            service.send({ type: "TICK" });
+          } else {
+            expect(state.context.retryAfterSeconds).toBe(4);
+            service.stop();
+            done();
+          }
+        }
       });
 
-      expect(service.state.context.data.username).toBe("test");
-      service.stop();
+      service.send({ type: "SUBMIT" });
+    });
+
+    it("transitions back to editing and clears rate limit when countdown expires", (done) => {
+      const service = interpret(localLoginMachine);
+      service.start();
+
+      service.send({ type: "UPDATE", name: "username", value: "testuser" });
+      service.send({ type: "UPDATE", name: "password", value: "testpass" });
+
+      const error429 = {
+        response: { status: 429, headers: { "retry-after": "1" } },
+      };
+      mockRequestSession.mockRejectedValue(error429);
+
+      let inRateLimited = false;
+      service.onTransition((state) => {
+        if (state.matches("rateLimited") && !inRateLimited) {
+          inRateLimited = true;
+          // retryAfterSeconds is 1; TICK should transition to editing
+          service.send({ type: "TICK" });
+        } else if (state.matches("editing") && inRateLimited) {
+          expect(state.context.rateLimitWarning).toBe(false);
+          expect(state.context.retryAfterSeconds).toBeNull();
+          service.stop();
+          done();
+        }
+      });
+
+      service.send({ type: "SUBMIT" });
+    });
+
+    it("non-429 error does NOT enter rateLimited state", (done) => {
+      const service = interpret(localLoginMachine);
+      service.start();
+
+      service.send({ type: "UPDATE", name: "username", value: "testuser" });
+      service.send({ type: "UPDATE", name: "password", value: "testpass" });
+
+      const error403 = { response: { status: 403, data: {} } };
+      mockRequestSession.mockRejectedValue(error403);
+
+      let saveStarted = false;
+      service.onTransition((state) => {
+        if (state.matches("authenticating")) {
+          saveStarted = true;
+        }
+        if (saveStarted && state.matches("editing") && state.context.saveError) {
+          expect(state.context.rateLimitWarning).toBe(false);
+          expect(state.context.retryAfterSeconds).toBeNull();
+          service.stop();
+          done();
+        }
+      });
+
+      service.send({ type: "SUBMIT" });
     });
   });
 });

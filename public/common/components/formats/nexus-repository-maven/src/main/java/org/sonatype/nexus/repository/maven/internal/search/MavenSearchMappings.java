@@ -14,13 +14,11 @@ package org.sonatype.nexus.repository.maven.internal.search;
 
 import java.util.List;
 
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.repository.rest.SearchMapping;
 import org.sonatype.nexus.repository.rest.SearchMappings;
 
-import com.google.common.collect.ImmutableList;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import static org.sonatype.nexus.repository.rest.sql.SearchField.FORMAT_FIELD_1;
 import static org.sonatype.nexus.repository.rest.sql.SearchField.FORMAT_FIELD_2;
@@ -36,14 +34,14 @@ import org.springframework.beans.factory.annotation.Qualifier;
  */
 @Component
 @Qualifier("maven2")
-@Singleton
 public class MavenSearchMappings
-    extends ComponentSupport
     implements SearchMappings
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   public static final String GAVEC = "gavec";
 
-  private static final List<SearchMapping> MAPPINGS = ImmutableList.of(
+  private static final List<SearchMapping> MAPPINGS = List.of(
       new SearchMapping("maven.groupId", "attributes.maven2.groupId", "Maven groupId", NAMESPACE),
       new SearchMapping("maven.artifactId", "attributes.maven2.artifactId", "Maven artifactId", NAME),
       new SearchMapping("maven.baseVersion", "attributes.maven2.baseVersion", "Maven base version", FORMAT_FIELD_1),

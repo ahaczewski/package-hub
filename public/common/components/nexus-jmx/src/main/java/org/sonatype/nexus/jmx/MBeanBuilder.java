@@ -12,6 +12,7 @@
  */
 package org.sonatype.nexus.jmx;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import javax.management.Descriptor;
@@ -21,11 +22,10 @@ import javax.management.MBeanInfo;
 import javax.management.MBeanNotificationInfo;
 import javax.management.MBeanOperationInfo;
 
-import org.sonatype.goodies.common.ComponentSupport;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import com.google.common.collect.Lists;
-
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * {@link MBean} builder.
@@ -33,20 +33,21 @@ import static com.google.common.base.Preconditions.checkNotNull;
  * @since 3.0
  */
 public class MBeanBuilder
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final String className;
 
-  protected final List<MBeanAttribute> attributes = Lists.newArrayList();
+  protected final List<MBeanAttribute> attributes = new ArrayList<>();
 
-  protected final List<MBeanOperation> operations = Lists.newArrayList();
+  protected final List<MBeanOperation> operations = new ArrayList<>();
 
   private String description;
 
   private Descriptor descriptor;
 
   public MBeanBuilder(final String className) {
-    this.className = checkNotNull(className);
+    this.className = requireNonNull(className);
   }
 
   public MBeanBuilder description(final String description) {
@@ -60,26 +61,26 @@ public class MBeanBuilder
   }
 
   public void attribute(final MBeanAttribute attribute) {
-    checkNotNull(attribute);
+    requireNonNull(attribute);
     log.debug("Adding attribute: {}", attribute);
     attributes.add(attribute);
   }
 
   public void operation(final MBeanOperation operation) {
-    checkNotNull(operation);
+    requireNonNull(operation);
     log.debug("Adding operation: {}", operation);
     operations.add(operation);
   }
 
   public MBean build() {
     // build attribute-info
-    List<MBeanAttributeInfo> ainfos = Lists.newArrayListWithCapacity(attributes.size());
+    List<MBeanAttributeInfo> ainfos = new ArrayList<>(attributes.size());
     for (MBeanAttribute attribute : attributes) {
       ainfos.add(attribute.getInfo());
     }
 
     // build operation-info
-    List<MBeanOperationInfo> oinfos = Lists.newArrayListWithCapacity(operations.size());
+    List<MBeanOperationInfo> oinfos = new ArrayList<>(operations.size());
     for (MBeanOperation operation : operations) {
       oinfos.add(operation.getInfo());
     }

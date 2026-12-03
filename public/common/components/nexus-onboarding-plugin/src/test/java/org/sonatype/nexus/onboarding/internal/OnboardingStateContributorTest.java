@@ -15,7 +15,6 @@ package org.sonatype.nexus.onboarding.internal;
 import java.util.Arrays;
 import java.util.Map;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.onboarding.OnboardingConfiguration;
 import org.sonatype.nexus.onboarding.OnboardingItem;
 import org.sonatype.nexus.onboarding.OnboardingManager;
@@ -29,9 +28,11 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.when;
+import org.junit.runner.RunWith;
+import org.mockito.junit.MockitoJUnitRunner;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class OnboardingStateContributorTest
-    extends TestSupport
 {
   @Mock
   private OnboardingConfiguration onboardingConfiguration;
@@ -58,7 +59,8 @@ public class OnboardingStateContributorTest
     when(adminPasswordFileManager.exists()).thenReturn(true);
     when(adminPasswordFileManager.getPath()).thenReturn("path/to/file");
 
-    underTest = new OnboardingStateContributor(onboardingConfiguration, onboardingManager, adminPasswordFileManager);
+    underTest =
+        new OnboardingStateContributor(onboardingConfiguration, onboardingManager, adminPasswordFileManager);
   }
 
   @Test
@@ -74,7 +76,11 @@ public class OnboardingStateContributorTest
     when(onboardingManager.needsOnboarding()).thenReturn(false);
     when(adminPasswordFileManager.exists()).thenReturn(false);
 
-    assertThat(underTest.getState(), nullValue());
+    Map<String, Object> state = underTest.getState();
+
+    assertThat(state.size(), is(0));
+    assertThat(state.get("onboarding.required"), nullValue());
+    assertThat(state.get("admin.password.file"), nullValue());
   }
 
   @Test

@@ -62,9 +62,13 @@ Ext.define('NX.coreui.app.PluginStrings', {
     AssetInfo_Delete_Button: 'Delete asset',
     AssetInfo_Delete_Title: 'Confirm deletion?',
     AssetInfo_Delete_Success: 'Asset deleted: {0}',
+    AssetInfo_Delete_Trash_Text: 'Asset "{0}" will be moved to Trash and can be restored within {1} days before it is permanently removed.',
+    AssetInfo_Delete_Trash_Text_NoRetention: 'Asset "{0}" will be moved to Trash and can be restored before it is permanently removed.',
     FolderInfo_Delete_Button: 'Delete folder',
     FolderInfo_Delete_Title: 'Delete the entire folder?',
     FolderInfo_Delete_Text: 'All assets you have permission to delete under folder \'{0}\' will be removed. The view will not automatically refresh to show progress. This operation cannot be undone.',
+    FolderInfo_Delete_Trash_Text: 'Folder "{0}" and all its contents will be moved to Trash and can be restored within {1} days before they are permanently removed.',
+    FolderInfo_Delete_Trash_Text_NoRetention: 'Folder "{0}" and all its contents will be moved to Trash and can be restored before they are permanently removed.',
     FolderInfo_Delete_Success: 'The folder is now being deleted in the background',
     Component_Asset_Tree_Title_Feature: 'Tree',
     Component_Asset_Tree_Description_Feature: 'View tree layout of components and assets',
@@ -83,6 +87,8 @@ Ext.define('NX.coreui.app.PluginStrings', {
     ComponentDetails_Delete_Body: 'This will delete all asset(s) associated with the component: {0}',
     ComponentDetails_Delete_Title: 'Confirm deletion?',
     ComponentDetails_Delete_Success: 'Component deleted: {0}',
+    ComponentDetails_Delete_Trash_Text: 'Component "{0}" will be moved to Trash and can be restored within {1} days before it is permanently removed.',
+    ComponentDetails_Delete_Trash_Text_NoRetention: 'Component "{0}" will be moved to Trash and can be restored before it is permanently removed.',
     ComponentDetails_Analyze_Success: 'Analysis in process. Email will be sent when report is ready.',
     ComponentDetails_Loading_Mask: 'Loading...',
     ComponentDetails_Rebuild_Warning: 'Browse tree is being rebuilt; results may not be complete until the rebuild is finished.',
@@ -90,29 +96,6 @@ Ext.define('NX.coreui.app.PluginStrings', {
     ComponentUtils_Delete_Button_Unauthenticated: 'Please sign in first',
     ComponentUtils_Delete_Asset_No_Permissions: 'You do not have permission to delete this asset',
     ComponentUtils_Delete_Component_No_Permissions: 'You do not have permission to delete this component',
-
-    AnalyzeApplication_Button_Unauthenticated: 'Please sign in first',
-
-    AnalyzeApplicationWindow_Title: 'Analyze Application',
-    AnalyzeApplicationWindow_Form_Asset_FieldLabel: 'Application asset',
-    AnalyzeApplicationWindow_Form_Asset_HelpText: 'Select the asset that contains the application',
-    AnalyzeApplicationWindow_Form_Asset_EmptyText: 'Select an asset',
-    AnalyzeApplicationWindow_Form_Email_FieldLabel: 'Email address',
-    AnalyzeApplicationWindow_Form_Email_HelpText: 'The address where the summary report will be sent',
-    AnalyzeApplicationWindow_Form_Password_FieldLabel: 'Report password',
-    AnalyzeApplicationWindow_Form_Password_HelpText: 'A password to gain access to the detailed report',
-    AnalyzeApplicationWindow_Form_ProprietaryPackages_FieldLabel: 'Proprietary packages',
-    AnalyzeApplicationWindow_Form_ProprietaryPackages_HelpText: 'A comma separated list of proprietary packages',
-    AnalyzeApplicationWindow_Form_Label_FieldLabel: 'Report label',
-    AnalyzeApplicationWindow_Form_Label_HelpText: 'The name the report will be given',
-    AnalyzeApplicationWindow_Analyze_Button: 'Analyze',
-    AnalyzeApplicationWindow_Cancel_Button: 'Cancel',
-    AnalyzeApplicationWindow_Form_Html: '<p>Application analysis performs a deep inspection of this application, ' +
-        'identifying potential risks.  More information is available ' +
-        '<a href="http://links.sonatype.com/products/insight/ac/home" target="_blank" rel="noopener" class="x-link">here</a>.</p>',
-    AnalyzeApplicationWindow_Loading_Mask: 'Loading',
-    AnalyzeApplicationWindow_No_Assets_Error_Title: 'Component has no application assets',
-    AnalyzeApplicationWindow_No_Assets_Error_Message: 'This component has no application assets or you do not have read permission for any of its application assets',
 
     // see NEXUS-46990
     FirewallRepositoryColumn_Header: 'Firewall Report',
@@ -161,6 +144,9 @@ Ext.define('NX.coreui.app.PluginStrings', {
     SearchGitLfs_Group: 'Git LFS Repositories',
     SearchYum_Group: 'Yum Repositories',
     SearchTerraform_Group: 'Terraform Repositories',
+    SearchAnsiblegalaxy_Group: 'Ansible Galaxy Repositories',
+    SearchSwift_Group: 'Swift Repositories',
+    SearchOpenVSX_Group: 'Open VSX Repositories',
     SearchCriteria_MD5_FieldLabel: 'MD5',
     SearchCriteria_SHA1_FieldLabel: 'SHA-1',
     SearchCriteria_SHA256_FieldLabel: 'SHA-256',
@@ -171,6 +157,10 @@ Ext.define('NX.coreui.app.PluginStrings', {
     SearchDocker_Image_Tag_FieldLabel: 'Image Tag',
     SearchDocker_LayerId_FieldLabel: 'Layer Id',
     SearchDocker_ContentDigest_FieldLabel: 'Content Digest',
+    SearchDocker_OS_FieldLabel: 'OS',
+    SearchDocker_Architecture_FieldLabel: 'Architecture',
+    SearchDocker_Labels_FieldLabel: 'Labels',
+    SearchDocker_Author_FieldLabel: 'Author',
     SearchMaven_ArtifactID_FieldLabel: 'Artifact Id',
     SearchMaven_BaseVersion_FieldLabel: 'Base Version',
     SearchMaven_Extension_FieldLabel: 'Extension',
@@ -179,7 +169,8 @@ Ext.define('NX.coreui.app.PluginStrings', {
     SearchMaven_Version_FieldLabel: 'Version',
     SearchComposer_Vendor_FieldLabel: 'Vendor',
     SearchComposer_Package_FieldLabel: 'Package',
-    SearchComposer_Version_FieldLabel: 'Version',
+    SearchComposer_Description_FieldLabel: 'Description',
+    SearchComposer_Keywords_FieldLabel: 'Keywords',
     SearchNpm_Scope_FieldLabel: 'Scope',
     SearchNpm_Name_FieldLabel: 'Name',
     SearchNpm_Version_FieldLabel: 'Version',
@@ -205,6 +196,12 @@ Ext.define('NX.coreui.app.PluginStrings', {
     SearchTerraform_Provider_FieldLabel: 'Provider',
     SearchTerraform_Namespace_FieldLabel: 'Namespace',
     SearchTerraform_Name_FieldLabel: 'Name',
+    SearchOpenVSX_Publisher_FieldLabel: 'Publisher',
+    SearchOpenVSX_TargetPlatform_FieldLabel: 'Target Platform',
+    SearchAnsiblegalaxy_Namespace_FieldLabel: 'Namespace',
+    SearchAnsiblegalaxy_Name_FieldLabel: 'Name',
+    SearchAnsiblegalaxy_Version_FieldLabel: 'Version',
+    SearchSwift_Scope_FieldLabel: 'Scope',
     SearchGolang_Group: 'Go Repositories',
     SearchGolang_License_FieldLabel: 'License',
     Search_More_Text: 'More criteria',
@@ -280,6 +277,10 @@ Ext.define('NX.coreui.app.PluginStrings', {
     SearchYum_Text: 'Yum',
     SearchYum_Description: 'Search for components in Yum repositories',
 
+    // Browse -> Search -> Alpine
+    SearchAlpine_Text: 'Alpine',
+    SearchAlpine_Description: 'Search for components in Alpine repositories',
+
     // Browse -> Search -> Apt
     SearchApt_Text: 'Apt',
     SearchApt_Description: 'Search for components in Apt repositories',
@@ -287,6 +288,10 @@ Ext.define('NX.coreui.app.PluginStrings', {
     // Browse -> Search -> Cocoapods
     SearchCocoapods_Text: 'Cocoapods',
     SearchCocoapods_Description: 'Search for components in Cocoapods repositories',
+
+    // Browse -> Search -> Open VSX
+    SearchOpenVSX_Text: 'Open VSX',
+    SearchOpenVSX_Description: 'Search for extensions in Open VSX repositories',
 
     // Browse -> Search -> p2
     SearchP2_Text: 'P2',
@@ -317,6 +322,11 @@ Ext.define('NX.coreui.app.PluginStrings', {
     SearchConda_Group: 'Conda Repositories',
     SearchConda_License_FieldLabel: 'License',
 
+    // Browse -> Search -> Pub
+    SearchPub_Text: 'Pub',
+    SearchPub_Description: 'Search for components in Pub (pub.dev) repositories',
+    SearchPub_Group: 'Pub Repositories',
+
     // Browse -> Browse
     FeatureGroups_Browse_Text: 'Browse',
     FeatureGroups_Browse_Description: 'Browse assets and components',
@@ -328,6 +338,10 @@ Ext.define('NX.coreui.app.PluginStrings', {
     // Browse -> Search -> Terraform
     SearchTerraform_Text: 'Terraform',
     SearchTerraform_Description: 'Search for components in Terraform repositories',
+
+    // Browse -> Search -> Ansible Galaxy
+    SearchAnsiblegalaxy_Text: 'Ansible Galaxy',
+    SearchAnsiblegalaxy_Description: 'Search for components in Ansible Galaxy repositories',
 
     // Browse -> Search -> Swift
     SearchSwift_Text: 'Swift',
@@ -431,6 +445,8 @@ Ext.define('NX.coreui.app.PluginStrings', {
     Repository_Facet_DockerProxyFacet_ForeignLayersWhitelist_FieldLabel: 'Foreign Layer Allowed URLs',
     Repository_Facet_DockerProxyFacet_ForeignLayersWhitelist_HelpText: 'Regular expressions used to identify URLs that are allowed for foreign layer requests',
     Repository_Facet_DockerProxyFacet_ForeignLayersWhitelist_AddButton: 'Add URL Pattern',
+    Repository_Facet_DockerProxyFacet_EcrSessionToken_FieldLabel: 'AWS ECR Session Token',
+    Repository_Facet_DockerProxyFacet_EcrSessionToken_HelpText: 'Optional AWS session token for AWS ECR proxies using short-lived (STS) credentials whose Access Key ID starts with "ASIA". Leave blank for long-lived IAM access keys ("AKIA"). Short-lived session tokens expire (typically within 12 hours) and cannot be refreshed automatically — when the token expires, ECR pulls fail until you re-enter a fresh session token here.',
     Repository_Facet_DockerProxyFacet_BasicAuth_FieldLabel: 'Allow Anonymous Docker Pulls for This Repository',
     Repository_Facet_DockerProxyFacet_BasicAuth_BoxLabel: 'Allow anonymous Docker pulls for this repository (Global Anonymous Access and Docker Bearer Token Realm required)',
     Repository_Facet_DockerProxyFacet_BasicAuth_HelpText: 'Anonymous access to Docker repositories requires configuration in two places: globally on the Security → Anonymous Access page and within each Docker repository\'s configuration form. <a href="https://links.sonatype.com/products/nxrm3/docs/docker-authentication" target="_blank" rel="noopener noreferrer">Learn more in our Docker help documentation</a>.',
@@ -445,6 +461,8 @@ Ext.define('NX.coreui.app.PluginStrings', {
     Repository_Facet_AptFacet_Title: 'APT Settings',
     Repository_Facet_AptFacet_Distribution_FieldLabel: 'Distribution',
     Repository_Facet_AptFacet_Distribution_HelpText: 'Distribution to fetch e.g. bionic',
+    Repository_Facet_AptFacet_EnforceDistribution_FieldLabel: 'Enforce Distribution',
+    Repository_Facet_AptFacet_EnforceDistribution_HelpText: 'Only allow requests for the specified distribution',
     Repository_Facet_AptFacet_Flat_FieldLabel: 'Flat',
     Repository_Facet_AptFacet_Flat_HelpText: 'Is this repository flat?',
     Repository_Facet_AptSigningFacet_Keypair_FieldLabel: 'Signing Key',
@@ -465,7 +483,6 @@ Ext.define('NX.coreui.app.PluginStrings', {
     Repository_Facet_ConanGroupFacet_Title: 'Conan',
 
     Repository_Facet_GroupFacet_Title: 'Group',
-    Repository_Facet_NugetGroupFacet_NugetGroupValidationLabel: '<span style="color: red; ">Group repositories cannot include a mix of NuGet v2 and v3 members. You cannot add <b>{0}</b> ({1}) because the group contains <b>{2}</b> ({3}).</span>',
     Repository_Facet_HttpClientFacet_Title: 'HTTP',
     Repository_Facet_Maven2Facet_Title: 'Maven 2',
     Repository_Facet_NegativeCacheFacet_Title: 'Negative Cache',
@@ -476,6 +493,32 @@ Ext.define('NX.coreui.app.PluginStrings', {
     Repository_Facet_Raw_ContentDisposition_HelpText: 'Add Content-Disposition header as \'Attachment\' to disable some content from being inline in a browser.',
     Repository_Facet_Raw_ContentDisposition_Inline: 'Inline',
     Repository_Facet_Raw_ContentDisposition_Attachment: 'Attachment',
+    Repository_Facet_Raw_ContentDisposition_Warning: 'Serving content inline allows uploaded HTML to render on a trusted Nexus URL, which can be exploited for phishing attacks against other users.',
+    Repository_Facet_RawProxy_QueryParams_Title: 'Query Parameter Forwarding',
+    Repository_Facet_RawProxy_QueryParams_Checkbox: 'Forward query parameters to upstream',
+    Repository_Facet_RawProxy_QueryParams_Description: 'Query parameter forwarding is disabled. All query parameters will be stripped from upstream requests.',
+    Repository_Facet_RawProxy_QueryParams_DescriptionEnabled: 'Query parameters from client requests will be forwarded to the upstream repository. You can exclude specific parameters below.',
+    Repository_Facet_RawProxy_QueryParams_CachingWarningTitle: 'Caching Impact',
+    Repository_Facet_RawProxy_QueryParams_CachingWarning: 'Each unique combination of query parameters will be cached as a separate asset. This may increase storage usage and reduce cache hit rates.',
+    Repository_Facet_RawProxy_QueryParams_InfoTitle: 'About Query Parameter Forwarding',
+    Repository_Facet_RawProxy_QueryParams_InfoDescription:
+      '<p>When enabled, query parameters from client requests are forwarded to the upstream repository. You can exclude specific parameters (e.g., authentication tokens) from being forwarded.</p>' +
+      '<p><strong>Example query parameters:</strong></p>' +
+      '<ul>' +
+      '<li>Versioning: ?version=1.2.3</li>' +
+      '<li>Pagination: ?page=1&limit=10</li>' +
+      '<li>Cache busting: ?v=20260313</li>' +
+      '<li>API filters: ?format=json&include_metadata=true</li>' +
+      '</ul>' +
+      '<p><strong>Common use cases:</strong></p>' +
+      '<ul>' +
+      '<li>Proxying REST APIs that use query parameters for filtering</li>' +
+      '<li>VS Code extension marketplace with version parameters</li>' +
+      '<li>CDN resources with cache-busting query strings</li>' +
+      '<li>GitHub/GitLab release downloads with filter parameters</li>' +
+      '</ul>',
+    Repository_Facet_RawProxy_QueryParams_ExcludedLabel: 'Excluded Parameters',
+    Repository_Facet_RawProxy_QueryParams_ExcludedHelp: 'Comma-separated list of parameter names to exclude from forwarding (case-insensitive). Example: api_key, access_token, auth',
     Repository_Facet_YumSigningFacet_Title: 'Yum Settings',
     Repository_Facet_YumSigningFacet_Hint: '<em style="font-size: 12px">Verifying of Yum repodata files can use GPG keys. ' +
         'Read our <a href="http://links.sonatype.com/products/nxrm3/docs/gpg-signatures-for-yum-proxy-group" target="_blank">documentation</a>' +
@@ -483,6 +526,10 @@ Ext.define('NX.coreui.app.PluginStrings', {
     Repository_Facet_YumSigningFacet_GPG_Keypair_FieldLabel: 'Signing Key',
     Repository_Facet_YumSigningFacet_GPG_Keypair_HelpText: 'PGP signing key pair (armored private key e.g. gpg --export-secret-key --armor <Name or ID>)',
     Repository_Facet_YumSigningFacet_GPG_Passphrase_FieldLabel: 'Passphrase',
+    Repository_Facet_AlpineSigningFacet_Title: 'Signing',
+    Repository_Facet_AlpineSigningFacet_Keypair_FieldLabel: 'Signing Key',
+    Repository_Facet_AlpineSigningFacet_Keypair_HelpText: 'RSA private key in PKCS#8 format (PEM encoded). Used to sign APKINDEX files. Generate with: openssl genrsa 2048 | openssl pkcs8 -topk8 -nocrypt',
+    Repository_Facet_AlpineSigningFacet_Passphrase_FieldLabel: 'Passphrase',
     Repository_Facet_StorageFacet_Title: 'Storage',
     Repository_Facet_StorageFacetHosted_Title: 'Hosted',
     Repository_Facet_RoutingRuleFacet_Title: 'Routing Rule',
@@ -521,19 +568,37 @@ Ext.define('NX.coreui.app.PluginStrings', {
         'For more information check out our <a target="_blank" href="https://links.sonatype.com/products/nxrm3/docs/pull-replication/asset-name-matcher">documentation for format specific options</a>',
     Repository_Facet_ProxyFacet_AssetNameMatcher_EmptyText: 'Entry',
     Repository_Facet_ProxyFacet_AssetNameMatcher_InvalidText: 'Invalid Regex',
+    Repository_Facet_ProxyFacet_PreserveEncodedChars_FieldLabel: 'Preserve Encoded Characters',
+    Repository_Facet_ProxyFacet_PreserveEncodedChars_HelpText: 'When checked, keeps encoded characters like %2B (plus), %23 (hash), and %20 (space) in their encoded form when proxying to the remote repository. ' +
+        'Enable this when proxying to AWS S3, Cloudflare CDN, or Azure Blob Storage, which require encoded characters to remain encoded. ' +
+        'Leave unchecked (default) for most repositories including crates.io and Cargo registries, which expect literal + characters. ' +
+        '<br/><strong>When to enable:</strong> If you see 403 Forbidden or 404 Not Found errors for files with special characters like + in their names when proxying to AWS S3 or similar CDN/cloud storage services. ' +
+        '<br/><strong>Security:</strong> Only enable for trusted remote repositories. Path traversal sequences (..) in redirects are automatically normalized.',
     Repository_Facet_ProxyFacet_Docker_Remote_HelpText: 'Location of the remote repository being proxied, e.g. https://registry-1.docker.io',
     Repository_Facet_ProxyFacet_Huggingface_Remote_HelpText: 'Location of the remote repository being proxied, e.g. https://huggingface.co/',
     Repository_Facet_ProxyFacet_Maven_Remote_HelpText: 'Location of the remote repository being proxied, e.g. https://repo1.maven.org/maven2/',
     Repository_Facet_ProxyFacet_Npm_Remote_HelpText: 'Location of the remote repository being proxied, e.g. https://registry.npmjs.org',
     Repository_Facet_ProxyFacet_Nuget_Remote_HelpText: 'Location of the remote repository being proxied, e.g. https://api.nuget.org/v3/index.json',
+    Repository_Facet_ProxyFacet_Nuget_Remote_HelpText_Chocolatey: 'Enter the URL to proxy. Supports NuGet V2, NuGet V3, and Chocolatey. For example: https://api.nuget.org/v3/index.json',
     Repository_Facet_ProxyFacet_Pypi_Remote_HelpText: 'Location of the remote repository being proxied, e.g. https://pypi.org',
     Repository_Facet_ProxyFacet_Rubygems_Remote_HelpText: 'Location of the remote repository being proxied, e.g. https://rubygems.org',
-    Repository_Facet_ProxyFacet_Yum_Remote_HelpText: 'Location of the remote repository being proxied, e.g.  http://mirror.centos.org/centos/',
+    Repository_Facet_ProxyFacet_Yum_Remote_HelpText: 'Location of the remote repository being proxied, e.g. https://mirror.stream.centos.org/',
     Repository_Facet_CargoFacet_Remote_HelpText: 'Location of the remote repository being proxied, e.g. https://index.crates.io',
     Repository_Facet_TerraformFacet_Remote_HelpText:'Location of the remote repository being proxied, e.g. https://registry.terraform.io',
     Repository_Facet_SwiftFacet_Remote_HelpText: 'Location of the remote repository being proxied, e.g. https://github.com/',
+    Repository_Facet_SwiftProxyFacet_AutoBlockStatusCodes_FieldLabel: 'Auto-block HTTP Status Codes',
+    Repository_Facet_SwiftProxyFacet_AutoBlockStatusCodes_HelpText: 'Comma-separated list of remote HTTP status codes (100-599). Only the codes listed here trigger auto-blocking; any code not listed will not auto-block, e.g. "500, 502, 429". Only applies when auto-block is enabled. Leave blank to use the format default',
+    Repository_Facet_SwiftProxyFacet_AutoBlockStatusCodes_EmptyText: 'e.g. 500, 502, 429',
+    Repository_Facet_SwiftProxyFacet_AutoBlockStatusCodes_ValidationError: 'Each status code must be a whole number between 100 and 599',
+    Repository_Facet_SwiftFacet_Remote_ValidationError: 'Remote storage URL for Swift repositories must be https://github.com/',
+    Repository_Facet_SwiftProxyFacet_AutoBlockStatusCodes_DuplicateError: 'Status codes must not contain duplicates',
     Repository_Facet_ComposerFacet_Remote_HelpText: 'Location of the remote repository being proxied, e.g. https://repo.packagist.org',
-    Repository_Facet_ProxyFacet_Conan_Remote_HelpText: 'Location of the remote repository being proxied, e.g. https://center.conan.io',
+    Repository_Facet_ProxyFacet_Conan_V1_Remote_HelpText: 'Location of the remote repository being proxied, e.g. https://center.conan.io',
+    Repository_Facet_ProxyFacet_Conan_V2_Remote_HelpText: 'Location of the remote repository being proxied, e.g. https://center2.conan.io',
+    Repository_Facet_PubFacet_Remote_HelpText: 'Location of the remote repository being proxied, e.g. https://pub.dev',
+    Repository_Facet_AnsibleGalaxyFacet_Remote_HelpText: 'Location of the remote repository being proxied, e.g. https://galaxy.ansible.com',
+    Repository_Facet_OpenVSXFacet_Remote_HelpText: 'Location of the remote repository being proxied, e.g. https://open-vsx.org',
+    Repository_Facet_ProxyFacet_R_Remote_HelpText: 'Location of the remote repository being proxied, e.g. https://cran.r-project.org',
     Ssl_SslUseTrustStore_BoxLabel: 'Use the Nexus Repository truststore',
     Ssl_SslUseTrustStore_Certificate_Button: 'View certificate',
     Ssl_SslUseTrustStore_Certificate_HelpText: 'Use certificates stored in the Nexus Repository truststore to connect to external systems',
@@ -547,6 +612,7 @@ Ext.define('NX.coreui.app.PluginStrings', {
     Repository_Facet_Maven2Facet_ContentDisposition_HelpText: 'Add Content-Disposition header as \'Attachment\' to disable some content from being inline in a browser.',
     Repository_Facet_Maven2Facet_ContentDisposition_Inline: 'Inline',
     Repository_Facet_Maven2Facet_ContentDisposition_Attachment: 'Attachment',
+    Repository_Facet_Maven2Facet_ContentDisposition_Warning: 'Serving content inline allows uploaded HTML to render on a trusted Nexus URL, which can be exploited for phishing attacks against other users.',
     Repository_Facet_Maven2Facet_LayoutPolicy_FieldLabel: 'Layout policy',
     Repository_Facet_Maven2Facet_LayoutPolicy_HelpText: 'Validate that all paths are maven artifact or metadata paths',
     Repository_Facet_Maven2Facet_LayoutPolicy_EmptyText: 'Select a policy',
@@ -575,6 +641,8 @@ Ext.define('NX.coreui.app.PluginStrings', {
     Repository_Facet_StorageFacet_BlobStore_EmptyText: 'Select a blob store',
     Repository_Facet_StorageFacet_ContentTypeValidation_FieldLabel: 'Strict Content Type Validation',
     Repository_Facet_StorageFacet_ContentTypeValidation_HelpText: 'Validate that all content uploaded to this repository is of a MIME type appropriate for the repository format',
+    Repository_Facet_StorageFacet_GlobalDistribution_FieldLabel: 'Global Distribution',
+    Repository_Facet_StorageFacet_GlobalDistribution_HelpText: 'Distribute this repository through the global content delivery network',
     Repository_Facet_StorageFacet_DataStore_FieldLabel: 'Data store',
     Repository_Facet_StorageFacet_DataStore_HelpText: 'Data store used to store content metadata',
     Repository_Facet_StorageFacet_DataStore_EmptyText: 'Select a data store',
@@ -587,12 +655,20 @@ Ext.define('NX.coreui.app.PluginStrings', {
     Repository_Facet_NugetProxyFacet_V3: 'NuGet V3',
     Repository_Facet_NugetProxyFacet_ItemMaxAge_FieldLabel: 'Metadata query cache age',
     Repository_Facet_NugetProxyFacet_ItemMaxAge_HelpText: 'How long to cache query results from the proxied repository (in seconds)',
+    Repository_Facet_NugetProxyFacet_SymbolServerUrl_FieldLabel: 'Symbol Server URL',
+    Repository_Facet_NugetProxyFacet_SymbolServerUrl_HelpText: 'Optional upstream symbol server URL for proxying symbol downloads (e.g. https://symbols.nuget.org/download/symbols).',
+    Repository_Facet_NugetProxyFacet_AllowAnonymousSymbolAccess_FieldLabel: 'Allow Anonymous Symbol Access',
+    Repository_Facet_NugetProxyFacet_AllowAnonymousSymbolAccess_HelpText: 'Allow unauthenticated access to the symbol server (required for debugger integration)',
+    Repository_Facet_NugetGroupFacet_NugetGroupValidationLabel: '<span style="color: red; ">Group repositories cannot include a mix of NuGet v2 and v3 members. You cannot add <b>{0}</b> ({1}) because the group contains <b>{2}</b> ({3}).</span>',
     Repository_Facet_Npm_Title: 'npm',
     Repository_Facet_Npm_RemoveQuarantined_Label: 'Filter component versions that fail Sonatype Repository Firewall policy',
     Repository_Facet_Npm_RemoveQuarantined_HelpText: 'If enabled, automatically filter component versions from metadata that fail Sonatype Repository Firewall policy at the Proxy stage. <a target="_blank" href="http://links.sonatype.com/products/nxrm3/docs/pccs/npm">Learn more.</a>',
     Repository_Facet_Npm_RemoveQuarantined_Warning: 'This feature requires IQ Server Release 134 or higher.',
     Repository_Facet_Npm_RemoveQuarantined_Warning_Default: 'To use this feature, enable Repository Firewall Audit and Quarantine capability with the Enable Quarantine checkbox selected. This feature requires IQ Server Release 134 or higher.',
     Repository_Facet_Pypi_Title: 'PyPI',
+    Repository_Facet_Pypi_IndexPath_FieldLabel: 'Remote Index Path',
+    Repository_Facet_Pypi_IndexPath_HelpText: 'Path appended to the remote URL for PyPI Simple API access. Use "/simple" (default) for standard PyPI repositories like PyPI.org, or leave empty for root-path repositories like pypi.nvidia.com or pypi.fury.io.',
+    Repository_Facet_Pypi_IndexPath_ValidationError: 'Index path must be "/simple" (standard) or empty (root path). Custom paths are not supported.',
     Repository_Facet_Pypi_RemoveQuarantined_Label: 'Filter component versions that fail Sonatype Repository Firewall policy',
     Repository_Facet_Pypi_RemoveQuarantined_HelpText: 'If enabled, automatically filter component versions from metadata that fail Sonatype Repository Firewall policy at the Proxy stage. <a target="_blank" href="http://links.sonatype.com/products/nxrm3/docs/pccs/pypi">Learn more.</a>',
     Repository_Facet_Pypi_RemoveQuarantined_Warning: 'This feature requires IQ Server Release 167 or higher.',
@@ -609,6 +685,19 @@ Ext.define('NX.coreui.app.PluginStrings', {
     Repository_Facet_CleanupPolicyFacet_Policy_FromTitle: 'Available',
     Repository_Facet_CleanupPolicyFacet_Policy_ToTitle: 'Applied',
     Repository_Facet_CleanupPolicyFacet_Policy_EmptyText: 'None',
+    Repository_Facet_FirewallFacet_Title: 'Sonatype Nexus Firewall',
+    Repository_Facet_FirewallFacet_Info_Message: 'Requires IQ Server connection configured in Capabilities',
+    Repository_Facet_FirewallFacet_Mode_FieldLabel: 'Firewall Mode',
+    Repository_Facet_FirewallFacet_Mode_HelpText: 'Select the firewall enforcement mode',
+    Repository_Facet_FirewallFacet_Mode_Disabled: 'Disabled',
+    Repository_Facet_FirewallFacet_Mode_Audit: 'Audit Only - allow components that violate policy',
+    Repository_Facet_FirewallFacet_Mode_Quarantine: 'Quarantine - block components that violate policy',
+    Repository_Facet_FirewallFacet_Mode_PCCS: 'PCCS - Quarantine, plus metadata filtering to help clients select a policy compliance version',
+    Repository_Facet_FirewallFacet_LayerDownloadTimeout_FieldLabel: 'Layer Download Timeout (minutes)',
+    Repository_Facet_FirewallFacet_LayerDownloadTimeout_HelpText: 'Maximum time to wait for each container image layer to download during Firewall scanning. Default is 10 minutes. Increase this value if your network has slow proxies or antivirus scanning. Minimum: 1 minute, Maximum: 1440 minutes (24 hours).',
+    Repository_Facet_FirewallFacet_LayerDownloadTimeout_ValidationError_NaN: 'Please enter a valid number',
+    Repository_Facet_FirewallFacet_LayerDownloadTimeout_ValidationError_Min: 'Value must be at least 1 minute',
+    Repository_Facet_FirewallFacet_LayerDownloadTimeout_ValidationError_Max: 'Value cannot exceed 1440 minutes (24 hours)',
     Repository_Formats_All: '(All Formats)',
     Repository_Facet_GolangFacet_Title: 'Go Settings',
     Repository_Facet_CargoFacet_Title: 'Cargo Settings',
@@ -1076,6 +1165,10 @@ Ext.define('NX.coreui.app.PluginStrings', {
     Api_Text: 'API',
     Api_Description: 'Learn how to interact with Sonatype Nexus Repository programmatically',
 
+    // Admin -> System -> Nexus One UI
+    PreviewUiSettings_Text: 'Nexus One UI',
+    PreviewUiSettings_Description: 'Configure access to the Nexus One UI experience',
+
     // Admin -> System -> Capabilities
     Capabilities_Text: 'Capabilities',
     Capabilities_Description: 'Manage capabilities',
@@ -1221,22 +1314,8 @@ Ext.define('NX.coreui.app.PluginStrings', {
     System_HttpSettings_HttpsProxyAuthentication_Title: 'Authentication',
 
     // Admin -> System -> Nodes
-    Nodes_Toggling_read_only_mode: 'Toggling read-only mode',
-    Nodes_Disable_read_only_mode: 'Disable read-only mode',
-    Nodes_Disable_read_only_mode_dialog: 'Disable read-only mode?',
-    Nodes_Enable_read_only_mode: 'Enable read-only mode',
-    Nodes_Enable_read_only_mode_dialog: 'Enable read-only mode?',
-    Nodes_Read_only_mode_warning: 'Nexus Repository is in read-only mode',
-    Nodes_force_release_dialog: 'Forcibly disable read-only mode?',
-    Nodes_force_release: 'Force disable read-only mode',
     Nodes_Quorum_lost_warning: 'Not enough Nexus Repository Manager nodes in the cluster are reachable so quorum cannot be achieved; database is read only. <a href="#admin/system/nodes/clusterreset">Troubleshoot</a>',
     Nodes_OSS_Message: 'You are running a single-node instance of Nexus Repository Manager.',
-    Nodes_enable_read_only_mode_dialog_description: 'Are you sure you want to reject additions of new' +
-        ' components and changes to configuration?',
-    Nodes_disable_read_only_mode_dialog_description: 'Are you sure you want to stop rejecting additions of new' +
-        ' components and changes to configuration?',
-    Nodes_force_release_warning: 'Warning: read-only mode has been enabled by system tasks. Releasing read-only mode before those tasks are complete may cause them to fail and/or cause data loss.',
-    Nodes_force_release_confirmation: 'Are you sure you want to forcibly release read-only mode?',
     Nodes_NodeSettings_Title: 'Edit Node',
     Nodes_NodeSettingsForm_Update_Error: 'You do not have permission to update nodes',
     Nodes_NodeSettingsForm_Update_Success: 'Node updated, node is now named: ',
@@ -1402,7 +1481,7 @@ Ext.define('NX.coreui.app.PluginStrings', {
     Clm_Dashboard_Link_Text: '<span class="x-fa fa-dashboard"></span>IQ Server Dashboard<span class="x-fa fa-external-link"></span>',
     Clm_Dashboard_Description: 'Open Dashboard for Sonatype Repository Firewall and Sonatype Lifecycle',
     Clm_Dashboard_Disabled_Tooltip: 'IQ Server must be enabled first',
-    ClmSettings_Html: '<p><a href="http://www.sonatype.com/nexus/product-overview/nexus-lifecycle" target="_blank" rel="noopener">IQ Server</a> ' +
+    ClmSettings_Html: '<p><a href="https://links.sonatype.com/products/nxrm3/browse/lc-learn" target="_blank" rel="noopener">IQ Server</a> ' +
         'can evaluate application and organization policies.</p>' +
         '<p>To enable this feature configure the IQ Server URL, username and password.</p>',
 
@@ -1457,227 +1536,6 @@ Ext.define('NX.coreui.app.PluginStrings', {
    * @type {Object}
    */
   bundles: {
-    'NX.coreui.migration.Controller': {
-      Feature_Text: 'Upgrade',
-      Feature_Description: 'Upgrade configuration and content from Sonatype Nexus Repository 2 to Sonatype Nexus Repository 3',
-
-      Activate_Mask: 'Loading',
-
-      Configure_Mask: 'Configuring',
-      Configure_Message: 'Upgrade configured',
-
-      Cancel_Confirm_Title: 'Cancel Upgrade',
-      Cancel_Confirm_Text: 'Do you want to cancel upgrade?',
-      Cancel_Mask: 'Canceling',
-      Cancel_Message: 'Upgrade canceled',
-
-      IncompleteCancel_Title: 'Configuration Incomplete',
-      IncompleteCancel_Text: 'Upgrade has been partially configured and needs to be reset to continue.',
-      IncompleteCancel_Mask: 'Resetting',
-
-      PlanStepDetail_Mask: 'Fetching details'
-    },
-
-    'NX.coreui.migration.NoUpgradeHAScreen': {
-      Title: 'High Availability Cluster (HA-C) Detected',
-      Description: '<p>Upgrading from Nexus Repository Manager 2 while running a HA-C is not available.</p>' +
-          '<p>Please run Nexus Repository Manager 3 as a single-node to continue.</p>'
-    },
-
-    'NX.coreui.migration.AgentScreen': {
-      Title: 'Agent Connection',
-      Description: "<p>Configure the connection to remote server's upgrade-agent.<br/>" +
-          'The remote server must have an upgrade-agent configured and enabled.</p>',
-      Endpoint_FieldLabel: 'URL',
-      Endpoint_HelpText: "The base URL of the remote server",
-      Token_FieldLabel: 'Access Token',
-      Token_HelpText: "The access token from the remote server's upgrade-agent settings",
-      FetchSize_FieldLabel: 'Fetch Size',
-      FetchSize_HelpText: "Batch size of changes pulled from NXRM2 at once. Lower the value if you are having issues during the Synchronizing step."
-    },
-
-    'NX.coreui.migration.AgentStep': {
-      Connect_Mask: 'Connecting',
-      Connect_Message: 'Connected'
-    },
-
-    'NX.coreui.migration.ContentScreen': {
-      Title: 'Content',
-      Description: '<p>What content from Nexus Repository Manager 2 would you like to transfer?</p>',
-      Repositories_FieldLabel: 'Repository configuration and content',
-      Configuration_FieldLabel: 'Server configuration'
-    },
-
-    'NX.coreui.migration.OverviewScreen': {
-      Title: 'Overview',
-      Description: '<p>This wizard will help you upgrade from Sonatype Nexus Repository 2.</p>' +
-          '<p>Before proceeding with this wizard, thoroughly review our <a href="https://links.sonatype.com/products/nxrm3/docs/upgrade2to3">comprehensive upgrade help documentation</a>.</p>' +
-          '<p>You should also ensure that you have met the following <strong>minimum prerequisites for using this wizard</strong>:</p>' +
-          '<ul>' +
-          '<li>Nexus Repository 2 instance is on the latest version</li>' +
-          '<li>Nexus Repository 2 and 3 have the same license type (OSS or Pro)</li>' +
-          '<li>Nexus Repository 3 instance is a fresh/clean instance</li>' +
-          '<li>All files in the Nexus Repository work directory are owned by the OS user, and there are no zero length files</li>' +
-          '<li>Nexus Repository 2 repository and repository group Repository IDs differ by more than just case</li>' +
-          '</ul>' +
-          '<p><strong>We always recommend testing your upgrade in a test environment before upgrading a production instance</strong>.</p>'
-    },
-
-    'NX.coreui.migration.PhaseFinishScreen': {
-      Title: 'Finishing',
-      Description: '<p>Upgrade is finishing.</p>',
-      Abort_Button: 'Abort',
-      Done_Button: 'Done'
-    },
-
-    'NX.coreui.migration.RepositoryDefaultsScreen': {
-      $extend: 'NX.coreui.migration.RepositoryCustomizeWindow',
-
-      Title: 'Repository Defaults',
-      Description: '<p>Configure the default settings used for repository upgrade.<br/>' +
-          'Per-repository settings may be customized when selecting repositories to upgrade.</p>',
-      IngestMethod_HelpText: 'Choose how the repository content should be transferred. The method you choose may not be supported by all repositories.'
-    },
-
-    'NX.coreui.migration.RepositoryCustomizeWindow': {
-      Title: 'Customize {0}',
-
-      BlobStore_FieldLabel: 'Blob store',
-      BlobStore_HelpText: 'Choose where the repository content should be stored',
-      BlobStore_EmptyText: 'Choose a blob store',
-
-      IngestMethod_FieldLabel: 'Method',
-      IngestMethod_HelpText: 'Choose how the repository content should be transferred',
-      IngestMethod_EmptyText: 'Choose a repository content transfer method',
-      IngestMethod_Link: 'Hard link (fastest)',
-      IngestMethod_Copy: 'Filesystem copy (slow)',
-      IngestMethod_Download: 'Download (slowest)'
-    },
-
-    'NX.coreui.migration.PlanStepDetailWindow': {
-      Title: '{0}',
-      EmptyLog: 'No progress',
-      Timestamp_Column: 'Timestamp',
-      Message_Column: 'Message'
-    },
-
-    'NX.coreui.migration.PreviewScreen': {
-      Title: 'Preview',
-      Description: '<p>Here is a preview of the upgrade configuration.</p>',
-      Name_Column: 'Name',
-      State_Column: 'State',
-      Begin_Button: 'Begin'
-    },
-
-    'NX.coreui.migration.PreviewStep': {
-      Begin_Confirm_Title: 'Begin Upgrade',
-      Begin_Confirm_Text: 'Do you want to begin upgrade?',
-      Begin_Mask: 'Upgrade beginning',
-      Begin_Message: 'Upgrade begun'
-    },
-
-    'NX.coreui.migration.ProgressScreenSupport': {
-      Name_Column: 'Name',
-      Status_Column: 'Status',
-      State_Column: 'State',
-      Complete_Column: 'Complete'
-    },
-
-    'NX.coreui.migration.ProgressStepSupport': {
-      Loading_Mask: 'Loading'
-    },
-
-    'NX.coreui.migration.RepositoriesScreen': {
-      Title: 'Repositories',
-      Description: '<p>Select the repositories to be upgraded.<br/>' +
-          'Customize advanced configuration of the upgrade per-repository as needed.</p>',
-      Repository_Column: 'Repository',
-      Type_Column: 'Type',
-      Format_Column: 'Format',
-      Supported_Column: 'Supported',
-      Status_Column: 'Status',
-      Datastore_Column: 'Data store',
-      Blobstore_Column: 'Blob store',
-      Method_Column: 'Method',
-      Action_Tooltip: 'Customize repository options'
-    },
-
-    'NX.coreui.migration.RepositoriesStep': {
-      $extend: 'NX.coreui.migration.ProgressStepSupport'
-    },
-
-    'NX.coreui.migration.RepositoryDefaultsStep': {
-      $extend: 'NX.coreui.migration.ProgressStepSupport'
-    },
-
-    'NX.coreui.migration.PhasePrepareScreen': {
-      Title: 'Preparing',
-      Description: '<p>Preparing for upgrade.</p>',
-      Abort_Button: 'Abort',
-      Continue_Button: 'Continue'
-    },
-
-    'NX.coreui.migration.PhasePrepareStep': {
-      $extend: 'NX.coreui.migration.ProgressStepSupport',
-
-      Abort_Confirm_Title: 'Abort Upgrade',
-      Abort_Confirm_Text: 'Do you want to abort upgrade?',
-      Abort_Mask: 'Upgrade aborting',
-      Abort_Message: 'Upgrade aborted',
-
-      Continue_Confirm_Title: 'Continue Upgrade',
-      Continue_Confirm_Text: 'Do you want to continue upgrade?',
-      Continue_Mask: 'Upgrade continuing',
-      Continue_Message: 'Upgrade continuing'
-    },
-
-    'NX.coreui.migration.PhaseSyncScreen': {
-      Title: 'Synchronizing',
-      Description: '<p>Upgrade is synchronizing changes.</p>',
-      Abort_Button: 'Abort',
-      Continue_Button: 'Continue',
-      Continue_Button_Pending: '<i class="fa fa-spinner fa-spin fa-fw"></i> Continue'
-    },
-
-    'NX.coreui.migration.PhaseSyncStep': {
-      $extend: 'NX.coreui.migration.ProgressStepSupport',
-
-      Abort_Confirm_Title: 'Abort Upgrade',
-      Abort_Confirm_Text: 'Do you want to abort upgrade?',
-      Abort_Mask: 'Upgrade aborting',
-      Abort_Message: 'Upgrade aborted',
-
-      Stop_Waiting_Confirm_Title: 'Stop waiting for changes',
-      Stop_Waiting_Confirm_Text: 'Any future changes to repositories will not be synchronized. Proceed?',
-      Stop_Waiting_Confirm_Mask: 'Finalizing changes',
-      Stop_Waiting_Confirm_Message: 'Changes finalized',
-
-      Finish_Mask: 'Upgrade finishing',
-      Finish_Message: 'Upgrade finishing'
-    },
-
-    'NX.coreui.migration.PhaseFinishStep': {
-      $extend: 'NX.coreui.migration.ProgressStepSupport',
-
-      Abort_Confirm_Title: 'Abort Upgrade',
-      Abort_Confirm_Text: 'Do you want to abort upgrade?',
-      Abort_Mask: 'Upgrade aborting',
-      Abort_Message: 'Upgrade aborted',
-
-      Done_Mask: 'Confirming',
-      Done_Message: 'Upgrade done',
-
-      Done_Dialog_title: 'Upgrade Complete',
-      Done_Dialog_prefix: '<p>Repository content is available immediately for direct download.</p>' +
-          '<p>Tasks have been automatically scheduled to build:</p>' +
-          '<ul>',
-      Done_Dialog_with_browse: '<li>component Browse UI and HTML views</li>',
-      Done_Dialog_with_search: '<li>component Search UI and Search REST APIs</li>',
-      Done_Dialog_suffix: '</ul>' +
-          '<p>All components will not be visible until tasks named "Repo 2 Migration" finish. ' +
-          'Monitor status in the Tasks user interface or by examining the associated task log.</p>'
-    },
-
     'NX.coreui.view.ldap.LdapSystemPasswordModal': {
       Title: 'LDAP Server system password',
       Password_FieldLabel: 'Password',

@@ -14,31 +14,34 @@ package org.sonatype.nexus.internal.node;
 
 import java.sql.Connection;
 import java.util.Optional;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 
-import org.sonatype.goodies.common.ComponentSupport;
-import org.sonatype.nexus.node.datastore.NodeIdStore;
+import org.sonatype.nexus.internal.node.datastore.upgrade.UpgradeNodeIdStore;
+import org.sonatype.nexus.internal.node.upgrade.UpgradeDeploymentIdStore;
 import org.sonatype.nexus.upgrade.datastore.DatabaseMigrationStep;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 @Component
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class DeploymentIdUpgradeStep_1_23
-    extends ComponentSupport
     implements DatabaseMigrationStep
 {
-  private final NodeIdStore nodeIdStore;
+  protected final Logger log = LoggerFactory.getLogger(getClass());
 
-  private final DeploymentIdStore deploymentIdStore;
+  private final UpgradeNodeIdStore nodeIdStore;
 
-  @Inject
-  public DeploymentIdUpgradeStep_1_23(final DeploymentIdStore deploymentIdStore, final NodeIdStore nodeIdStore) {
-    this.nodeIdStore = checkNotNull(nodeIdStore);
-    this.deploymentIdStore = checkNotNull(deploymentIdStore);
+  private final UpgradeDeploymentIdStore deploymentIdStore;
+
+  @Autowired
+  public DeploymentIdUpgradeStep_1_23(
+      final UpgradeDeploymentIdStore deploymentIdStore,
+      final UpgradeNodeIdStore nodeIdStore)
+  {
+    this.nodeIdStore = requireNonNull(nodeIdStore);
+    this.deploymentIdStore = requireNonNull(deploymentIdStore);
   }
 
   @Override
@@ -54,11 +57,8 @@ public class DeploymentIdUpgradeStep_1_23
     }
 
     String nodeId = nodeIdStore.getOrCreate();
+    // set() throws IllegalStateException on failure, so reaching this point means the write succeeded.
     deploymentIdStore.set(nodeId);
-
-    deploymentId = deploymentIdStore.get();
-    if (deploymentId.isPresent()) {
-      log.debug("Migration of deployment id was successful.");
-    }
+    log.debug("Migration of deployment id was successful.");
   }
 }

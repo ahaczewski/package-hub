@@ -13,29 +13,29 @@
 package org.sonatype.nexus.common.app;
 
 import javax.annotation.Nullable;
-import javax.servlet.DispatcherType;
-import javax.servlet.RequestDispatcher;
-import javax.servlet.http.HttpServletRequest;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.RequestDispatcher;
+import jakarta.servlet.http.HttpServletRequest;
 
 import com.google.common.base.Strings;
 import jakarta.inject.Provider;
 import org.springframework.beans.factory.annotation.Autowired;
-
-import static com.google.common.base.Preconditions.checkNotNull;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import static java.util.Objects.requireNonNull;
 
 public abstract class AbstractBaseUrlManager
-    extends ComponentSupport
     implements BaseUrlManager
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final Provider<HttpServletRequest> requestProvider;
 
   protected volatile String url;
 
   @Autowired
   protected AbstractBaseUrlManager(final Provider<HttpServletRequest> requestProvider) {
-    this.requestProvider = checkNotNull(requestProvider);
+    this.requestProvider = requireNonNull(requestProvider);
   }
 
   @Override
@@ -146,15 +146,10 @@ public abstract class AbstractBaseUrlManager
 
   protected static int countSlashes(final String path) {
     int count = 0;
-    // we start at 1 to avoid leading slashes
-    int previousIndex = 0;
+    // start at 1 to skip the leading slash
     for (int i = 1; i < path.length(); i++) {
       if (path.charAt(i) == '/') {
-        // skip double slashes
-        if (previousIndex != (i - 1)) {
-          ++count;
-        }
-        previousIndex = i;
+        ++count;
       }
     }
     return count;

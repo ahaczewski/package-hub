@@ -20,7 +20,6 @@ import java.util.Map;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.repository.Format;
 import org.sonatype.nexus.repository.Recipe;
@@ -31,8 +30,7 @@ import org.sonatype.nexus.security.privilege.ApplicationPermission;
 import org.sonatype.nexus.selector.SelectorConfiguration;
 import org.sonatype.nexus.selector.SelectorManager;
 import org.sonatype.nexus.selector.SelectorEvaluationException;
-
-import com.google.common.collect.ImmutableList;
+import org.apache.shiro.authz.AuthorizationException;
 import org.apache.shiro.authz.Permission;
 import org.apache.shiro.subject.Subject;
 import org.junit.After;
@@ -60,9 +58,11 @@ import static org.mockito.Mockito.when;
 import static org.sonatype.nexus.security.BreadActions.BROWSE;
 import static org.sonatype.nexus.security.BreadActions.DELETE;
 import static org.sonatype.nexus.security.BreadActions.READ;
+import org.junit.runner.RunWith;
+import org.mockito.junit.MockitoJUnitRunner;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class RepositoryPermissionCheckerTest
-    extends TestSupport
 {
   private static final String REPOSITORY_NAME = "repositoryName";
 
@@ -248,6 +248,17 @@ public class RepositoryPermissionCheckerTest
     verify(securityHelper).ensureAnyPermitted(subject, repositoryPermissions);
   }
 
+  @Test(expected = AuthorizationException.class)
+  public void testEnsureUserHasAnyPermissionOrAdminAccess_emptyRepositoriesThrowsAuthorizationException() {
+    ApplicationPermission appPerm = new ApplicationPermission("blobstores", READ);
+    Iterable<Permission> appPermissions = singletonList(appPerm);
+
+    when(securityHelper.anyPermitted(same(subject), eq(appPermissions))).thenReturn(false);
+
+    // NEXUS-53000: must throw AuthorizationException, not IllegalArgumentException, when repositories is empty
+    underTest.ensureUserHasAnyPermissionOrAdminAccess(appPermissions, READ, Collections.emptyList());
+  }
+
   private Permission[] createAdminPermissions(
       final String action,
       final BiFunction<Repository, String[], Permission> constructor,
@@ -285,9 +296,9 @@ public class RepositoryPermissionCheckerTest
   private void setUpSelectorPermission(final boolean hasPermission) {
     Permission[] permissions = new Permission[]{
         new RepositoryContentSelectorPermission(SELECTOR_NAME, REPOSITORY_FORMAT, REPOSITORY_NAME,
-            ImmutableList.of(BROWSE)),
+            List.of(BROWSE)),
         new RepositoryContentSelectorPermission(SELECTOR_NAME, REPOSITORY_FORMAT, REPOSITORY_NAME,
-            ImmutableList.of(READ))};
+            List.of(READ))};
     when(securityHelper
         .anyPermitted(subject, permissions))
             .thenReturn(hasPermission);

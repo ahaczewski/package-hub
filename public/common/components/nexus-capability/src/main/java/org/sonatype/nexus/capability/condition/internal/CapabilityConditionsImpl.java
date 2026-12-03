@@ -12,9 +12,7 @@
  */
 package org.sonatype.nexus.capability.condition.internal;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.capability.CapabilityDescriptorRegistry;
 import org.sonatype.nexus.capability.CapabilityRegistry;
 import org.sonatype.nexus.capability.CapabilityType;
@@ -23,7 +21,7 @@ import org.sonatype.nexus.capability.Evaluable;
 import org.sonatype.nexus.capability.condition.CapabilityConditions;
 import org.sonatype.nexus.common.event.EventManager;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -32,7 +30,6 @@ import org.springframework.stereotype.Component;
  * @since capabilities 2.0
  */
 @Component
-@Singleton
 public class CapabilityConditionsImpl
     implements CapabilityConditions
 {
@@ -43,15 +40,15 @@ public class CapabilityConditionsImpl
 
   private final CapabilityDescriptorRegistry descriptorRegistry;
 
-  @Inject
+  @Autowired
   public CapabilityConditionsImpl(
       final EventManager eventManager,
       final CapabilityDescriptorRegistry descriptorRegistry,
       final CapabilityRegistry capabilityRegistry)
   {
-    this.descriptorRegistry = checkNotNull(descriptorRegistry);
-    this.capabilityRegistry = checkNotNull(capabilityRegistry);
-    this.eventManager = checkNotNull(eventManager);
+    this.descriptorRegistry = requireNonNull(descriptorRegistry);
+    this.capabilityRegistry = requireNonNull(capabilityRegistry);
+    this.eventManager = requireNonNull(eventManager);
   }
 
   @Override

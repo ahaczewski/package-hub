@@ -15,17 +15,13 @@ package org.sonatype.nexus.extdirect.internal;
 import java.io.File;
 import java.util.List;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.nexus.common.app.ApplicationDirectories;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.sonatype.nexus.bootstrap.entrypoint.configuration.ApplicationDirectories;
 import org.sonatype.nexus.webresources.FileWebResource;
 import org.sonatype.nexus.webresources.WebResource;
 import org.sonatype.nexus.webresources.WebResourceBundle;
 
-import com.google.common.collect.ImmutableList;
-
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.webresources.WebResource.JAVASCRIPT;
 import org.springframework.stereotype.Component;
 
@@ -35,15 +31,14 @@ import org.springframework.stereotype.Component;
  * @since 3.0
  */
 @Component
-@Singleton
 public class ExtDirectWebResources
     implements WebResourceBundle
 {
   private final ApplicationDirectories directories;
 
-  @Inject
+  @Autowired
   public ExtDirectWebResources(final ApplicationDirectories directories) {
-    this.directories = checkNotNull(directories);
+    this.directories = requireNonNull(directories);
   }
 
   private WebResource create(final String fileName, final String path) {
@@ -56,7 +51,7 @@ public class ExtDirectWebResources
 
   @Override
   public List<WebResource> getResources() {
-    return ImmutableList.of(
+    return List.of(
         create("nexus-extdirect/api.js", "/static/rapture/extdirect-prod.js"),
         create("nexus-extdirect/api-debug.js", "/static/rapture/extdirect-debug.js"));
   }

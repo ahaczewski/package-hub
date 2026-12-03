@@ -15,16 +15,15 @@ package org.sonatype.nexus.rapture.internal.settings;
 import java.util.Map;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.rapture.StateContributor;
 import org.sonatype.nexus.rapture.UiSettingsManager;
 
 import com.google.common.collect.ImmutableMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -33,18 +32,18 @@ import org.springframework.stereotype.Component;
  * @since 3.0
  */
 @Component
-@Singleton
 public class UiSettingsStateContributor
-    extends ComponentSupport
     implements StateContributor
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final String STATE_ID = "uiSettings";
 
   private final UiSettingsManager rapture;
 
-  @Inject
+  @Autowired
   public UiSettingsStateContributor(final UiSettingsManager rapture) {
-    this.rapture = checkNotNull(rapture);
+    this.rapture = requireNonNull(rapture);
   }
 
   @Nullable

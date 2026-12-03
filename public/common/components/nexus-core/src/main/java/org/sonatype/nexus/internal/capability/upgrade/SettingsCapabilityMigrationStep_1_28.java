@@ -16,26 +16,23 @@ import java.sql.Connection;
 import java.util.Map;
 import java.util.Optional;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.nexus.internal.capability.storage.CapabilityStorage;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.internal.capability.storage.CapabilityStorageItem;
+import org.sonatype.nexus.internal.capability.storage.upgrade.UpgradeCapabilityStorage;
 import org.sonatype.nexus.upgrade.datastore.DatabaseMigrationStep;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 @Component
-@Singleton
 public class SettingsCapabilityMigrationStep_1_28
     implements DatabaseMigrationStep
 {
-  private final CapabilityStorage capabilityStorage;
+  private final UpgradeCapabilityStorage capabilityStorage;
 
-  @Inject
-  public SettingsCapabilityMigrationStep_1_28(final CapabilityStorage capabilityStorage) {
-    this.capabilityStorage = checkNotNull(capabilityStorage);
+  @Autowired
+  public SettingsCapabilityMigrationStep_1_28(final UpgradeCapabilityStorage capabilityStorage) {
+    this.capabilityStorage = requireNonNull(capabilityStorage);
   }
 
   @Override

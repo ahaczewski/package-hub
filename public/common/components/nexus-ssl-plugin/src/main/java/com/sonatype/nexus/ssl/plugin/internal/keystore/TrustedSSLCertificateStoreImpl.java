@@ -14,15 +14,13 @@ package com.sonatype.nexus.ssl.plugin.internal.keystore;
 
 import java.util.List;
 import java.util.Optional;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.event.EventManager;
 import org.sonatype.nexus.datastore.ConfigStoreSupport;
 import org.sonatype.nexus.datastore.api.DataSessionSupplier;
 import org.sonatype.nexus.transaction.Transactional;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Qualifier;
 
@@ -31,20 +29,19 @@ import org.springframework.beans.factory.annotation.Qualifier;
  */
 @Component
 @Qualifier("mybatis")
-@Singleton
 public class TrustedSSLCertificateStoreImpl
     extends ConfigStoreSupport<TrustedSSLCertificateDAO>
     implements TrustedSSLCertificateStore
 {
   private final EventManager eventManager;
 
-  @Inject
+  @Autowired
   public TrustedSSLCertificateStoreImpl(
       final DataSessionSupplier sessionSupplier,
       final EventManager eventManager)
   {
     super(sessionSupplier);
-    this.eventManager = checkNotNull(eventManager);
+    this.eventManager = requireNonNull(eventManager);
   }
 
   @Transactional
@@ -67,8 +64,8 @@ public class TrustedSSLCertificateStoreImpl
   @Transactional
   @Override
   public void save(final String alias, final String pem) {
-    checkNotNull(alias);
-    checkNotNull(pem);
+    requireNonNull(alias);
+    requireNonNull(pem);
     TrustedSSLCertificateData data = new TrustedSSLCertificateData(alias, pem);
     dao().save(data);
     postEvent(alias);
@@ -77,7 +74,7 @@ public class TrustedSSLCertificateStoreImpl
   @Transactional
   @Override
   public void delete(final String alias) {
-    checkNotNull(alias);
+    requireNonNull(alias);
     dao().delete(alias);
     postEvent(alias);
   }

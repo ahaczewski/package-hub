@@ -10,9 +10,11 @@
  * of Sonatype, Inc. Apache Maven is a trademark of the Apache Software Foundation. M2eclipse is a trademark of the
  * Eclipse Foundation. All other trademarks are the property of their respective owners.
  */
-import React from 'react';
+import React, {useEffect, useRef} from 'react';
 import {useMachine} from '@xstate/react';
+import {useRouter} from '@uirouter/react';
 import {
+  ExtJS,
   FormUtils,
   ValidationUtils,
   UseNexusTruststore
@@ -32,16 +34,58 @@ import {
 } from '@sonatype/react-shared-components';
 
 import UIStrings from '../../../../constants/UIStrings';
+import {ROUTE_NAMES} from '../../../../routerConfig/routeNames/routeNames';
 
 import Machine from './IqServerMachine';
+import {setJustSavedIqConfig} from './iqServerJustSavedCache';
 
 import './IqServer.scss';
 
 export default function IqServerForm() {
   const [state, send] = useMachine(Machine, {devTools: true});
+  const router = useRouter();
+  const previousStateRef = useRef();
+  const hasSavedRef = useRef(false);
   const {data, pristineData, isPristine, validationErrors, verifyConnectionError, verifyConnectionSuccessMessage} = state.context;
   const isInvalid = FormUtils.isInvalid(validationErrors);
   const canOpenIqServerDashboard = pristineData.enabled && ValidationUtils.isUrl(pristineData.url);
+
+  // Check if navigated from Connected page
+  const fromConnected = router.stateService.params.fromConnected === true ||
+                        router.stateService.params.fromConnected === 'true';
+
+  // Navigate to Connected page after successful save if IQ Server is enabled
+  // Also skip form page on initial load if IQ Server is already configured (unless coming from Connected page)
+  useEffect(() => {
+    if (state.matches('saving')) {
+      hasSavedRef.current = true;
+    }
+
+    const previousState = previousStateRef.current;
+
+    if (previousState) {
+      const wasLoading = previousState.matches('loading');
+      const wasSaving = previousState.matches('saving');
+      const isNowLoaded = state.matches('loaded');
+      const featureFlagValue = ExtJS.state()?.getValue('hostedRepositoryEvaluationEnabled');
+      const isFeatureEnabled = featureFlagValue !== undefined ? featureFlagValue : false;
+
+      // Skip form page if IQ Server is already configured on initial load (unless coming from Connected page)
+      if (!hasSavedRef.current && wasLoading && isNowLoaded && pristineData.enabled && isFeatureEnabled && !fromConnected) {
+        router.stateService.go(ROUTE_NAMES.ADMIN.IQ.CONNECTED);
+        return;
+      }
+
+      // Navigate to Connected page after save (saving → loaded)
+      if (hasSavedRef.current && wasSaving && isNowLoaded && pristineData.enabled && isFeatureEnabled) {
+        hasSavedRef.current = false;
+        setJustSavedIqConfig(pristineData);
+        router.stateService.go(ROUTE_NAMES.ADMIN.IQ.CONNECTED);
+      }
+    }
+
+    previousStateRef.current = state;
+  }, [state, pristineData.enabled, fromConnected]);
 
   function verifyConnection() {
     send({type: 'VERIFY_CONNECTION'});
@@ -75,8 +119,19 @@ export default function IqServerForm() {
     });
   }
 
+  const isNextDisabled = isPristine || isInvalid;
+  const formProps = FormUtils.formProps(state, send);
+
   return <NxStatefulForm
-      {...FormUtils.formProps(state, send)}
+      {...formProps}
+      submitBtnText={fromConnected ? UIStrings.SETTINGS.UPDATE_BUTTON_LABEL : UIStrings.SETTINGS.SAVE_BUTTON_LABEL}
+      submitBtnClasses={isNextDisabled ? 'disabled' : ''}
+      validationErrors={FormUtils.saveTooltip({isPristine, isInvalid})}
+      onSubmit={() => {
+        if (!isNextDisabled) {
+          send({type: 'SAVE'});
+        }
+      }}
       additionalFooterBtns={<>
         <NxButton type="button" variant="tertiary" disabled={isInvalid} onClick={verifyConnection}>
           {UIStrings.IQ_SERVER.VERIFY_CONNECTION_BUTTON_LABEL}
@@ -93,7 +148,7 @@ export default function IqServerForm() {
         {UIStrings.IQ_SERVER.OPEN_DASHBOARD}
       </NxTextLink>}
       <p>
-        <NxTextLink external href="http://www.sonatype.com/nexus/product-overview/nexus-lifecycle">
+        <NxTextLink external href="https://links.sonatype.com/products/nxrm3/browse/lc-learn">
           {UIStrings.IQ_SERVER.MENU.text}
         </NxTextLink>
         {' '}{UIStrings.IQ_SERVER.FORM_NOTES}

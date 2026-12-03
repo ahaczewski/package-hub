@@ -23,8 +23,7 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
 
-import org.sonatype.goodies.common.ComponentSupport;
-import org.sonatype.goodies.common.MultipleFailures;
+import org.sonatype.nexus.common.failure.MultipleFailures;
 import org.sonatype.nexus.common.entity.Continuation;
 import org.sonatype.nexus.common.entity.Continuations;
 import org.sonatype.nexus.common.stateguard.InvalidStateException;
@@ -58,6 +57,8 @@ import org.eclipse.aether.util.version.GenericVersionScheme;
 import org.eclipse.aether.version.InvalidVersionSpecificationException;
 import org.eclipse.aether.version.Version;
 import org.eclipse.aether.version.VersionScheme;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static org.sonatype.nexus.repository.maven.internal.hosted.metadata.MetadataUtils.getPluginPrefix;
@@ -70,8 +71,9 @@ import static org.sonatype.nexus.scheduling.CancelableHelper.checkCancellation;
  * Worker class to hold the context of a particular rebuild.
  */
 public class MetadataRebuildWorker
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final String SNAPSHOT_SUFFIX = "-SNAPSHOT";
 
   private final MultipleFailures failures = new MultipleFailures();
@@ -104,7 +106,19 @@ public class MetadataRebuildWorker
       @Nullable final String baseVersion,
       final int bufferSize)
   {
-    metadataUpdater = new DatastoreMetadataUpdater(update, repository);
+    this(repository, update, false, groupId, artifactId, baseVersion, bufferSize);
+  }
+
+  public MetadataRebuildWorker(
+      final Repository repository, // NOSONAR
+      final boolean update,
+      final boolean rebuildChecksums,
+      @Nullable final String groupId,
+      @Nullable final String artifactId,
+      @Nullable final String baseVersion,
+      final int bufferSize)
+  {
+    metadataUpdater = new DatastoreMetadataUpdater(update, repository, rebuildChecksums);
     content = repository.facet(MavenContentFacet.class);
     mavenPathParser = repository.facet(MavenContentFacet.class).getMavenPathParser();
 
@@ -269,7 +283,7 @@ public class MetadataRebuildWorker
   }
 
   /*
-   * Rebuilds group level metadata. Returns a list of base versions.
+   * Rebuilds artifact level metadata. Returns a list of base versions.
    */
   @VisibleForTesting
   Collection<String> rebuildArtifactMetadata(
@@ -286,9 +300,15 @@ public class MetadataRebuildWorker
       metadataBuilder.onEnterGroupId(namespace);
       metadataBuilder.onEnterArtifactId(name);
       log.trace("Found base versions {}", baseVersions);
-      baseVersions.stream()
-          .forEach(metadataBuilder::addBaseVersion);
+      baseVersions.stream().forEach(metadataBuilder::addBaseVersion);
       Maven2Metadata metadata = metadataBuilder.onExitArtifactId();
+      // metadata can be null when there are no base versions to generate,
+      // which is expected when the repository doesn't contain the specified G:A
+      if (metadata == null) {
+        log.debug("No metadata to generate for repo {} g {} a {} - artifact not found in repository",
+            repository.getName(), namespace, name);
+        return Collections.emptySet();
+      }
       metadataUpdater.processMetadata(metadataPath, metadata);
       log.debug("Finished rebuild for repo {} g {} a {}", repository.getName(), namespace, name);
       updateRebuilt(true);
@@ -298,7 +318,7 @@ public class MetadataRebuildWorker
       maybeRethrow(e);
       failures.add(new MetadataException("Error processing metadata for path: " + metadataPath.getPath(), e));
       updateRebuilt(false);
-      return baseVersions != null ? baseVersions : Collections.emptySet();
+      return Collections.emptySet();
     }
   }
 
@@ -382,7 +402,8 @@ public class MetadataRebuildWorker
   /*
    * Component comparator to inverse sort by version
    */
-  private int reverseSortByVersion(final Component a, final Component b) {
+  @VisibleForTesting
+  int reverseSortByVersion(final Component a, final Component b) {
     Version aVersion = parseVersion(a.version());
     Version bVersion = parseVersion(b.version());
     if (bVersion == null) {

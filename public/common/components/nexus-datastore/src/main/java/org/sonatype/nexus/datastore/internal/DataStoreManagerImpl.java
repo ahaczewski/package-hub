@@ -20,11 +20,8 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 import javax.annotation.Nullable;
-import javax.annotation.Priority;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.inject.Provider;
-import jakarta.inject.Singleton;
-
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.common.app.ManagedLifecycle;
 import org.sonatype.nexus.common.event.EventHelper;
@@ -56,9 +53,8 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static com.google.common.base.Preconditions.checkState;
-import static java.lang.Integer.MAX_VALUE;
 import static java.util.Optional.ofNullable;
 import static org.sonatype.nexus.common.app.ManagedLifecycle.Phase.STORAGE;
 import static org.sonatype.nexus.common.stateguard.StateGuardLifecycleSupport.State.STARTED;
@@ -70,8 +66,6 @@ import static org.sonatype.nexus.common.text.Strings2.lower;
  * @since 3.19
  */
 @Component
-@Singleton
-@Priority(MAX_VALUE)
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @ManagedLifecycle(phase = STORAGE)
 @ManagedObject
@@ -95,11 +89,9 @@ public class DataStoreManagerImpl
 
   private final EventManager eventManager;
 
-  private volatile boolean frozen;
-
   private ApplicationContext applicationContext;
 
-  @Inject
+  @Autowired
   public DataStoreManagerImpl(
       final EventManager eventManager,
       final List<DataStoreDescriptor> dataStoreDescriptorsList,
@@ -110,11 +102,11 @@ public class DataStoreManagerImpl
   {
     this.enabled = true;
 
-    this.eventManager = checkNotNull(eventManager);
-    this.dataStoreDescriptors = QualifierUtil.buildQualifierBeanMap(checkNotNull(dataStoreDescriptorsList));
+    this.eventManager = requireNonNull(eventManager);
+    this.dataStoreDescriptors = QualifierUtil.buildQualifierBeanMap(requireNonNull(dataStoreDescriptorsList));
     this.dataStorePrototypes = Map.of("jdbc", jdbcPrototype);
-    this.configurationManager = checkNotNull(configurationManager);
-    this.usageChecker = checkNotNull(usageChecker);
+    this.configurationManager = requireNonNull(configurationManager);
+    this.usageChecker = requireNonNull(usageChecker);
     this.restorer = restorer;
   }
 
@@ -182,7 +174,7 @@ public class DataStoreManagerImpl
   }
 
   private DataStore<?> doCreate(final DataStoreConfiguration configuration) throws Exception {
-    checkNotNull(configuration);
+    requireNonNull(configuration);
 
     String storeName = configuration.getName();
 
@@ -197,17 +189,11 @@ public class DataStoreManagerImpl
 
     register(applicationContext, store);
 
-    synchronized (dataStores) {
-      if (frozen) {
-        store.freeze(); // mark as frozen before making store visible to other components
-      }
-
-      // check someone hasn't just created the same store; if our store is a duplicate then stop it
-      if (dataStores.putIfAbsent(lower(storeName), store) != null) {
-        log.debug("Stopping duplicate {}", store);
-        store.stop();
-        throw new IllegalStateException("Duplicate request to create " + storeName + " data store");
-      }
+    // check someone hasn't just created the same store; if our store is a duplicate then stop it
+    if (dataStores.putIfAbsent(lower(storeName), store) != null) {
+      log.debug("Stopping duplicate {}", store);
+      store.stop();
+      throw new IllegalStateException("Duplicate request to create " + storeName + " data store");
     }
 
     log.debug("Started {}", store);
@@ -218,7 +204,7 @@ public class DataStoreManagerImpl
   @Override
   @Guarded(by = STARTED)
   public DataStore<?> update(final DataStoreConfiguration newConfiguration) throws Exception {
-    checkNotNull(newConfiguration);
+    requireNonNull(newConfiguration);
 
     String storeName = newConfiguration.getName();
 
@@ -276,7 +262,7 @@ public class DataStoreManagerImpl
   @Override
   @Guarded(by = STARTED)
   public Optional<DataStore<?>> get(final String storeName) {
-    checkNotNull(storeName);
+    requireNonNull(storeName);
 
     return ofNullable(dataStores.get(lower(storeName)));
   }
@@ -284,7 +270,7 @@ public class DataStoreManagerImpl
   @Override
   @Guarded(by = STARTED)
   public boolean delete(final String storeName) throws Exception {
-    checkNotNull(storeName);
+    requireNonNull(storeName);
 
     checkState(!usageChecker.get().isDataStoreUsed(storeName),
         "%s data store is in use by at least one repository", storeName);
@@ -306,30 +292,24 @@ public class DataStoreManagerImpl
 
   @Override
   public boolean exists(final String storeName) {
-    checkNotNull(storeName);
+    requireNonNull(storeName);
 
     return dataStores.containsKey(lower(storeName));
   }
 
   @Override
   public void freeze() {
-    synchronized (dataStores) {
-      frozen = true;
-      browse().forEach(DataStore::freeze);
-    }
+    // no-op: freeze mechanism removed
   }
 
   @Override
   public void unfreeze() {
-    synchronized (dataStores) {
-      frozen = false;
-      browse().forEach(DataStore::unfreeze);
-    }
+    // no-op: freeze mechanism removed
   }
 
   @Override
   public boolean isFrozen() {
-    return frozen;
+    return false;
   }
 
   /**

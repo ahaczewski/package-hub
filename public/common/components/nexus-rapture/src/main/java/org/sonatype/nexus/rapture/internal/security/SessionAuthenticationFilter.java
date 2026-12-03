@@ -12,23 +12,32 @@
  */
 package org.sonatype.nexus.rapture.internal.security;
 
-import javax.servlet.ServletRequest;
-import javax.servlet.ServletResponse;
-import javax.servlet.annotation.WebFilter;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import java.io.IOException;
+
+import javax.annotation.Nullable;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
+import jakarta.servlet.annotation.WebFilter;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.sonatype.nexus.common.app.WebFilterPriority;
+import org.sonatype.nexus.common.event.EventManager;
 import org.sonatype.nexus.common.text.Strings2;
+import org.sonatype.nexus.security.authc.AuthRateLimitedEvent;
+import org.sonatype.nexus.security.authc.AuthRateLimiterService;
+import org.sonatype.nexus.security.authc.RateLimitResult;
+import org.sonatype.nexus.security.authc.SsoDetector;
 
-import jakarta.inject.Singleton;
 import org.apache.shiro.authc.AuthenticationException;
 import org.apache.shiro.authc.AuthenticationToken;
 import org.apache.shiro.subject.Subject;
 import org.apache.shiro.web.filter.authc.AuthenticatingFilter;
 import org.apache.shiro.web.util.WebUtils;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -45,7 +54,6 @@ import static org.sonatype.nexus.common.app.FeatureFlags.SESSION_ENABLED;
 @WebFilter(filterName = SessionAuthenticationFilter.NAME)
 @Order(WebFilterPriority.AUTHENTICATION)
 @Component
-@Singleton
 @ConditionalOnProperty(name = SESSION_ENABLED, havingValue = "true")
 public class SessionAuthenticationFilter
     extends AuthenticatingFilter
@@ -59,6 +67,26 @@ public class SessionAuthenticationFilter
   public static final String P_PASSWORD = "password";
 
   public static final String DELETE_METHOD = "DELETE";
+
+  @Nullable
+  private final AuthRateLimiterService rateLimiterService;
+
+  @Nullable
+  private final SsoDetector ssoDetector;
+
+  @Nullable
+  private final EventManager eventManager;
+
+  @Autowired
+  public SessionAuthenticationFilter(
+      @Nullable final AuthRateLimiterService rateLimiterService,
+      @Nullable final SsoDetector ssoDetector,
+      @Nullable final EventManager eventManager)
+  {
+    this.rateLimiterService = rateLimiterService;
+    this.ssoDetector = ssoDetector;
+    this.eventManager = eventManager;
+  }
 
   /**
    * Allow if authenticated or if logout request.
@@ -85,18 +113,46 @@ public class SessionAuthenticationFilter
 
   @Override
   protected boolean onAccessDenied(final ServletRequest request, final ServletResponse response) throws Exception {
-    boolean authenticated = false;
     if (isLoginRequest(request, response)) {
+      // Pre-authentication rate limit check: reject blocked users before hitting the auth backend.
+      if (rateLimiterService != null && (ssoDetector == null || !ssoDetector.isSsoEnabled())) {
+        String username = decodeBase64Param(request, P_USERNAME);
+        if (username != null) {
+          RateLimitResult limitResult = rateLimiterService.check(username);
+          if (limitResult != null) {
+            log.debug("Pre-auth rate limit blocking login attempt for user '{}'", username);
+            if (eventManager != null) {
+              String clientIp = WebUtils.toHttp(request).getRemoteAddr();
+              eventManager.post(
+                  new AuthRateLimitedEvent(username, limitResult.attemptCount(), limitResult.retryAfterSeconds(),
+                      clientIp, "UI"));
+            }
+            try {
+              HttpServletResponse httpResponse = WebUtils.toHttp(response);
+              httpResponse.setHeader("Retry-After", String.valueOf(limitResult.retryAfterSeconds()));
+              httpResponse.sendError(429, "Too many authentication attempts");
+            }
+            catch (IOException ex) {
+              log.error("Failed to send 429 response", ex);
+              denied(response);
+            }
+            return false;
+          }
+        }
+      }
+
       log.trace("Attempting authentication");
-      authenticated = executeLogin(request, response);
+      boolean authenticated = executeLogin(request, response);
+      if (!authenticated) {
+        log.trace("Access denied");
+        denied(response);
+      }
+      return authenticated;
     }
 
-    if (!authenticated) {
-      log.trace("Access denied");
-      denied(response);
-    }
-
-    return authenticated;
+    log.trace("Access denied");
+    denied(response);
+    return false;
   }
 
   @Override
@@ -136,6 +192,10 @@ public class SessionAuthenticationFilter
       final ServletResponse response) throws Exception
   {
     log.debug("Success: token={}, subject={}", token, subject);
+    if (rateLimiterService != null) {
+      // Use token principal to match the key used in checkAndRecord (onLoginFailure)
+      rateLimiterService.recordSuccess(token.getPrincipal().toString());
+    }
     return true;
   }
 
@@ -147,6 +207,18 @@ public class SessionAuthenticationFilter
       final ServletResponse response)
   {
     log.debug("Failure: token={}", token, e);
+    if (rateLimiterService != null && (ssoDetector == null || !ssoDetector.isSsoEnabled())) {
+      // Record the failure to advance the backoff counter. The 429 response is handled by
+      // the pre-auth check in onAccessDenied on subsequent attempts.
+      String username = token.getPrincipal().toString();
+      RateLimitResult limitResult = rateLimiterService.checkAndRecord(username);
+      if (limitResult != null && eventManager != null) {
+        String clientIp = WebUtils.toHttp(request).getRemoteAddr();
+        eventManager.post(
+            new AuthRateLimitedEvent(username, limitResult.attemptCount(), limitResult.retryAfterSeconds(),
+                clientIp, "UI"));
+      }
+    }
     denied(response);
     return false;
   }

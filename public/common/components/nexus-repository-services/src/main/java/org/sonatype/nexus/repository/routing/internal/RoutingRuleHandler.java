@@ -12,10 +12,7 @@
  */
 package org.sonatype.nexus.repository.routing.internal;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.http.HttpResponses;
 import org.sonatype.nexus.repository.routing.RoutingRuleHelper;
@@ -23,8 +20,10 @@ import org.sonatype.nexus.repository.view.Context;
 import org.sonatype.nexus.repository.view.Handler;
 import org.sonatype.nexus.repository.view.Request;
 import org.sonatype.nexus.repository.view.Response;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -33,18 +32,18 @@ import org.springframework.stereotype.Component;
  * @since 3.16
  */
 @Component
-@Singleton
 public class RoutingRuleHandler
-    extends ComponentSupport
     implements Handler, org.sonatype.nexus.repository.routing.RoutingRuleHandler
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   static final String PATH_IS_BLOCKED = "Routing rules block the requested item from this repository";
 
   private final RoutingRuleHelper routingRuleHelper;
 
-  @Inject
+  @Autowired
   public RoutingRuleHandler(final RoutingRuleHelper routingRuleHelper) {
-    this.routingRuleHelper = checkNotNull(routingRuleHelper);
+    this.routingRuleHelper = requireNonNull(routingRuleHelper);
   }
 
   @Override

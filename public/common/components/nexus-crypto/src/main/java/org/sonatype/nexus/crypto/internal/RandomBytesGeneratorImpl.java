@@ -14,14 +14,15 @@ package org.sonatype.nexus.crypto.internal;
 
 import java.security.SecureRandom;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.crypto.CryptoHelper;
 import org.sonatype.nexus.crypto.RandomBytesGenerator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
@@ -34,14 +35,15 @@ import org.springframework.stereotype.Component;
 @Component
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class RandomBytesGeneratorImpl
-    extends ComponentSupport
     implements RandomBytesGenerator
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final SecureRandom random;
 
-  @Inject
+  @Autowired
   public RandomBytesGeneratorImpl(final CryptoHelper crypto) {
-    this.random = checkNotNull(crypto).createSecureRandom();
+    this.random = requireNonNull(crypto).createSecureRandom();
   }
 
   public byte[] generate(final int size) {

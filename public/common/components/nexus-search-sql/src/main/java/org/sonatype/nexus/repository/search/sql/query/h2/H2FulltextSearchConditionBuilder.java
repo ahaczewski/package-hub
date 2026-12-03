@@ -13,13 +13,17 @@
 package org.sonatype.nexus.repository.search.sql.query.h2;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
 import org.sonatype.nexus.common.text.Strings2;
+import org.sonatype.nexus.repository.search.sql.query.syntax.BooleanTerm;
 import org.sonatype.nexus.repository.search.sql.query.syntax.ExactTerm;
 import org.sonatype.nexus.repository.search.sql.query.syntax.LenientTerm;
 import org.sonatype.nexus.repository.search.sql.query.syntax.Operand;
+import org.sonatype.nexus.repository.search.sql.query.syntax.RegexWildcardTerm;
+import org.sonatype.nexus.repository.search.sql.query.syntax.SingleValueTerm;
 import org.sonatype.nexus.repository.search.sql.query.syntax.StringTerm;
 import org.sonatype.nexus.repository.search.sql.query.syntax.WildcardTerm;
 
@@ -45,7 +49,7 @@ public class H2FulltextSearchConditionBuilder
   protected Optional<CharSequence> createQuery(
       final H2SearchColumn column,
       final Operand op,
-      final Collection<StringTerm> terms)
+      final Collection<SingleValueTerm<?>> terms)
   {
     if (requiresTextSearch(column, terms)) {
       return createTextSearch(column, op, terms);
@@ -59,26 +63,37 @@ public class H2FulltextSearchConditionBuilder
    * is stored as space-separated values (e.g., "0.1 0 1"), not in PostgreSQL TSVECTOR format.
    * For non-tokenized columns, we use exact matching for single exact terms.
    */
-  private static boolean requiresTextSearch(final H2SearchColumn column, final Collection<StringTerm> terms) {
+  private static boolean requiresTextSearch(final H2SearchColumn column, final Collection<SingleValueTerm<?>> terms) {
     if (!column.supportsTextSearch()) {
       return false;
     }
 
     // Tokenized columns always need LIKE matching
-    if (column.isTokenized()) {
+    if (column.tokenized()) {
       return true;
     }
 
     // Non-tokenized columns: use exact matching when there is a single exact term
-    return terms.size() != 1 || !(Iterables.getOnlyElement(terms) instanceof ExactTerm);
+    if (terms.size() > 1) {
+      return true;
+    }
+    SingleValueTerm<?> term = Iterables.getOnlyElement(terms);
+
+    // RegexWildcardTerm is only used for single-value search scenarios, so it will never have multiple terms
+    // RegexWildcardTerm should use exact column with REGEX operand, not text search
+    if (term instanceof RegexWildcardTerm) {
+      return false;
+    }
+
+    return !(term instanceof ExactTerm || term instanceof BooleanTerm);
   }
 
   private Optional<CharSequence> createTextSearch(
       final H2SearchColumn column,
       final Operand operand,
-      final Collection<StringTerm> terms)
+      final Collection<SingleValueTerm<?>> terms)
   {
-    if (terms.stream().map(StringTerm::get).allMatch(Strings2::isBlank)) {
+    if (terms.stream().allMatch(term -> term instanceof StringTerm st && Strings2.isBlank(st.get()))) {
       return Optional.empty();
     }
 
@@ -98,28 +113,64 @@ public class H2FulltextSearchConditionBuilder
         return Optional.empty();
     }
 
-    String query = terms.stream()
+    // NEXUS-50246: For columns that support exact matching with a single wildcard term,
+    // use prefix matching (starts-with) instead of contains matching
+    if (column.supportsExact() && terms.size() == 1
+        && Iterables.getOnlyElement(terms) instanceof WildcardTerm term) {
+      String value = term.get();
+      if (value.isBlank()) {
+        return Optional.empty();
+      }
+      return createPrefixLikeExpression(column, value);
+    }
+
+    List<String> likeExpressions = terms.stream()
         .map(term -> createLikeExpression(column, term))
         .filter(Optional::isPresent)
         .map(Optional::get)
         .map(CharSequence::toString)
-        .collect(Collectors.joining(operator, BRACKET_OPEN, BRACKET_CLOSE));
+        .collect(Collectors.toList());
+
+    // NEXUS-54104: when every term is dropped as blank, do not emit "()" — an empty bracket pair
+    // renders as invalid SQL "WHERE ()". The allMatch guard above covers all-blank StringTerms; materialising
+    // to a list and checking emptiness makes the "()" case structurally impossible for any future term type.
+    if (likeExpressions.isEmpty()) {
+      return Optional.empty();
+    }
+
+    String query = BRACKET_OPEN + String.join(operator, likeExpressions) + BRACKET_CLOSE;
 
     return Optional.of(query);
+  }
+
+  /**
+   * Creates a LIKE expression for prefix matching (starts-with).
+   * Used for wildcard searches on columns that support exact matching.
+   */
+  private Optional<CharSequence> createPrefixLikeExpression(final H2SearchColumn column, final String value) {
+    String param = param(column.columnName());
+    // Remove trailing * and use % only at end for prefix matching
+    String cleanValue = value.replaceFirst("\\*$", "");
+    String likePattern = escapeLike(cleanValue) + "%";
+
+    parameters.put(param, likePattern);
+
+    // Use LOWER() for case-insensitive prefix search
+    return Optional.of("LOWER(" + column.columnName() + ") LIKE LOWER(" + placeholder(param) + ")");
   }
 
   /**
    * Creates a LIKE expression for the term.
    * H2 doesn't support full-text search, so we use case-insensitive LIKE queries.
    */
-  private Optional<CharSequence> createLikeExpression(final H2SearchColumn column, final StringTerm term) {
-    String value = term.get();
+  private Optional<CharSequence> createLikeExpression(final H2SearchColumn column, final SingleValueTerm<?> term) {
+    String value = term.get().toString();
 
     if (Strings2.isBlank(value)) {
       return Optional.empty();
     }
 
-    String param = param(column.getColumnName());
+    String param = param(column.columnName());
     String likePattern;
 
     if (term instanceof ExactTerm) {
@@ -142,7 +193,7 @@ public class H2FulltextSearchConditionBuilder
     parameters.put(param, likePattern);
 
     // Use LOWER() for case-insensitive search
-    return Optional.of("LOWER(" + column.getColumnName() + ") LIKE LOWER(" + placeholder(param) + ")");
+    return Optional.of("LOWER(" + column.columnName() + ") LIKE LOWER(" + placeholder(param) + ")");
   }
 
   /**

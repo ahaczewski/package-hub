@@ -15,39 +15,24 @@
  * Eclipse Foundation. All other trademarks are the property of their respective owners.
  */
 
+import './styles/fonts';
 import './App';
-import S3BlobStoreSettings from './components/pages/admin/BlobStores/S3/S3BlobStoreSettings';
-import S3BlobStoreWarning from './components/pages/admin/BlobStores/S3/S3BlobStoreWarning';
-import S3BlobStoreActions from './components/pages/admin/BlobStores/S3/S3BlobStoreActions';
-import AzureBlobStoreSettings from './components/pages/admin/BlobStores/Azure/AzureBlobStoreSettings';
-import AzureBlobStoreActions from './components/pages/admin/BlobStores/Azure/AzureBlobStoreActions';
-import GoogleBlobStoreSettings from './components/pages/admin/BlobStores/Google/GoogleBlobStoreSettings';
-import GoogleBlobStoreActions from './components/pages/admin/BlobStores/Google/GoogleBlobStoreActions';
+import { enforceHashRouting } from './hashEnforcement';
 import CommunityEulaOnboarding from './components/pages/onboarding/CommunityEulaOnboarding';
 import CommunityDiscoverOnboarding from './components/pages/onboarding/CommunityDiscoverOnboarding';
+import TelemetryWarningBanner from './components/shared/telemetry/TelemetryWarningBanner';
 import './styles/extjs.scss';
-import AnalyzeApplication from './components/pages/user/AnalyzeApplication/AnalyzeApplication';
+import { configureAxios, configureDebugLogging, exposeCreateRoot } from '@sonatype/nexus-ui-plugin';
 
-window.BlobStoreTypes = {
-  ...window.BlobStoreTypes,
-  azure: {
-    Settings: AzureBlobStoreSettings,
-    Actions: AzureBlobStoreActions
-  },
-  s3: {
-    Settings: S3BlobStoreSettings,
-    Warning: S3BlobStoreWarning,
-    Actions: S3BlobStoreActions
-  },
-  google: {
-    Settings: GoogleBlobStoreSettings,
-    Actions: GoogleBlobStoreActions
-  }
-}
+enforceHashRouting();
+
+configureAxios();
+configureDebugLogging();
+exposeCreateRoot();
 
 window.ReactComponents = {
   ...window.ReactComponents,
   CommunityEulaOnboarding,
   CommunityDiscoverOnboarding,
-  AnalyzeApplication,
+  TelemetryWarningBanner,
 };

@@ -12,9 +12,9 @@
  */
 package org.sonatype.nexus.repository.json;
 
+import java.util.HashMap;
 import java.util.Map;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.common.collect.NestedAttributesMap;
 
 import com.fasterxml.jackson.databind.DeserializationContext;
@@ -23,13 +23,14 @@ import org.junit.Before;
 import org.junit.Test;
 import org.mockito.Mock;
 
-import static com.google.common.collect.Maps.newHashMap;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.Mockito.when;
+import org.junit.runner.RunWith;
+import org.mockito.junit.MockitoJUnitRunner;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class NestedAttributesMapStdValueInstantiatorTest
-    extends TestSupport
 {
   @Mock
   private StdValueInstantiator stdValueInstantiator;
@@ -40,7 +41,7 @@ public class NestedAttributesMapStdValueInstantiatorTest
   @Mock
   private DeserializationContext context;
 
-  private Map<String, Object> map = newHashMap();
+  private Map<String, Object> map = new HashMap<>();
 
   private NestedAttributesMapStdValueInstantiator underTest;
 

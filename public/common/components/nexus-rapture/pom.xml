@@ -20,7 +20,7 @@
   <parent>
     <groupId>org.sonatype.nexus.common.components</groupId>
     <artifactId>nexus-common-components-parent</artifactId>
-    <version>3.89.0-09</version>
+    <version>3.98.1-01</version>
   </parent>
 
   <artifactId>nexus-rapture</artifactId>
@@ -55,6 +55,23 @@
       <artifactId>nexus-base</artifactId>
     </dependency>
 
+    <!-- NEXUS-46395: rapture uses GsonBuilder directly in StateComponent,
+         WebResource constants in RaptureWebResourceBundle, and MimeSupport in
+         PublicFilesWebResourceBundle. These previously came in transitively but are
+         no longer reachable. Declare explicitly. -->
+    <dependency>
+      <groupId>org.sonatype.nexus.common.components</groupId>
+      <artifactId>nexus-webresources-api</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.sonatype.nexus.common.components</groupId>
+      <artifactId>nexus-mime</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.google.code.gson</groupId>
+      <artifactId>gson</artifactId>
+    </dependency>
+
     <dependency>
       <groupId>io.dropwizard.metrics</groupId>
       <artifactId>metrics-annotation</artifactId>
@@ -82,11 +99,6 @@
       <groupId>org.sonatype.nexus.common.components</groupId>
       <artifactId>nexus-scheduling</artifactId>
     </dependency>
-    <dependency>
-      <groupId>cglib</groupId>
-      <artifactId>cglib-nodep</artifactId>
-      <scope>test</scope>
-    </dependency>
   </dependencies>
 
   <build>
@@ -100,7 +112,6 @@
           </excludePackageNames>
         </configuration>
       </plugin>
-
       <plugin>
         <groupId>org.sonatype.nexus.common.maven.plugins</groupId>
         <artifactId>extjs-maven-plugin</artifactId>
@@ -221,7 +232,6 @@
         </plugins>
       </build>
     </profile>
-
     <profile>
       <id>public</id>
       <activation>
@@ -234,12 +244,20 @@
           <plugin>
             <groupId>com.github.eirslett</groupId>
             <artifactId>frontend-maven-plugin</artifactId>
+
             <executions>
-              <!-- Skip yarn install - workspaces must be initialized at root first -->
-              <execution>
-                <id>yarn install</id>
-                <phase>none</phase>
-              </execution>
+              <!--
+                DO NOT skip yarn install here!
+
+                Maven clean deletes target/ including node installation. The frontend-maven-plugin
+                must run yarn install to restore node_modules after clean, otherwise yarn build-all
+                fails with "Couldn't find the node_modules state file".
+
+                Running yarn install twice (once at root via script, once per module via Maven) is
+                expected and safe due to Yarn's caching.
+
+                See: NEXUS-52614
+              -->
             </executions>
           </plugin>
         </plugins>

@@ -12,12 +12,11 @@
  */
 package org.sonatype.nexus.rapture;
 
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.rapture.settings.RaptureSettings;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -26,10 +25,10 @@ import org.springframework.stereotype.Component;
  * @since 3.0
  */
 @Component
-@Singleton
 public class UiSettingsManager
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private RaptureSettings settings = new RaptureSettings();
 
   public RaptureSettings getSettings() {
@@ -37,7 +36,7 @@ public class UiSettingsManager
   }
 
   public void setSettings(final RaptureSettings settings) {
-    this.settings = checkNotNull(settings);
+    this.settings = requireNonNull(settings);
   }
 
   public void resetSettings() {

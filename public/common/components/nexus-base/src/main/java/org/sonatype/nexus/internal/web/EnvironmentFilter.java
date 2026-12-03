@@ -14,33 +14,33 @@ package org.sonatype.nexus.internal.web;
 
 import java.io.IOException;
 
-import javax.servlet.Filter;
-import javax.servlet.FilterChain;
-import javax.servlet.ServletException;
-import javax.servlet.ServletRequest;
-import javax.servlet.ServletResponse;
-import javax.servlet.annotation.WebFilter;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.Filter;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
+import jakarta.servlet.annotation.WebFilter;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.app.ApplicationVersion;
 import org.sonatype.nexus.common.app.BaseUrlManager;
 import org.sonatype.nexus.common.app.WebFilterPriority;
 import org.sonatype.nexus.security.UserIdMdcHelper;
 
 import jakarta.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.net.HttpHeaders.CONTENT_SECURITY_POLICY;
 import static com.google.common.net.HttpHeaders.SERVER;
 import static com.google.common.net.HttpHeaders.STRICT_TRANSPORT_SECURITY;
 import static com.google.common.net.HttpHeaders.X_CONTENT_TYPE_OPTIONS;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Sets up the basic environment for web-requests.
@@ -50,11 +50,11 @@ import static com.google.common.net.HttpHeaders.X_CONTENT_TYPE_OPTIONS;
 @Order(WebFilterPriority.WEB)
 @WebFilter("/*")
 @Component
-@Singleton
 public class EnvironmentFilter
-    extends ComponentSupport
     implements Filter
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   static final String STS_VALUE = "max-age=31536000; includeSubDomains;";
 
   @Nullable
@@ -62,20 +62,20 @@ public class EnvironmentFilter
 
   private final BaseUrlManager baseUrlManager;
 
-  @Inject
+  @Autowired
   public EnvironmentFilter(
       final ApplicationVersion applicationVersion,
       final BaseUrlManager baseUrlManager,
       @Value("${nexus.header.server:true}") final boolean includeServerHeader)
   {
     // cache "Server" header value
-    checkNotNull(applicationVersion);
+    requireNonNull(applicationVersion);
 
     this.serverHeader = includeServerHeader
         ? "Nexus/%s (%s)".formatted(applicationVersion.getVersion(), applicationVersion.getEdition())
         : null;
 
-    this.baseUrlManager = checkNotNull(baseUrlManager);
+    this.baseUrlManager = requireNonNull(baseUrlManager);
   }
 
   @Override

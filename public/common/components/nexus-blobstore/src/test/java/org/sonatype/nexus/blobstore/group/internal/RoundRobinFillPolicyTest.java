@@ -14,10 +14,8 @@ package org.sonatype.nexus.blobstore.group.internal;
 
 import org.junit.Before;
 import org.junit.Test;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.blobstore.api.BlobStore;
 import org.sonatype.nexus.blobstore.api.BlobStoreConfiguration;
 import org.sonatype.nexus.blobstore.group.BlobStoreGroup;
@@ -32,21 +30,23 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertNull;
 import static org.mockito.Mockito.*;
+import org.junit.runner.RunWith;
+import org.mockito.junit.MockitoJUnitRunner;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class RoundRobinFillPolicyTest
-    extends TestSupport
 {
 
   @Mock
   private BlobStoreQuotaService blobStoreQuotaService;
 
-  @InjectMocks
   private RoundRobinFillPolicy roundRobinFillPolicy;
 
   private BlobStoreQuotaResult blobStoreQuotaResult;
 
   @Before
   public void setup() {
+    roundRobinFillPolicy = new RoundRobinFillPolicy(blobStoreQuotaService, false);
     blobStoreQuotaResult = new BlobStoreQuotaResult(true, "", "");
   }
 
@@ -144,7 +144,7 @@ public class RoundRobinFillPolicyTest
         mockMember("Three", blobStoreQuotaResult));
     when(blobStoreGroup.getMembers()).thenReturn(members);
 
-    roundRobinFillPolicy.skipOnSoftQuotaViolation = true;
+    roundRobinFillPolicy = new RoundRobinFillPolicy(blobStoreQuotaService, true);
     assertNull(roundRobinFillPolicy.chooseBlobStore(blobStoreGroup, Collections.emptyMap()));
   }
 
@@ -158,7 +158,7 @@ public class RoundRobinFillPolicyTest
         mockMember("Four", null));
     when(blobStoreGroup.getMembers()).thenReturn(members);
 
-    roundRobinFillPolicy.skipOnSoftQuotaViolation = true;
+    roundRobinFillPolicy = new RoundRobinFillPolicy(blobStoreQuotaService, true);
     assertThat(roundRobinFillPolicy.chooseBlobStore(blobStoreGroup, Collections.emptyMap())
         .getBlobStoreConfiguration()
         .getName(), is("Two"));

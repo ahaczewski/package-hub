@@ -13,6 +13,7 @@
 package org.sonatype.nexus.supportzip;
 
 import java.util.Map;
+import java.util.HashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -21,9 +22,11 @@ import org.junit.Test;
 
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.sonatype.nexus.supportzip.PasswordSanitizing.REPLACEMENT;
 
 /**
@@ -47,10 +50,12 @@ public class PasswordSanitizingTest
       "bearerTokenId",
       "bearerToken",
       "yumSigning",
+      "terraformSigning",
       "accountKey",
       "destinationInstancePassword",
       "NEXUS_DATASTORE_NEXUS_PASSWORD",
-      "NEXUS_SECURITY_INITIAL_PASSWORD")
+      "NEXUS_SECURITY_INITIAL_PASSWORD",
+      "nexus.datastore.nexus.password")
       .collect(Collectors.toMap(key -> key, key -> PASSWORD));
 
   @Test
@@ -59,6 +64,8 @@ public class PasswordSanitizingTest
     Map<String, String> sanitized = passwordSanitizing.transform(SENSITIVE_DATA);
     assertNotNull(sanitized);
     assertThat(sanitized.toString(), not(containsString(PASSWORD)));
+    assertThat(sanitized.keySet(), is(SENSITIVE_DATA.keySet()));
+    SENSITIVE_DATA.keySet().forEach(field -> assertThat(sanitized.get(field), is(REPLACEMENT)));
   }
 
   @Test
@@ -75,5 +82,34 @@ public class PasswordSanitizingTest
         "lastName", "Doe",
         "password", REPLACEMENT);
     assertThat(sanitized, is(expected));
+  }
+
+  @Test
+  public void testTransformNullReturnsNull() {
+    PasswordSanitizing<Map<String, String>> passwordSanitizing = new PasswordSanitizing<>();
+    assertNull(passwordSanitizing.transform(null));
+  }
+
+  @Test
+  public void testTransformReturnsNullWhenSerializationThrows() {
+    PasswordSanitizing<Map<String, Object>> passwordSanitizing = new PasswordSanitizing<>();
+    Map<String, Object> data = new HashMap<>();
+    data.put("bad", new ThrowingBean());
+    assertNull(passwordSanitizing.transform(data));
+  }
+
+  @Test
+  public void sensitiveFieldNamesToleratesNullQuery() {
+    // Guava ImmutableList.contains(null) returned false; the JDK wrapper must too (List.of would throw).
+    assertThat(PasswordSanitizing.SENSITIVE_FIELD_NAMES.contains(null), equalTo(false));
+  }
+
+  // Bean whose getter throws during serialization; Jackson wraps it in a JsonMappingException
+  // (a subclass of IOException), which PasswordSanitizing#transform catches before returning null.
+  public static class ThrowingBean
+  {
+    public String getName() {
+      throw new RuntimeException("Simulated serialization failure");
+    }
   }
 }

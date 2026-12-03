@@ -14,10 +14,7 @@ package org.sonatype.nexus.security;
 
 import java.util.List;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.security.user.NoSuchUserManagerException;
 import org.sonatype.nexus.security.user.User;
 import org.sonatype.nexus.security.user.UserManager;
@@ -26,23 +23,25 @@ import org.sonatype.nexus.security.user.UserNotFoundTransientException;
 import org.sonatype.nexus.security.user.UserStatus;
 
 import org.apache.shiro.subject.PrincipalCollection;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
  * Helper component to map user principals to associated information.
  */
 @Component
-@Singleton
 public class UserPrincipalsHelper
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final List<UserManager> userManagers;
 
-  @Inject
+  @Autowired
   public UserPrincipalsHelper(final List<UserManager> userManagers) {
-    this.userManagers = checkNotNull(userManagers);
+    this.userManagers = requireNonNull(userManagers);
   }
 
   /**

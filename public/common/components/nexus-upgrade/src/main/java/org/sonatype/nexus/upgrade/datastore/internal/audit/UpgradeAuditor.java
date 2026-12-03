@@ -14,9 +14,7 @@ package org.sonatype.nexus.upgrade.datastore.internal.audit;
 
 import java.util.Map;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.audit.AuditData;
 import org.sonatype.nexus.audit.AuditorSupport;
 import org.sonatype.nexus.common.app.ApplicationVersion;
@@ -29,14 +27,13 @@ import org.sonatype.nexus.common.upgrade.events.UpgradeStartedEvent;
 
 import com.google.common.eventbus.Subscribe;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
  * Captures events for audit logging database migrations.
  */
 @Component
-@Singleton
 public class UpgradeAuditor
     extends AuditorSupport
     implements EventAware, EventAware.Asynchronous
@@ -61,9 +58,9 @@ public class UpgradeAuditor
 
   private final String nexusVersion;
 
-  @Inject
+  @Autowired
   public UpgradeAuditor(final ApplicationVersion applicationVersion) {
-    nexusVersion = checkNotNull(applicationVersion).getVersion();
+    nexusVersion = requireNonNull(applicationVersion).getVersion();
 
     registerType(UpgradeCompletedEvent.class, COMPLETED);
     registerType(UpgradeFailedEvent.class, FAILED);

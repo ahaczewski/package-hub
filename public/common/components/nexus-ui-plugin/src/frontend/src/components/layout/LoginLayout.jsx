@@ -12,59 +12,80 @@
  */
 
 import React from "react";
-import { NxGlobalHeader2, NxPageMain } from "@sonatype/react-shared-components";
-import { ExtJS } from '@sonatype/nexus-ui-plugin';
+import { Badge, Flex, Theme } from '@radix-ui/themes';
+import { ExtJS } from '../../interface/ExtJS';
+import { EDITION_ID_STATE_KEY, getEditionDisplayName, getHeaderWordmarkLogo } from '../../interface/editionUtils';
 
 import './LoginLayout.scss';
 
 /**
  * Minimal layout for login page with only branding/logo in header.
- * No navigation menu or other header components.
+ * No navigation menu, theme switcher, or other header components.
+ * Always uses light theme for login page.
+ * The logo is the neutral wordmark; the licensed edition is shown as a Radix
+ * Badge next to it, matching the global header (getHeaderWordmarkLogo +
+ * getEditionDisplayName). The header is wrapped in a scoped light Radix Theme
+ * so it can use Radix components directly rather than hand-rolled CSS.
  */
-export default function LoginLayout({ children, logoConfig }) {
-  const COMMUNITY = "COMMUNITY";
-  const PRO = "PRO";
+export default function LoginLayout({ children }) {
 
-  const edition = ExtJS.useState(() => ExtJS.state().getEdition());
-  const contextPath = ExtJS.useState(() => ExtJS.state().getValue('nexus-context-path', ''));
-
-  function getLogoProps() {
-    return {
-      lightPath: getLogo(),
-      darkPath: getDarkLogo(),
-      altText: `Sonatype Nexus Repository ${getEditionText()}`
-    };
-  }
+  const editionId = ExtJS.useState?.(() => ExtJS.state()?.getValue?.(EDITION_ID_STATE_KEY));
+  const contextPath = ExtJS.useState?.(() => ExtJS.state()?.getValue?.('nexus-context-path', '')) ?? '';
 
   function getLogo() {
-    return edition === COMMUNITY ? (logoConfig?.ceLight || logoConfig?.proLight)
-        : edition === PRO ? logoConfig?.proLight
-        : (logoConfig?.coreLight || logoConfig?.proLight); // Core or fallback to pro
-  }
-
-  function getDarkLogo() {
-    return edition === COMMUNITY ? (logoConfig?.ceDark || logoConfig?.proDark)
-        : edition === PRO ? logoConfig?.proDark
-        : (logoConfig?.coreDark || logoConfig?.proDark); // Core or fallback to pro
+    // Login page is always light theme.
+    return getHeaderWordmarkLogo(false);
   }
 
   function getEditionText() {
-    return edition === COMMUNITY ? "Community"
-        : edition === PRO ? "Professional"
-        : "Core";
+    return getEditionDisplayName(editionId);
   }
 
+  const homeHash = '#browse/welcome';
+  const homeHref = contextPath ? `${contextPath}/${homeHash}` : `/${homeHash}`;
+
+  const handleLogoClick = (e) => {
+    e.preventDefault();
+    window.location.hash = homeHash;
+  };
+
   return (
-    <>
-      <NxGlobalHeader2
-        homeHref={contextPath || "/"}
-        logoProps={getLogoProps()}
-        className="login-header"
-      >
-      </NxGlobalHeader2>
-      <NxPageMain className="nxrm-login-page-main">
+    <div className="nxrm-login-layout">
+      <header className="nxrm-login-header" role="banner">
+        <Theme appearance="light" hasBackground={false} className="nxrm-login-header__theme">
+          <Flex align="center" gap="2" className="nxrm-login-header__brand">
+            <a
+              href={homeHref}
+              className="nxrm-login-header__link"
+              title="Home"
+              aria-label="Sonatype Nexus Repository home"
+              onClick={handleLogoClick}
+            >
+              <img
+                src={getLogo()}
+                alt="Sonatype Nexus Repository"
+                className="nxrm-login-header__logo"
+                width={220}
+                height={32}
+                decoding="async"
+              />
+            </a>
+            {Boolean(editionId) && (
+              <Badge
+                color="green"
+                variant="solid"
+                size="1"
+                className="nxrm-login-header__edition-badge"
+              >
+                {getEditionText()}
+              </Badge>
+            )}
+          </Flex>
+        </Theme>
+      </header>
+      <main className="nxrm-login-main">
         {children}
-      </NxPageMain>
-    </>
+      </main>
+    </div>
   );
 }

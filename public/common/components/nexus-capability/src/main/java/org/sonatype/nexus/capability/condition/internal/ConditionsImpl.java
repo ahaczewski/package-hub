@@ -12,19 +12,16 @@
  */
 package org.sonatype.nexus.capability.condition.internal;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.capability.Condition;
 import org.sonatype.nexus.capability.condition.CapabilityConditions;
 import org.sonatype.nexus.capability.condition.Conditions;
-import org.sonatype.nexus.capability.condition.CryptoConditions;
 import org.sonatype.nexus.capability.condition.LogicalConditions;
 import org.sonatype.nexus.capability.condition.NexusConditions;
 
 import org.springframework.context.annotation.Lazy;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -33,7 +30,6 @@ import org.springframework.stereotype.Component;
  * @since capabilities 2.0
  */
 @Component
-@Singleton
 public class ConditionsImpl
     implements Conditions
 {
@@ -44,19 +40,15 @@ public class ConditionsImpl
 
   private final NexusConditions nexusConditions;
 
-  private final CryptoConditions cryptoConditions;
-
-  @Inject
+  @Autowired
   public ConditionsImpl(
       @Lazy final LogicalConditions logicalConditions,
       @Lazy final CapabilityConditions capabilityConditions,
-      @Lazy final NexusConditions nexusConditions,
-      @Lazy final CryptoConditions cryptoConditions)
+      @Lazy final NexusConditions nexusConditions)
   {
-    this.logicalConditions = checkNotNull(logicalConditions);
-    this.capabilityConditions = checkNotNull(capabilityConditions);
-    this.nexusConditions = checkNotNull(nexusConditions);
-    this.cryptoConditions = checkNotNull(cryptoConditions);
+    this.logicalConditions = requireNonNull(logicalConditions);
+    this.capabilityConditions = requireNonNull(capabilityConditions);
+    this.nexusConditions = requireNonNull(nexusConditions);
   }
 
   @Override
@@ -72,11 +64,6 @@ public class ConditionsImpl
   @Override
   public NexusConditions nexus() {
     return nexusConditions;
-  }
-
-  @Override
-  public CryptoConditions crypto() {
-    return cryptoConditions;
   }
 
   @Override

@@ -14,17 +14,15 @@ package org.sonatype.nexus.self.hosted.node;
 
 import java.io.File;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.nexus.common.app.ApplicationDirectories;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.sonatype.nexus.bootstrap.entrypoint.configuration.ApplicationDirectories;
 import org.sonatype.nexus.ssl.KeyStoreStorageFactory;
 import org.sonatype.nexus.ssl.spi.KeyStoreStorage;
 
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Implementation of {@link KeyStoreStorageFactory} for the node identity. Uses local filesystem as backing storage so
@@ -34,20 +32,19 @@ import static com.google.common.base.Preconditions.checkNotNull;
  */
 @Component
 @Qualifier(NodeKeyStoreManagerImpl.NAME)
-@Singleton
 public class FileKeyStoreStorageFactory
     implements KeyStoreStorageFactory
 {
   private final File basedir;
 
-  @Inject
+  @Autowired
   public FileKeyStoreStorageFactory(final ApplicationDirectories directories) {
     this.basedir = new File(directories.getWorkDirectory("keystores"), NodeKeyStoreManagerImpl.NAME);
   }
 
   @Override
   public KeyStoreStorage create(final String keyStoreName) {
-    checkNotNull(keyStoreName);
+    requireNonNull(keyStoreName);
     return new FileKeyStoreStorage(new File(basedir, keyStoreName));
   }
 }

@@ -16,14 +16,13 @@ import java.util.Optional;
 
 import org.sonatype.nexus.repository.rest.sql.SearchField;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.BeanFactoryAnnotationUtils;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Factory that provides the appropriate {@link SearchDatabase} implementation based on the detected database type.
@@ -31,7 +30,6 @@ import static com.google.common.base.Preconditions.checkNotNull;
  */
 @Component
 @Primary
-@Singleton
 public class SearchDatabaseFactory
     implements SearchDatabase
 {
@@ -41,13 +39,13 @@ public class SearchDatabaseFactory
 
   private SearchDatabase delegate;
 
-  @Inject
+  @Autowired
   public SearchDatabaseFactory(
       final DatabaseTypeDetector databaseTypeDetector,
       final ApplicationContext context)
   {
-    this.databaseTypeDetector = checkNotNull(databaseTypeDetector);
-    this.context = checkNotNull(context);
+    this.databaseTypeDetector = requireNonNull(databaseTypeDetector);
+    this.context = requireNonNull(context);
   }
 
   /**
@@ -64,5 +62,10 @@ public class SearchDatabaseFactory
   @Override
   public Optional<String> getSortColumn(final SearchField field) {
     return getDelegate().getSortColumn(field);
+  }
+
+  @Override
+  public String formatJsonPath(final String columnName, final String jsonPath) {
+    return getDelegate().formatJsonPath(columnName, jsonPath);
   }
 }

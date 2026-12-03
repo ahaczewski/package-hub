@@ -12,9 +12,7 @@
  */
 package org.sonatype.nexus.repository.content.blobstore.metrics;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.blobstore.api.metrics.BlobStoreMetricsEntity;
-import org.sonatype.nexus.content.testsuite.groups.SQLTestGroup;
 import org.sonatype.nexus.datastore.api.DataSession;
 import org.sonatype.nexus.datastore.api.DuplicateKeyException;
 import org.sonatype.nexus.testdb.DataSessionRule;
@@ -23,7 +21,6 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
-import org.junit.experimental.categories.Category;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
@@ -31,9 +28,7 @@ import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.sonatype.nexus.datastore.api.DataStoreManager.DEFAULT_DATASTORE_NAME;
 
-@Category(SQLTestGroup.class)
 public class BlobStoreMetricsDAOTest
-    extends TestSupport
 {
 
   @Rule
@@ -81,6 +76,41 @@ public class BlobStoreMetricsDAOTest
     dao.remove("test");
 
     assertThat(dao.get("test"), is(nullValue()));
+  }
+
+  @Test
+  public void renameMetricsSucceeds() {
+    BlobStoreMetricsEntity entity = new BlobStoreMetricsEntity();
+    entity.setBlobStoreName("store-a");
+    entity.setBlobCount(42);
+    entity.setTotalSize(1024);
+    dao.initializeMetrics("store-a");
+    dao.updateMetrics(entity);
+
+    dao.rename("store-a", "store-a-member");
+
+    BlobStoreMetricsEntity renamed = dao.get("store-a-member");
+    assertThat(renamed, is(notNullValue()));
+    assertThat(renamed.getBlobStoreName(), is("store-a-member"));
+    assertThat(renamed.getBlobCount(), is(42L));
+    assertThat(renamed.getTotalSize(), is(1024L));
+    assertThat(dao.get("store-a"), is(nullValue()));
+  }
+
+  @Test(expected = DuplicateKeyException.class)
+  public void renameMetricsFailsWhenTargetNameExists() {
+    dao.initializeMetrics("store-a");
+    dao.initializeMetrics("store-b");
+
+    dao.rename("store-a", "store-b");
+  }
+
+  @Test
+  public void renameMetricsForNonExistentStoreIsNoOp() {
+    dao.rename("non-existent", "new-name");
+
+    assertThat(dao.get("non-existent"), is(nullValue()));
+    assertThat(dao.get("new-name"), is(nullValue()));
   }
 
   @Test
@@ -219,4 +249,5 @@ public class BlobStoreMetricsDAOTest
     assertThat(actual.getUploadSuccessfulRequests(), is(0L));
     assertThat(actual.getUploadTimeOnRequests(), is(0L));
   }
+
 }

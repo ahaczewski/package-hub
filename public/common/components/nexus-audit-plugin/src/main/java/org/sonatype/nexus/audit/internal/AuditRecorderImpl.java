@@ -14,10 +14,7 @@ package org.sonatype.nexus.audit.internal;
 
 import java.util.Date;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.audit.AuditData;
 import org.sonatype.nexus.audit.AuditDataRecordedEvent;
 import org.sonatype.nexus.audit.AuditRecorder;
@@ -29,7 +26,7 @@ import org.sonatype.nexus.security.UserIdHelper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.logging.task.TaskLoggingMarkers.AUDIT_LOG_ONLY;
 import org.springframework.stereotype.Component;
 
@@ -39,11 +36,11 @@ import org.springframework.stereotype.Component;
  * @since 3.1
  */
 @Component
-@Singleton
 public class AuditRecorderImpl
-    extends ComponentSupport
     implements AuditRecorder
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final EventManager eventManager;
 
   private final NodeAccess nodeAccess;
@@ -54,7 +51,7 @@ public class AuditRecorderImpl
 
   private volatile boolean enabled = false;
 
-  @Inject
+  @Autowired
   public AuditRecorderImpl(
       final EventManager eventManager,
       final NodeAccess nodeAccess,
@@ -76,7 +73,9 @@ public class AuditRecorderImpl
 
   @Override
   public void record(final AuditData data) {
-    checkNotNull(data);
+    requireNonNull(data);
+    requireNonNull(data.getDomain());
+    requireNonNull(data.getType());
 
     if (enabled) {
       // fill in timestamp, node-id and initiator if missing

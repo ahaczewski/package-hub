@@ -12,20 +12,19 @@
  */
 package org.sonatype.nexus.api.rest.selfhosted.blobstore.s3;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import javax.ws.rs.Path;
-
 import org.sonatype.nexus.api.rest.common.blobstore.s3.S3BlobStoreApiUpdateValidation;
 import org.sonatype.nexus.blobstore.api.BlobStoreManager;
 import org.sonatype.nexus.common.app.ApplicationVersion;
 import org.sonatype.nexus.crypto.secrets.SecretsFactory;
+import org.sonatype.nexus.validation.ConstraintViolationFactory;
 
-import io.swagger.annotations.Api;
+import io.swagger.v3.oas.annotations.Hidden;
+import jakarta.ws.rs.Path;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
 
 import static org.sonatype.nexus.api.rest.selfhosted.blobstore.s3.S3BlobStoreApiResourceBeta.RESOURCE_URI;
 import static org.sonatype.nexus.rest.APIConstants.BETA_API_PREFIX;
-import org.springframework.stereotype.Component;
 
 /**
  * beta endpoint for S3 BlobStore REST API
@@ -33,23 +32,25 @@ import org.springframework.stereotype.Component;
  * @since 3.24
  * @deprecated moving to {@link S3BlobStoreApiResourceV1}
  */
-@Api(hidden = true)
+@Hidden
 @Component
-@Singleton
 @Path(RESOURCE_URI)
 @Deprecated
 public class S3BlobStoreApiResourceBeta
     extends S3BlobStoreApiResource
 {
+  @Deprecated
   static final String RESOURCE_URI = BETA_API_PREFIX + "/blobstores/s3";
 
-  @Inject
+  @Deprecated
+  @Autowired
   public S3BlobStoreApiResourceBeta(
       final BlobStoreManager blobStoreManager,
       final S3BlobStoreApiUpdateValidation validation,
       final SecretsFactory secretsFactory,
-      final ApplicationVersion applicationVersion)
+      final ApplicationVersion applicationVersion,
+      final ConstraintViolationFactory constraintViolationFactory)
   {
-    super(blobStoreManager, validation, secretsFactory, applicationVersion);
+    super(blobStoreManager, validation, secretsFactory, applicationVersion, constraintViolationFactory);
   }
 }

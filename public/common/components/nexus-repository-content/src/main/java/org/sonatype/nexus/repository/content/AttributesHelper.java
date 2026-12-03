@@ -12,6 +12,8 @@
  */
 package org.sonatype.nexus.repository.content;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,8 +26,7 @@ import org.sonatype.nexus.common.collect.AttributesMap;
 import org.sonatype.nexus.repository.content.AttributeChangeSet.AttributeChange;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.base.Preconditions.checkNotNull;
-import static com.google.common.collect.Lists.newArrayList;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Helper for applying {@link AttributeOperation}s to repository content.
@@ -69,24 +70,27 @@ public class AttributesHelper
       @Nullable final Object value)
   {
     switch (change) {
+      case OVERLAY:
+        Object oldMap = attributes.get(key);
+        if (oldMap != null) {
+          Object newMap = overlay(oldMap, requireNonNull(value));
+          if (!newMap.equals(oldMap)) {
+            attributes.set(key, newMap);
+            return true;
+          }
+          return false;
+        }
+        // fall through to set as there was no existing value
       case SET:
-        return !value.equals(attributes.set(key, checkNotNull(value)));
+        return !value.equals(attributes.set(key, requireNonNull(value)));
       case REMOVE:
         return attributes.remove(key) != null; // value is ignored
       case APPEND:
-        attributes.compute(key, v -> append(v, checkNotNull(value)));
+        attributes.compute(key, v -> append(v, requireNonNull(value)));
         return true;
       case PREPEND:
-        attributes.compute(key, v -> prepend(v, checkNotNull(value)));
+        attributes.compute(key, v -> prepend(v, requireNonNull(value)));
         return true;
-      case OVERLAY:
-        Object oldMap = attributes.get(key);
-        Object newMap = overlay(oldMap, checkNotNull(value));
-        if (!newMap.equals(oldMap)) {
-          attributes.set(key, newMap);
-          return true;
-        }
-        return false;
       default:
         throw new IllegalArgumentException("Unknown request");
     }
@@ -100,7 +104,7 @@ public class AttributesHelper
   @SuppressWarnings("unchecked")
   private static Object append(final Object list, final Object value) {
     if (list == null) {
-      return newArrayList(value);
+      return new ArrayList<>(Arrays.asList(value));
     }
     checkArgument(list instanceof List<?>, "Cannot append to non-list attribute");
     ((List<Object>) list).add(value);
@@ -115,7 +119,7 @@ public class AttributesHelper
   @SuppressWarnings("unchecked")
   private static Object prepend(final Object list, final Object value) {
     if (list == null) {
-      return newArrayList(value);
+      return new ArrayList<>(Arrays.asList(value));
     }
     checkArgument(list instanceof List<?>, "Cannot prepend to non-list attribute");
     ((List<Object>) list).add(0, value);

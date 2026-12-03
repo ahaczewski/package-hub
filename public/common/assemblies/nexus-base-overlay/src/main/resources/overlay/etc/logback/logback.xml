@@ -7,12 +7,13 @@
     <resetJUL>true</resetJUL>
   </contextListener>
 
-  <jmxConfigurator/>
+  <!-- NEXUS-54602: mask sensitive Set-Cookie tokens (e.g. KEYCLOAK_IDENTITY) at log-write time -->
+  <conversionRule conversionWord="maskedmsg" class="org.sonatype.nexus.logging.MaskingMessageConverter"/>
 
   <appender name="console" class="ch.qos.logback.core.ConsoleAppender">
     <filter class="org.sonatype.nexus.logging.NexusLogFilter" />
     <encoder>
-      <pattern>%d{"yyyy-MM-dd HH:mm:ss,SSSZ"} %-5p [%thread] %mdc{userId:-*SYSTEM} %c - %m%n</pattern>
+      <pattern>%d{"yyyy-MM-dd HH:mm:ss,SSSZ"} %-5p [%thread] %mdc{userId:-*SYSTEM} %c - %maskedmsg%n</pattern>
     </encoder>
   </appender>
 
@@ -27,19 +28,6 @@
       <maxHistory>90</maxHistory>
     </rollingPolicy>
     <filter class="org.sonatype.nexus.logging.NexusLogFilter" />
-  </appender>
-
-  <appender name="clusterlogfile" class="ch.qos.logback.core.rolling.RollingFileAppender">
-    <File>${karaf.data}/log/nexus_cluster.log</File>
-    <Append>true</Append>
-    <encoder class="org.sonatype.nexus.logging.NexusLayoutEncoder">
-      <pattern>%d{"yyyy-MM-dd HH:mm:ss,SSSZ"} %-5p [%thread] %node %mdc{userId:-*SYSTEM} %c - %m%n</pattern>
-    </encoder>
-    <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
-      <fileNamePattern>${karaf.data}/log/nexus_cluster-%d{yyyy-MM-dd}.log.gz</fileNamePattern>
-      <maxHistory>90</maxHistory>
-    </rollingPolicy>
-    <filter class="org.sonatype.nexus.logging.ClusterLogFilter" />
   </appender>
 
   <appender name="tasklogfile" class="ch.qos.logback.classic.sift.SiftingAppender">
@@ -78,6 +66,11 @@
     </sift>
   </appender>
 
+  <!-- NEXUS-54602 scope note: the request/outbound-request appenders below use a plain %msg (no
+       NexusLayoutEncoder / %maskedmsg), so they are NOT cookie-masked. This is intentional: they
+       carry Jetty RequestLog / outbound-request summary lines, not the org.apache.http.headers
+       DEBUG Set-Cookie output that leaks session tokens. If that logger were ever routed here,
+       switch these encoders to NexusLayoutEncoder (or %maskedmsg) to pick up masking. -->
   <appender name="requestslogfile" class="ch.qos.logback.core.rolling.RollingFileAppender">
     <File>${karaf.data}/log/request.log</File>
     <Append>true</Append>
@@ -126,43 +119,27 @@
     <appender-ref ref="auditlogfile"/>
   </logger>
 
-  <appender name="blobstore-reconciliation-log-file" class="ch.qos.logback.classic.sift.SiftingAppender">
-    <discriminator>
-      <key>blobstore-reconciliation-path</key>
-      <defaultValue>unknown</defaultValue>
-    </discriminator>
-    <sift>
-      <appender name="FILE-${blobstore}" class="ch.qos.logback.core.rolling.RollingFileAppender">
-        <encoder class="ch.qos.logback.classic.encoder.PatternLayoutEncoder">
-          <Pattern>%d{"yyyy-MM-dd HH:mm:ss"},%msg%n</Pattern>
-        </encoder>
-        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
-          <fileNamePattern>${blobstore-reconciliation-path}/%d</fileNamePattern>
-          <maxHistory>90</maxHistory>
-        </rollingPolicy>
-      </appender>
-    </sift>
-  </appender>
-  <logger name="blobstore-reconciliation-log" additivity="false">
-    <appender-ref ref="blobstore-reconciliation-log-file"/>
-  </logger>
-
-  <appender name="metrics" class="org.sonatype.nexus.logging.InstrumentedAppender"/>
+  <appender name="metrics" class="org.sonatype.nexus.common.log.InstrumentedAppender"/>
 
   <logger name="ch.qos.logback" level="WARN"/>
-  <logger name="org.eclipse.jetty.ee8.webapp" level="INFO"/>
-  <logger name="org.eclipse.jetty.ee8.webapp.StandardDescriptorProcessor" level="WARN"/>
+  <logger name="org.eclipse.jetty.ee10.webapp" level="INFO"/>
+  <logger name="org.eclipse.jetty.ee10.webapp.StandardDescriptorProcessor" level="WARN"/>
 
   <logger name="software.amazon.awssdk.services.ec2metadata" level="ERROR"/>
   <logger name="software.amazon.awssdk.auth.credentials" level="ERROR"/>
   <logger name="software.amazon.awssdk.regions" level="ERROR"/>
+
+  <logger name="org.flywaydb.core.FlywayExecutor" level="WARN"/>
+
+  <!-- Suppress noisy INFO output from the PortEx library used during IQ Server
+       Firewall scanning of PE binaries (DLL/EXE) in Docker layers. See NEXUS-52197. -->
+  <logger name="com.github.katjahahn" level="WARN"/>
 
   <include file="${karaf.data}/etc/logback/logback-tasklogfile-appender-override.xml" optional="true"/>
 
   <root level="${root.level:-INFO}">
     <appender-ref ref="console"/>
     <appender-ref ref="logfile"/>
-    <appender-ref ref="clusterlogfile"/>
     <appender-ref ref="tasklogfile"/>
     <appender-ref ref="replicationlogfile"/>
     <appender-ref ref="metrics"/>

@@ -15,13 +15,11 @@ package org.sonatype.nexus.repository.manager.internal;
 import java.util.Arrays;
 import java.util.List;
 
-import jakarta.inject.Singleton;
-
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.security.config.MutableSecurityContributor;
 import org.sonatype.nexus.security.config.SecurityConfiguration;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.repository.security.RepositoryAdminPrivilegeDescriptor.id;
 import static org.sonatype.nexus.repository.security.RepositoryAdminPrivilegeDescriptor.privilege;
 import static org.sonatype.nexus.security.BreadActions.ADD;
@@ -38,7 +36,6 @@ import org.springframework.stereotype.Component;
  * @since 3.0
  */
 @Component
-@Singleton
 public class RepositoryAdminSecurityContributor
     extends MutableSecurityContributor
 {
@@ -61,7 +58,7 @@ public class RepositoryAdminSecurityContributor
    * Add security configuration for given repository.
    */
   public void add(final Repository repository) {
-    checkNotNull(repository);
+    requireNonNull(repository);
     final String format = repository.getFormat().getValue();
     final String name = repository.getName();
     apply((model, configurationManager) -> {
@@ -78,7 +75,7 @@ public class RepositoryAdminSecurityContributor
    * Remove security configuration for given repository.
    */
   public void remove(final Repository repository) {
-    checkNotNull(repository);
+    requireNonNull(repository);
     final String format = repository.getFormat().getValue();
     final String name = repository.getName();
     final List<String> privilegeIds = Arrays.asList(

@@ -15,12 +15,14 @@ package org.sonatype.nexus.internal.security.apikey.store;
 import java.time.OffsetDateTime;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
-
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
 
 import org.sonatype.nexus.crypto.secrets.Secret;
 import org.sonatype.nexus.crypto.secrets.SecretsService;
@@ -32,30 +34,30 @@ import org.sonatype.nexus.transaction.Transactional;
 
 import com.google.common.annotations.VisibleForTesting;
 import org.apache.shiro.subject.PrincipalCollection;
-
-import static com.google.common.base.Preconditions.checkNotNull;
-import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Component;
+
+import static java.util.Objects.requireNonNull;
 
 /**
  * An {@link ApiKeyStore} implementation which makes use of {@link SecretsService}
  */
 @Component
 @Qualifier("v2")
-@Singleton
 public class ApiKeyStoreV2Impl
     extends ConfigStoreSupport<ApiKeyV2DAO>
     implements ApiKeyStore
 {
   private final SecretsService secretsService;
 
-  @Inject
+  @Autowired
   public ApiKeyStoreV2Impl(
       final DataSessionSupplier sessionSupplier,
       final SecretsService secretsService)
   {
     super(sessionSupplier);
-    this.secretsService = checkNotNull(secretsService);
+    this.secretsService = requireNonNull(secretsService);
   }
 
   @Transactional
@@ -72,6 +74,12 @@ public class ApiKeyStoreV2Impl
 
   @Transactional
   @Override
+  public Collection<ApiKeyInternal> browseAll(final int page, final int pageSize) {
+    return dao().browseAll(page * pageSize, pageSize);
+  }
+
+  @Transactional
+  @Override
   public Collection<ApiKeyInternal> browsePaginated(final String domain, final int page, final int pageSize) {
     return dao().browsePaginated(domain, page, pageSize);
   }
@@ -84,9 +92,9 @@ public class ApiKeyStoreV2Impl
 
   @Override
   public int deleteApiKey(final String domain, final PrincipalCollection principals) {
-    return findApiKey(domain, principals)
-        .map(this::deleteApiKey)
-        .orElse(0);
+    return findApiKeys(domain, principals).stream()
+        .mapToInt(this::deleteApiKey)
+        .sum();
   }
 
   @Override
@@ -134,18 +142,33 @@ public class ApiKeyStoreV2Impl
   @Transactional
   @Override
   public Optional<ApiKeyInternal> getApiKey(final String domain, final PrincipalCollection principals) {
-    checkNotNull(domain);
-    checkNotNull(principals);
+    requireNonNull(domain);
+    requireNonNull(principals);
 
     return findApiKey(domain, principals)
         .map(ApiKeyInternal.class::cast);
   }
 
-  @Transactional
   @Override
   public Optional<ApiKeyInternal> getApiKeyByToken(final String domain, final char[] apiKey) {
-    return dao().findPrincipals(domain, accessKey(apiKey))
-        .filter(key -> Arrays.equals(((ApiKeyV2Data) key).getSecret().decrypt(), secret(apiKey)));
+    Optional<ApiKeyInternal> storedKey = findPrincipals(domain, accessKey(apiKey));
+
+    return storedKey.filter(key -> fixedTimeEquals(
+        ((ApiKeyV2Data) key).getSecret().decrypt(),
+        secret(apiKey)));
+  }
+
+  @Transactional
+  protected Optional<ApiKeyInternal> findPrincipals(final String domain, final String accessKey) {
+    return dao().findPrincipals(domain, accessKey);
+  }
+
+  private static boolean fixedTimeEquals(final char[] a, final char[] b) {
+    int result = 0;
+    for (int i = 0; i < a.length; i++) {
+      result |= a[i] ^ b[i];
+    }
+    return result == 0;
   }
 
   @Override
@@ -155,7 +178,19 @@ public class ApiKeyStoreV2Impl
       final char[] apiKey,
       final OffsetDateTime created)
   {
-    ApiKeyV2Data token = (ApiKeyV2Data) newApiKey(domain, principals, apiKey, created);
+    persistApiKey(domain, principals, apiKey, created, null, null);
+  }
+
+  @Override
+  public void persistApiKey(
+      final String domain,
+      final PrincipalCollection principals,
+      final char[] apiKey,
+      final OffsetDateTime created,
+      final String creatorUserId,
+      final String creatorRealm)
+  {
+    ApiKeyV2Data token = (ApiKeyV2Data) newApiKey(domain, principals, apiKey, created, creatorUserId, creatorRealm);
 
     try {
       persistApiKey(token, 1);
@@ -175,9 +210,20 @@ public class ApiKeyStoreV2Impl
       final char[] apiKey,
       final OffsetDateTime created)
   {
+    return newApiKey(domain, principals, apiKey, created, null, null);
+  }
+
+  private ApiKeyInternal newApiKey(
+      final String domain,
+      final PrincipalCollection principals,
+      final char[] apiKey,
+      final OffsetDateTime created,
+      final String creatorUserId,
+      final String creatorRealm)
+  {
     Secret encrypted = secretsService.encrypt(domain, secret(apiKey), principals.getPrimaryPrincipal().toString());
 
-    return new ApiKeyV2Data(domain, principals, accessKey(apiKey), encrypted, created);
+    return new ApiKeyV2Data(domain, principals, accessKey(apiKey), encrypted, created, creatorUserId, creatorRealm);
   }
 
   private void persistApiKey(final ApiKeyV2Data token, final int retryCount) {
@@ -243,22 +289,62 @@ public class ApiKeyStoreV2Impl
 
   @Transactional
   protected Optional<ApiKeyV2Data> findApiKey(final String domain, final PrincipalCollection principals) {
-    checkNotNull(domain);
-    checkNotNull(principals);
+    List<ApiKeyV2Data> matches = findApiKeys(domain, principals);
+
+    if (matches.size() > 1) {
+      log.warn("Found {} api key rows for user {} in domain {}; serving the oldest. This normally means rows written "
+          + "before the OrientDB migration coexist with newer ones (NEXUS-54691).",
+          matches.size(), principals.getPrimaryPrincipal(), domain);
+    }
+
+    return matches.stream().findFirst();
+  }
+
+  @Transactional
+  protected List<ApiKeyV2Data> findApiKeys(final String domain, final PrincipalCollection principals) {
+    requireNonNull(domain);
+    requireNonNull(principals);
 
     return dao().findApiKey(domain, principals.getPrimaryPrincipal().toString())
         .stream()
         .filter(principalMatcher(principals))
-        .findFirst();
+        .collect(Collectors.toList());
   }
 
   @Transactional
   protected Stream<ApiKeyV2Data> findApiKeysForUser(final PrincipalCollection principals) {
-    checkNotNull(principals);
+    requireNonNull(principals);
 
     return dao().findApiKeysForUser(principals.getPrimaryPrincipal().toString())
         .stream()
         .filter(principalMatcher(principals));
+  }
+
+  @Transactional
+  @Override
+  public Collection<ApiKeyInternal> browseFiltered(
+      final String domain,
+      final String realm,
+      final String username,
+      final int skip,
+      final int limit)
+  {
+    return dao().browseFiltered(domain, realm, username, skip, limit);
+  }
+
+  @Transactional
+  @Override
+  public Collection<ApiKeyInternal> browseByUserAndDomains(final Collection<String> domains, final String username) {
+    if (domains.isEmpty()) {
+      return List.of();
+    }
+    return dao().browseByUserAndDomains(domains, username);
+  }
+
+  @Transactional
+  @Override
+  public int countFiltered(final String domain, final String realm, final String username) {
+    return dao().countFiltered(domain, realm, username);
   }
 
   @Transactional
@@ -267,7 +353,36 @@ public class ApiKeyStoreV2Impl
   }
 
   private static Predicate<ApiKeyV2Data> principalMatcher(final PrincipalCollection collection) {
-    return apiKeyData -> apiKeyData.getPrincipals().equals(collection);
+    return apiKeyData -> principalsMatch(apiKeyData.getPrincipals(), collection);
+  }
+
+  /*
+   * Compares principal collections by value instead of calling equals. NexusSimplePrincipalCollection, written by
+   * OrientDB-era releases, narrows Shiro's instanceof-based equals to getClass() and mixes in a RealmCaseMapping that
+   * declares no equals, so a stored legacy collection never matches an equivalent SimplePrincipalCollection built by a
+   * modern login, and the caller silently mints a replacement token (NEXUS-54691). Comparing through the
+   * PrincipalCollection interface keeps this independent of any implementation's equals. Realm names are compared for
+   * exact set equality: matching on overlap would let a single-realm lookup claim a multi-realm token.
+   */
+  private static boolean principalsMatch(final PrincipalCollection stored, final PrincipalCollection sought) {
+    if (!Objects.equals(stored.getPrimaryPrincipal(), sought.getPrimaryPrincipal())) {
+      return false;
+    }
+
+    Set<String> realmNames = stored.getRealmNames();
+    if (!Objects.equals(realmNames, sought.getRealmNames())) {
+      return false;
+    }
+
+    for (String realmName : realmNames) {
+      Set<Object> storedForRealm = new HashSet<>(stored.fromRealm(realmName));
+      Set<Object> soughtForRealm = new HashSet<>(sought.fromRealm(realmName));
+      if (!storedForRealm.equals(soughtForRealm)) {
+        return false;
+      }
+    }
+
+    return true;
   }
 
   @VisibleForTesting

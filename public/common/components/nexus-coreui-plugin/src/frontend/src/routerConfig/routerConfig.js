@@ -14,23 +14,34 @@
  * of Sonatype, Inc. Apache Maven is a trademark of the Apache Software Foundation. M2eclipse is a trademark of the
  * Eclipse Foundation. All other trademarks are the property of their respective owners.
  */
-import {ExtJS} from '@sonatype/nexus-ui-plugin';
-import {createRouter} from '@sonatype/nexus-ui-plugin';
+import {createRouter, isSonatypeDevMode, MissingRoutePage} from '@sonatype/nexus-ui-plugin';
 import {ROUTE_NAMES} from './routeNames/routeNames';
 import {browseRoutes} from './routes/browseRoutes';
 import {adminRoutes} from './routes/adminRoutes';
 import {userRoutes} from './routes/userRoutes';
 import {loginRoutes} from "./routes/loginRoutes";
-import {MissingRoutePage} from '../components/pages/MissingRoutePage/MissingRoutePage';
+import {previewAdminRoutes, sonatypeInternalTestRoutes} from './routes/previewAdminRoutes';
+import {previewBrowseRoutes} from './routes/previewBrowseRoutes';
+import {previewUserRoutes} from './routes/previewUserRoutes';
+import {getInitialRoute} from './getInitialRoute';
 
 export function getRouter() {
   const initialRoute = getInitialRoute();
 
   const menuRoutes = [
+    // DEFAULT UI (current - unchanged)
     ...browseRoutes,
     ...adminRoutes,
     ...userRoutes,
     ...loginRoutes,
+
+    // PREVIEW UI (new - Phase 4.0)
+    ...previewBrowseRoutes,
+    ...previewAdminRoutes,
+    ...previewUserRoutes,
+
+    // SONATYPE INTERNAL TEST PAGES — standalone (no Settings sidebar) at preview.test* level
+    ...(isSonatypeDevMode() ? sonatypeInternalTestRoutes : []),
   ];
 
   const missingRoute = {
@@ -42,19 +53,7 @@ export function getRouter() {
     }
   };
 
-  return createRouter({initialRoute, menuRoutes, missingRoute});
-}
+  const router = createRouter({initialRoute, menuRoutes, missingRoute});
 
-/**
- * Determines the initial route based on anonymous access settings.
- */
-function getInitialRoute() {
-  let initialRoute = ROUTE_NAMES.BROWSE.WELCOME.ROOT;
-
-  const isAnonymousAccessEnabled = !!ExtJS.state().getValue('anonymousUsername');
-  if (!isAnonymousAccessEnabled) {
-    initialRoute = ROUTE_NAMES.LOGIN;
-  }
-
-  return initialRoute;
+  return router;
 }

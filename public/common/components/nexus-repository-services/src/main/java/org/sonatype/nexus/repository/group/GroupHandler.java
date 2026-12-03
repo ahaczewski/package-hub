@@ -13,13 +13,11 @@
 package org.sonatype.nexus.repository.group;
 
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
 import javax.annotation.Nonnull;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.http.HttpResponses;
 import org.sonatype.nexus.repository.types.ProxyType;
@@ -30,11 +28,11 @@ import org.sonatype.nexus.repository.view.Response;
 import org.sonatype.nexus.repository.view.ViewFacet;
 
 import com.google.common.annotations.VisibleForTesting;
-import com.google.common.collect.Maps;
-import com.google.common.collect.Sets;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import static java.lang.Boolean.TRUE;
 import static java.util.Collections.unmodifiableSet;
@@ -52,11 +50,11 @@ import static org.sonatype.nexus.repository.proxy.ProxyFacetSupport.PROXY_THROTT
 @Primary
 @Component
 @Qualifier("default")
-@Singleton
 public class GroupHandler
-    extends ComponentSupport
     implements Handler
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   public static final String USE_DISPATCHED_RESPONSE = "USE_DISPATCHED_RESPONSE";
 
   public static final String INSUFFICIENT_LICENSE =
@@ -70,7 +68,7 @@ public class GroupHandler
   @VisibleForTesting
   public static class DispatchedRepositories
   {
-    private final Set<String> dispatched = Sets.newLinkedHashSet();
+    private final Set<String> dispatched = new LinkedHashSet<>();
 
     public void add(final Repository repository) {
       dispatched.add(repository.getName());
@@ -140,7 +138,7 @@ public class GroupHandler
 
       // skip offline repositories
       if (member.getConfiguration() != null && !member.getConfiguration().isOnline()) {
-        log.trace("Skipping offline member: {}", member);
+        log.info("Skipping offline member repository '{}' during group dispatch", member.getName());
         continue;
       }
 
@@ -179,7 +177,24 @@ public class GroupHandler
       @Nonnull final Iterable<Repository> members,
       @Nonnull final DispatchedRepositories dispatched) throws Exception
   {
-    return getAll(context.getRequest(), context, members, dispatched);
+    return getAll(context.getRequest(), context, members, dispatched, false);
+  }
+
+  /**
+   * Returns all responses from all members as a linked map, where order is group member order.
+   *
+   * @param context the context
+   * @param members the members to fetch from
+   * @param dispatched the dispatched repositories tracker
+   * @param isParentStale whether the parent group's cached metadata is stale and needs rebuilding
+   */
+  protected LinkedHashMap<Repository, Response> getAll(
+      @Nonnull final Context context,
+      @Nonnull final Iterable<Repository> members,
+      @Nonnull final DispatchedRepositories dispatched,
+      final boolean isParentStale) throws Exception
+  {
+    return getAll(context.getRequest(), context, members, dispatched, isParentStale);
   }
 
   /**
@@ -200,20 +215,52 @@ public class GroupHandler
       @Nonnull final Iterable<Repository> members,
       @Nonnull final DispatchedRepositories dispatched) throws Exception
   {
-    final LinkedHashMap<Repository, Response> responses = Maps.newLinkedHashMap();
+    return getAll(request, context, members, dispatched, false);
+  }
+
+  /**
+   * Similar to {@link #getAll(Context, Iterable, DispatchedRepositories)}, but allows for using a
+   * different request and provides control over staleness checking behavior.
+   *
+   * @param request {@link Request} that could be different then the {@link Context#getRequest()}
+   * @param context {@link Context}
+   * @param members {@link Repository}'s
+   * @param dispatched {@link DispatchedRepositories}
+   * @param isParentStale whether the parent group's cached metadata is stale and needs rebuilding
+   * @return LinkedHashMap of all responses from all members where order is group member order.
+   * @throws Exception throw for any issues dispatching the request
+   */
+  protected LinkedHashMap<Repository, Response> getAll(
+      @Nonnull final Request request,
+      @Nonnull final Context context,
+      @Nonnull final Iterable<Repository> members,
+      @Nonnull final DispatchedRepositories dispatched,
+      final boolean isParentStale) throws Exception
+  {
+    final LinkedHashMap<Repository, Response> responses = new LinkedHashMap<>();
+
     for (Repository member : members) {
       log.trace("Trying member: {}", member);
 
       // skip offline repositories
       if (member.getConfiguration() != null && !member.getConfiguration().isOnline()) {
-        log.trace("Skipping offline member: {}", member);
+        log.info("Skipping offline member repository '{}' during group dispatch", member.getName());
         continue;
       }
 
       // track repositories we have dispatched to, prevent circular dispatch for nested groups
       if (dispatched.contains(member)) {
-        log.trace("Skipping already dispatched member: {}", member);
-        continue;
+        final String currentRepositoryName = context.getRepository().getName();
+        // Check if parent is stale - if so, we need to re-fetch from all members to rebuild metadata
+        if (!isParentStale) {
+          // Parent is fresh, we can skip this already-dispatched member (group or non-group)
+          log.trace("Skipping already dispatched member {} (parent {} is fresh)",
+              member, currentRepositoryName);
+          continue;
+        }
+        // Parent is stale, re-fetch from member even though it was dispatched
+        log.trace("Re-fetching already dispatched member {} (parent {} is stale)",
+            member, currentRepositoryName);
       }
       dispatched.add(member);
 

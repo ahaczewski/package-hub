@@ -13,7 +13,6 @@
 package org.sonatype.nexus.repository.search;
 
 import java.util.Date;
-import java.util.HashMap;
 import java.util.Map;
 
 /**
@@ -21,143 +20,37 @@ import java.util.Map;
  *
  * @since 3.38
  */
-public class AssetSearchResult
+public interface AssetSearchResult
 {
-  private String path;
+  Map<String, Object> getAttributes();
 
-  private String id;
+  Date getCreated();
 
-  private String repository;
+  String getBlobRef();
 
-  private String format;
+  Date getBinaryUpdated();
 
-  private Map<String, String> checksum;
+  Map<String, String> getChecksum();
 
-  private String contentType;
+  String getContentType();
 
-  private Date lastModified;
+  Long getFileSize();
 
-  private Date lastDownloaded;
+  String getFormat();
 
-  private Date blobCreated;
+  String getId();
 
-  private Long fileSize;
+  Date getLastDownloaded();
 
-  private String uploader;
+  Date getLastModified();
 
-  private String uploaderIp;
+  Date getLastVerified();
 
-  private Map<String, Object> attributes = new HashMap<>();
+  String getPath();
 
-  public String getPath() {
-    return path;
-  }
+  String getRepository();
 
-  public void setPath(final String path) {
-    this.path = path;
-  }
+  String getUploader();
 
-  public String getId() {
-    return id;
-  }
-
-  public void setId(final String id) {
-    this.id = id;
-  }
-
-  public String getRepository() {
-    return repository;
-  }
-
-  public void setRepository(final String repository) {
-    this.repository = repository;
-  }
-
-  public Long getFileSize() {
-    return fileSize;
-  }
-
-  public void setFileSize(final Long fileSize) {
-    this.fileSize = fileSize;
-  }
-
-  public Date getLastDownloaded() {
-    return lastDownloaded;
-  }
-
-  public void setLastDownloaded(final Date lastDownloaded) {
-    this.lastDownloaded = lastDownloaded;
-  }
-
-  public String getFormat() {
-    return format;
-  }
-
-  public void setFormat(final String format) {
-    this.format = format;
-  }
-
-  public Map<String, String> getChecksum() {
-    return checksum;
-  }
-
-  public void setChecksum(final Map<String, String> checksum) {
-    this.checksum = checksum;
-  }
-
-  public String getContentType() {
-    return contentType;
-  }
-
-  public void setContentType(final String contentType) {
-    this.contentType = contentType;
-  }
-
-  public Date getLastModified() {
-    return lastModified;
-  }
-
-  public void setLastModified(final Date lastModified) {
-    this.lastModified = lastModified;
-  }
-
-  public Date getBlobCreated() {
-    return blobCreated;
-  }
-
-  public void setBlobCreated(final Date blobCreated) {
-    this.blobCreated = blobCreated;
-  }
-
-  public String getUploader() {
-    return uploader;
-  }
-
-  public void setUploader(final String uploader) {
-    this.uploader = uploader;
-  }
-
-  public String getUploaderIp() {
-    return uploaderIp;
-  }
-
-  public void setUploaderIp(final String uploaderIp) {
-    this.uploaderIp = uploaderIp;
-  }
-
-  public Map<String, Object> getAttributes() {
-    return attributes;
-  }
-
-  public void setAttributes(final Map<String, Object> attributes) {
-    this.attributes.putAll(attributes);
-  }
-
-  @Override
-  public String toString() {
-    return "AssetSearchResult [path=" + path + ", id=" + id + ", repository=" + repository + ", format=" + format
-        + ", checksum=" + checksum + ", contentType=" + contentType + ", lastModified=" + lastModified
-        + ", lastDownloaded=" + lastDownloaded + ", fileSize=" + fileSize + ", attributes="
-        + attributes + "]";
-  }
+  String getUploaderIp();
 }

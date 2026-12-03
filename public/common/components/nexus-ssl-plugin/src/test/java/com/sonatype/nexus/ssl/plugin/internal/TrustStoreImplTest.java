@@ -21,8 +21,6 @@ import javax.net.ssl.SSLContext;
 import com.sonatype.nexus.ssl.plugin.internal.keystore.TrustedKeyStoreManager;
 import com.sonatype.nexus.ssl.plugin.internal.keystore.TrustedSSLCertificate;
 import com.sonatype.nexus.ssl.plugin.internal.keystore.TrustedSSLCertificateStore;
-import org.sonatype.goodies.testsupport.TestSupport;
-import org.sonatype.nexus.common.app.FreezeService;
 import org.sonatype.nexus.common.db.DatabaseCheck;
 import org.sonatype.nexus.common.event.EventManager;
 import org.sonatype.nexus.crypto.CryptoHelper;
@@ -47,9 +45,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.junit.runner.RunWith;
+import org.mockito.junit.MockitoJUnitRunner;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class TrustStoreImplTest
-    extends TestSupport
 {
 
   private static final String CERT_IN_PEM = """
@@ -69,9 +69,6 @@ public class TrustStoreImplTest
   private static final String SHA_CERT_FINGERPRINT = "64:C4:44:A9:02:F7:F0:02:16:AA:C3:43:0B:BF:ED:44:C8:81:87:CD";
 
   private static final String TRUSTED_CERTIFICATES_MIGRATION_COMPLETE = "trusted.certificates.migration.complete";
-
-  @Mock
-  private FreezeService freezeService;
 
   @Mock
   private EventManager eventManager;
@@ -97,7 +94,7 @@ public class TrustStoreImplTest
   public void testImportTrustCertificateWhenMigrationIsCompleted() throws Exception {
     when(globalKeyValueStore.getBoolean(TRUSTED_CERTIFICATES_MIGRATION_COMPLETE)).thenReturn(Optional.of(true));
     TrustStoreImpl underTest =
-        new TrustStoreImpl(eventManager, freezeService, keyStoreManager, trustedSSLCertificateStore,
+        new TrustStoreImpl(eventManager, keyStoreManager, trustedSSLCertificateStore,
             trustedKeyStoreManager, databaseCheck, globalKeyValueStore, cryptoHelper);
 
     Certificate certificate = CertificateUtil.decodePEMFormattedCertificate(CERT_IN_PEM);
@@ -105,7 +102,6 @@ public class TrustStoreImplTest
     Certificate certificateResponse = underTest.importTrustCertificate(certificate, SHA_CERT_FINGERPRINT);
 
     assertThat(certificate, equalTo(certificateResponse));
-    verify(freezeService).checkWritable(any());
     verify(trustedKeyStoreManager).validateCertificateIntoKeyStore(any(), any());
     verify(globalKeyValueStore).getBoolean(any());
     verify(trustedSSLCertificateStore).save(any(), any());
@@ -118,7 +114,7 @@ public class TrustStoreImplTest
   public void testImportTrustCertificateWhenMigrationIsNotExecuted() throws Exception {
     when(globalKeyValueStore.getBoolean(TRUSTED_CERTIFICATES_MIGRATION_COMPLETE)).thenReturn(Optional.empty());
     TrustStoreImpl underTest =
-        new TrustStoreImpl(eventManager, freezeService, keyStoreManager, trustedSSLCertificateStore,
+        new TrustStoreImpl(eventManager, keyStoreManager, trustedSSLCertificateStore,
             trustedKeyStoreManager, databaseCheck, globalKeyValueStore, cryptoHelper);
 
     Certificate certificate = CertificateUtil.decodePEMFormattedCertificate(CERT_IN_PEM);
@@ -126,7 +122,6 @@ public class TrustStoreImplTest
     Certificate certificateResponse = underTest.importTrustCertificate(certificate, SHA_CERT_FINGERPRINT);
 
     assertThat(certificate, equalTo(certificateResponse));
-    verify(freezeService).checkWritable(any());
     verify(trustedKeyStoreManager).validateCertificateIntoKeyStore(any(), any());
     verify(globalKeyValueStore).getBoolean(any());
     verify(databaseCheck).isAtLeast(any());
@@ -139,7 +134,7 @@ public class TrustStoreImplTest
   public void testImportTrustCertificateWhenCertificateCannotBeLoadedIntoTheKeystore() throws Exception {
     when(globalKeyValueStore.getBoolean(TRUSTED_CERTIFICATES_MIGRATION_COMPLETE)).thenReturn(Optional.of(true));
     TrustStoreImpl underTest =
-        new TrustStoreImpl(eventManager, freezeService, keyStoreManager, trustedSSLCertificateStore,
+        new TrustStoreImpl(eventManager, keyStoreManager, trustedSSLCertificateStore,
             trustedKeyStoreManager, databaseCheck, globalKeyValueStore, cryptoHelper);
     Certificate certificate = CertificateUtil.decodePEMFormattedCertificate(CERT_IN_PEM);
     doThrow(new KeystoreException("The certificate cannot be loaded into the keystore")).when(trustedKeyStoreManager)
@@ -147,7 +142,6 @@ public class TrustStoreImplTest
 
     assertThrows(KeystoreException.class, () -> underTest.importTrustCertificate(certificate, SHA_CERT_FINGERPRINT));
 
-    verify(freezeService).checkWritable(any());
     verify(trustedKeyStoreManager).validateCertificateIntoKeyStore(any(), any());
     verify(trustedSSLCertificateStore, never()).save(any(), any());
     verify(eventManager, never()).post(any());
@@ -157,11 +151,10 @@ public class TrustStoreImplTest
   public void testImportTrustCertificateWhenTheCertificateIsInPem() throws Exception {
     when(globalKeyValueStore.getBoolean(TRUSTED_CERTIFICATES_MIGRATION_COMPLETE)).thenReturn(Optional.of(true));
     TrustStoreImpl underTest =
-        new TrustStoreImpl(eventManager, freezeService, keyStoreManager, trustedSSLCertificateStore,
+        new TrustStoreImpl(eventManager, keyStoreManager, trustedSSLCertificateStore,
             trustedKeyStoreManager, databaseCheck, globalKeyValueStore, cryptoHelper);
     Certificate certificateResponse = underTest.importTrustCertificate(CERT_IN_PEM, SHA_CERT_FINGERPRINT);
     assertThat(CertificateUtil.decodePEMFormattedCertificate(CERT_IN_PEM), equalTo(certificateResponse));
-    verify(freezeService).checkWritable(any());
     verify(trustedKeyStoreManager).validateCertificateIntoKeyStore(any(), any());
     verify(trustedSSLCertificateStore).save(any(), any());
     verify(eventManager, times(2)).post(any());
@@ -171,7 +164,7 @@ public class TrustStoreImplTest
   public void testGetTrustedCertificateWhenMigrationIsCompleted() throws Exception {
     when(globalKeyValueStore.getBoolean(TRUSTED_CERTIFICATES_MIGRATION_COMPLETE)).thenReturn(Optional.of(true));
     TrustStoreImpl underTest =
-        new TrustStoreImpl(eventManager, freezeService, keyStoreManager, trustedSSLCertificateStore,
+        new TrustStoreImpl(eventManager, keyStoreManager, trustedSSLCertificateStore,
             trustedKeyStoreManager, databaseCheck, globalKeyValueStore, cryptoHelper);
 
     TrustedSSLCertificate trustedSSLCertificate = mock(TrustedSSLCertificate.class);
@@ -193,7 +186,7 @@ public class TrustStoreImplTest
   public void testGetTrustedCertificateWhenMigrationIsNotExecuted() throws Exception {
     when(globalKeyValueStore.getBoolean(TRUSTED_CERTIFICATES_MIGRATION_COMPLETE)).thenReturn(Optional.empty());
     TrustStoreImpl underTest =
-        new TrustStoreImpl(eventManager, freezeService, keyStoreManager, trustedSSLCertificateStore,
+        new TrustStoreImpl(eventManager, keyStoreManager, trustedSSLCertificateStore,
             trustedKeyStoreManager, databaseCheck, globalKeyValueStore, cryptoHelper);
 
     Certificate certificate = CertificateUtil.decodePEMFormattedCertificate(CERT_IN_PEM);
@@ -212,7 +205,7 @@ public class TrustStoreImplTest
   public void testGetTrustedCertificateWhenAliasIsNull() throws Exception {
     when(globalKeyValueStore.getBoolean(TRUSTED_CERTIFICATES_MIGRATION_COMPLETE)).thenReturn(Optional.of(true));
     TrustStoreImpl underTest =
-        new TrustStoreImpl(eventManager, freezeService, keyStoreManager, trustedSSLCertificateStore,
+        new TrustStoreImpl(eventManager, keyStoreManager, trustedSSLCertificateStore,
             trustedKeyStoreManager, databaseCheck, globalKeyValueStore, cryptoHelper);
     assertThrows(NullPointerException.class, () -> underTest.getTrustedCertificate(null));
 
@@ -223,12 +216,11 @@ public class TrustStoreImplTest
   public void testGetTrustedCertificateWhenTheAliasDoesNotExist() throws Exception {
     when(globalKeyValueStore.getBoolean(TRUSTED_CERTIFICATES_MIGRATION_COMPLETE)).thenReturn(Optional.of(true));
     TrustStoreImpl underTest =
-        new TrustStoreImpl(eventManager, freezeService, keyStoreManager, trustedSSLCertificateStore,
+        new TrustStoreImpl(eventManager, keyStoreManager, trustedSSLCertificateStore,
             trustedKeyStoreManager, databaseCheck, globalKeyValueStore, cryptoHelper);
     when(trustedSSLCertificateStore.find(SHA_CERT_FINGERPRINT)).thenReturn(Optional.empty());
 
-    assertThrows(KeyNotFoundException.class, () ->
-        underTest.getTrustedCertificate(SHA_CERT_FINGERPRINT));
+    assertThrows(KeyNotFoundException.class, () -> underTest.getTrustedCertificate(SHA_CERT_FINGERPRINT));
 
     verify(trustedSSLCertificateStore).find(any());
   }
@@ -237,7 +229,7 @@ public class TrustStoreImplTest
   public void testGetTrustedCertificatesWhenMigrationIsCompleted() throws Exception {
     when(globalKeyValueStore.getBoolean(TRUSTED_CERTIFICATES_MIGRATION_COMPLETE)).thenReturn(Optional.of(true));
     TrustStoreImpl underTest =
-        new TrustStoreImpl(eventManager, freezeService, keyStoreManager, trustedSSLCertificateStore,
+        new TrustStoreImpl(eventManager, keyStoreManager, trustedSSLCertificateStore,
             trustedKeyStoreManager, databaseCheck, globalKeyValueStore, cryptoHelper);
 
     TrustedSSLCertificate trustedSSLCertificate = mock(TrustedSSLCertificate.class);
@@ -259,7 +251,7 @@ public class TrustStoreImplTest
   public void testGetTrustedCertificatesWhenMigrationIsNotExecuted() throws Exception {
     when(globalKeyValueStore.getBoolean(TRUSTED_CERTIFICATES_MIGRATION_COMPLETE)).thenReturn(Optional.empty());
     TrustStoreImpl trustStore =
-        new TrustStoreImpl(eventManager, freezeService, keyStoreManager, trustedSSLCertificateStore,
+        new TrustStoreImpl(eventManager, keyStoreManager, trustedSSLCertificateStore,
             trustedKeyStoreManager, databaseCheck, globalKeyValueStore, cryptoHelper);
 
     Certificate certificate = CertificateUtil.decodePEMFormattedCertificate(CERT_IN_PEM);
@@ -279,7 +271,7 @@ public class TrustStoreImplTest
   public void testRemoveTrustCertificateWhenMigrationIsCompleted() throws Exception {
     when(globalKeyValueStore.getBoolean(TRUSTED_CERTIFICATES_MIGRATION_COMPLETE)).thenReturn(Optional.of(true));
     TrustStoreImpl underTest =
-        new TrustStoreImpl(eventManager, freezeService, keyStoreManager, trustedSSLCertificateStore,
+        new TrustStoreImpl(eventManager, keyStoreManager, trustedSSLCertificateStore,
             trustedKeyStoreManager, databaseCheck, globalKeyValueStore, cryptoHelper);
 
     TrustedSSLCertificate trustedSSLCertificate = mock(TrustedSSLCertificate.class);
@@ -303,7 +295,7 @@ public class TrustStoreImplTest
   public void testRemoveTrustCertificateWhenMigrationIsNotExecuted() throws Exception {
     when(globalKeyValueStore.getBoolean(TRUSTED_CERTIFICATES_MIGRATION_COMPLETE)).thenReturn(Optional.empty());
     TrustStoreImpl underTest =
-        new TrustStoreImpl(eventManager, freezeService, keyStoreManager, trustedSSLCertificateStore,
+        new TrustStoreImpl(eventManager, keyStoreManager, trustedSSLCertificateStore,
             trustedKeyStoreManager, databaseCheck, globalKeyValueStore, cryptoHelper);
     Certificate certificate = CertificateUtil.decodePEMFormattedCertificate(CERT_IN_PEM);
     when(keyStoreManager.getTrustedCertificate(SHA_CERT_FINGERPRINT)).thenReturn(certificate);
@@ -323,12 +315,11 @@ public class TrustStoreImplTest
   public void testRemoveTrustCertificateWhenTheAliasDoesNotExist() throws Exception {
     when(globalKeyValueStore.getBoolean(TRUSTED_CERTIFICATES_MIGRATION_COMPLETE)).thenReturn(Optional.of(true));
     TrustStoreImpl underTest =
-        new TrustStoreImpl(eventManager, freezeService, keyStoreManager, trustedSSLCertificateStore,
+        new TrustStoreImpl(eventManager, keyStoreManager, trustedSSLCertificateStore,
             trustedKeyStoreManager, databaseCheck, globalKeyValueStore, cryptoHelper);
     when(trustedSSLCertificateStore.find(SHA_CERT_FINGERPRINT)).thenReturn(Optional.empty());
 
-    assertThrows(KeyNotFoundException.class, () ->
-        underTest.removeTrustCertificate(SHA_CERT_FINGERPRINT));
+    assertThrows(KeyNotFoundException.class, () -> underTest.removeTrustCertificate(SHA_CERT_FINGERPRINT));
 
     verify(trustedSSLCertificateStore).find(any());
     verify(trustedSSLCertificateStore, never()).delete(any());
@@ -339,7 +330,7 @@ public class TrustStoreImplTest
   public void testGetSSLContextWhenMigrationIsCompleted() throws Exception {
     when(globalKeyValueStore.getBoolean(TRUSTED_CERTIFICATES_MIGRATION_COMPLETE)).thenReturn(Optional.of(true));
     TrustStoreImpl underTest =
-        new TrustStoreImpl(eventManager, freezeService, keyStoreManager, trustedSSLCertificateStore,
+        new TrustStoreImpl(eventManager, keyStoreManager, trustedSSLCertificateStore,
             trustedKeyStoreManager, databaseCheck, globalKeyValueStore, cryptoHelper);
 
     SSLContext sslContext = underTest.getSSLContext();
@@ -355,7 +346,7 @@ public class TrustStoreImplTest
   public void testGetSSLContextWhenMigrationIsNotExecuted() throws Exception {
     when(globalKeyValueStore.getBoolean(TRUSTED_CERTIFICATES_MIGRATION_COMPLETE)).thenReturn(Optional.empty());
     TrustStoreImpl underTest =
-        new TrustStoreImpl(eventManager, freezeService, keyStoreManager, trustedSSLCertificateStore,
+        new TrustStoreImpl(eventManager, keyStoreManager, trustedSSLCertificateStore,
             trustedKeyStoreManager, databaseCheck, globalKeyValueStore, cryptoHelper);
 
     SSLContext sslContext = underTest.getSSLContext();

@@ -12,19 +12,16 @@
  */
 package org.sonatype.nexus.rest;
 
-import com.google.common.collect.ImmutableList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
-import javax.ws.rs.core.MediaType;
-import javax.ws.rs.core.Response;
-
-import org.sonatype.goodies.testsupport.Test5Support;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class WebApplicationMessageExceptionTest
-    extends Test5Support
 {
 
   /**
@@ -44,7 +41,7 @@ public class WebApplicationMessageExceptionTest
     assertTrue(entity instanceof ValidationErrorXO);
     assertEquals("Message", ((ValidationErrorXO) entity).getMessage());
     assertEquals(ValidationErrorXO.GENERIC, ((ValidationErrorXO) entity).getId());
-    assertEquals(ImmutableList.of(MediaType.APPLICATION_JSON), response.getHeaders().get("Content-Type"));
+    assertEquals(List.of(MediaType.APPLICATION_JSON), response.getHeaders().get("Content-Type"));
   }
 
   /**
@@ -63,6 +60,6 @@ public class WebApplicationMessageExceptionTest
     assertTrue(entity instanceof ValidationErrorXO);
     assertEquals("Message", ((ValidationErrorXO) entity).getMessage());
     assertEquals(ValidationErrorXO.GENERIC, ((ValidationErrorXO) entity).getId());
-    assertEquals(ImmutableList.of(MediaType.TEXT_PLAIN), response.getHeaders().get("Content-Type"));
+    assertEquals(List.of(MediaType.TEXT_PLAIN), response.getHeaders().get("Content-Type"));
   }
 }

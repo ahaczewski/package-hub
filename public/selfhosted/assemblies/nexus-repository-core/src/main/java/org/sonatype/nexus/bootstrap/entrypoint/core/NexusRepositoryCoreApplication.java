@@ -15,6 +15,7 @@ package org.sonatype.nexus.bootstrap.entrypoint.core;
 import org.sonatype.nexus.bootstrap.entrypoint.configuration.NexusDirectoryConfiguration;
 import org.sonatype.nexus.bootstrap.entrypoint.configuration.NexusProperties;
 
+import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -22,9 +23,10 @@ import org.springframework.context.ConfigurableApplicationContext;
 import static org.springframework.boot.Banner.Mode.OFF;
 
 // Minimalist list of root packages to scan, to start bootstrapping
-@SpringBootApplication(scanBasePackages = {
-    "org.sonatype.nexus.bootstrap.entrypoint"
-})
+@SpringBootApplication(
+    scanBasePackages = {
+        "org.sonatype.nexus.bootstrap.entrypoint"
+    })
 public class NexusRepositoryCoreApplication
 {
   public static void main(final String[] args) {
@@ -43,6 +45,7 @@ public class NexusRepositoryCoreApplication
     new SpringApplicationBuilder(NexusRepositoryCoreApplication.class)
         .bannerMode(OFF)
         .initializers(NexusRepositoryCoreApplication::initialize)
+        .web(WebApplicationType.NONE)
         .run(args);
   }
 

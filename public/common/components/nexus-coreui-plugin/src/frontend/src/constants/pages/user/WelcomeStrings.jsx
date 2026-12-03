@@ -1,4 +1,4 @@
- /*
+/*
  * Sonatype Nexus (TM) Open Source Version
  * Copyright (c) 2008-present Sonatype, Inc.
  * All rights reserved. Includes the third-party code listed at http://links.sonatype.com/products/nexus/oss/attributions.
@@ -21,7 +21,7 @@ export default {
     },
     ACTIONS: {
       SYSTEM_HEALTH: {
-        title: 'System Health',
+        title: 'System Health Check',
         subTitle: 'View system status checks',
       },
       CLEANUP_POLICIES: {
@@ -61,6 +61,7 @@ export default {
     USAGE: {
       BANNERS: {
         NEAR_LIMITS: 'This instance of Nexus Repository Community Edition is trending toward its usage limit. Once limits are reached, new components cannot be added.',
+        NEAR_LIMITS_TITLE: 'Approaching Usage Limits',
         OVER_LIMIT_IN_GRACE: (endDate) => `This instance of Nexus Repository Community Edition has exceeded its usage limit. Limits will be enforced starting ${endDate}, when new components can no longer be added.`,
         OVER_LIMIT_IN_GRACE_TITLE: (daysLeft) => `${daysLeft} Days Remaining`,
         OVER_LIMIT_END_GRACE: 'This instance of Nexus Repository Community Edition has exceeded its usage limit. New components can no longer be added.',

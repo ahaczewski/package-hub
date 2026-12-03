@@ -12,18 +12,18 @@
  */
 package org.sonatype.nexus.security.internal;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import java.util.ArrayList;
+import java.util.Arrays;
 
 import org.sonatype.nexus.security.realm.RealmConfiguration;
 import org.sonatype.nexus.security.realm.RealmConfigurationStore;
 
-import com.google.common.collect.Lists;
 import org.springframework.beans.factory.FactoryBean;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Initial {@link RealmConfiguration} provider.
@@ -32,23 +32,22 @@ import static com.google.common.base.Preconditions.checkNotNull;
  */
 @Component
 @Qualifier("initial")
-@Singleton
 public class InitialRealmConfigurationProvider
     implements FactoryBean<RealmConfiguration>
 {
   private final RealmConfigurationStore store;
 
-  @Inject
+  @Autowired
   public InitialRealmConfigurationProvider(final RealmConfigurationStore store) {
-    this.store = checkNotNull(store);
+    this.store = requireNonNull(store);
   }
 
   @Override
   public RealmConfiguration getObject() {
     RealmConfiguration configuration = store.newEntity();
-    configuration.setRealmNames(Lists.newArrayList(
+    configuration.setRealmNames(new ArrayList<>(Arrays.asList(
         AuthenticatingRealmImpl.NAME,
-        AuthorizingRealmImpl.NAME));
+        AuthorizingRealmImpl.NAME)));
     return configuration;
   }
 

@@ -16,6 +16,11 @@
  */
 
 export default {
+  // Preview-themed entries live in
+  // nexus-ui-plugin/src/frontend/src/components/preview/constants/RouteNames.ts
+  // under PREVIEW_* keys (PREVIEW_MALICIOUS_PACKAGES, PREVIEW_PROTECT,
+  // PREVIEW_MALWARERISK) and are merged in by this plugin's routeNames.js
+  // aggregator. Classic entries stay here.
   DIRECTORY: 'browse',
   BROWSE: {
     ROOT: 'browse.browse',
@@ -31,19 +36,25 @@ export default {
     LIST: 'browse.upload.list',
     EDIT: 'browse.upload.edit',
   },
+  TRASH: {
+    ROOT: 'browse.trash',
+    TITLE: 'Trash',
+  },
   TAGS: {
     ROOT: 'browse.tags',
     TITLE: 'Tags',
   },
   MALWARERISK: {
     ROOT: 'browse.malwarerisk',
-    TITLE: 'Malicious Risk',
+    TITLE: 'Malicious Packages',
   },
   SEARCH: {
     ROOT: 'browse.search',
     TITLE: 'Search',
+    UNIFIED: 'browse.search.unified',
     GENERIC: 'browse.search.generic',
     CUSTOM: 'browse.search.custom',
+    ALPINE: 'browse.search.alpine',
     APT: 'browse.search.apt',
     CARGO: 'browse.search.cargo',
     COCOAPODS: 'browse.search.cocoapods',
@@ -58,11 +69,14 @@ export default {
     MAVEN: 'browse.search.maven',
     NPM: 'browse.search.npm',
     NUGET: 'browse.search.nuget',
+    OPENVSX: 'browse.search.openvsx',
     P2: 'browse.search.p2',
     PYPI: 'browse.search.pypi',
+    PUB: 'browse.search.pub',
     R: 'browse.search.r',
     RAW: 'browse.search.raw',
     RUBYGEMS: 'browse.search.rubygems',
+    ANSIBLEGALAXY: 'browse.search.ansiblegalaxy',
     TERRAFORM: 'browse.search.terraform',
     YUM: 'browse.search.yum',
     SWIFT: 'browse.search.swift',

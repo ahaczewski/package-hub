@@ -18,24 +18,23 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.mime.MimeSupport;
 import org.sonatype.nexus.webresources.UrlWebResource;
 import org.sonatype.nexus.webresources.WebResource;
 import org.sonatype.nexus.webresources.WebResourceBundle;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 @Component
-@Singleton
 public class PublicFilesWebResourceBundle
-    extends ComponentSupport
     implements WebResourceBundle
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final List<String> FILES =
       Arrays.asList("apple-touch-icon.png", "browserconfig.xml", "favicon.ico", "favicon-16x16.png",
           "favicon-32x32.png", "mstile-144x144.png", "mstile-150x150.png", "mstile-310x310.png", "mstile-70x70.png",
@@ -44,9 +43,9 @@ public class PublicFilesWebResourceBundle
 
   private final MimeSupport mimeSupport;
 
-  @Inject
+  @Autowired
   public PublicFilesWebResourceBundle(final MimeSupport mimeSupport) {
-    this.mimeSupport = checkNotNull(mimeSupport);
+    this.mimeSupport = requireNonNull(mimeSupport);
   }
 
   @Override

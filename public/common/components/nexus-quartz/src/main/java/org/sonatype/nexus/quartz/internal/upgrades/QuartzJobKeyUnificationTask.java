@@ -26,6 +26,8 @@ import org.sonatype.nexus.quartz.internal.task.QuartzTaskInfo;
 import org.sonatype.nexus.scheduling.Cancelable;
 import org.sonatype.nexus.scheduling.CancelableHelper;
 import org.sonatype.nexus.scheduling.ExternalTaskState;
+import org.sonatype.nexus.scheduling.TaskConfiguration;
+import org.sonatype.nexus.scheduling.TaskDescriptor;
 import org.sonatype.nexus.scheduling.TaskInfo;
 import org.sonatype.nexus.scheduling.TaskScheduler;
 import org.sonatype.nexus.scheduling.TaskState;
@@ -36,7 +38,7 @@ import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Unifies Task Configuration ID with Quartz Job Key for optimal task lookup performance.
@@ -65,9 +67,9 @@ public class QuartzJobKeyUnificationTask
       @Value("${nexus.quartz.jobkey.unification.check.interval:30s}") final Duration checkInterval)
   {
     super(heartbeatManager);
-    this.taskScheduler = checkNotNull(taskScheduler);
-    this.waitTimeout = checkNotNull(waitTimeout);
-    this.checkInterval = checkNotNull(checkInterval);
+    this.taskScheduler = requireNonNull(taskScheduler);
+    this.waitTimeout = requireNonNull(waitTimeout);
+    this.checkInterval = requireNonNull(checkInterval);
   }
 
   @Override
@@ -80,23 +82,26 @@ public class QuartzJobKeyUnificationTask
     Instant startTime = Instant.now();
     Instant deadline = startTime.plus(waitTimeout);
 
-    int notMigrated;
-    boolean oldNodesRunning = true;
-
     log.info("Starting job key unification with timeout of {}", formatDuration(waitTimeout));
 
     // Keep migrating while: (1) tasks need migration OR (2) old nodes running (might create new tasks)
-    while ((notMigrated = migrateNonRunningTasks()) > 0 ||
-        (oldNodesRunning = oldNodesRunning())) {
+    while (true) {
+      int notMigrated = migrateNonRunningTasks();
+      boolean oldNodesRunning = oldNodesRunning();
+
+      if (notMigrated == 0 && !oldNodesRunning) {
+        break;
+      }
+
       CancelableHelper.checkCancellation();
 
-      // Check timeout
-      if (Instant.now().isAfter(deadline)) {
+      Instant now = Instant.now();
+      if (now.isAfter(deadline)) {
         throw new IllegalStateException(buildTimeoutMessage(notMigrated, oldNodesRunning));
       }
 
-      Duration elapsed = Duration.between(startTime, Instant.now());
-      Duration remaining = Duration.between(Instant.now(), deadline);
+      Duration elapsed = Duration.between(startTime, now);
+      Duration remaining = Duration.between(now, deadline);
 
       if (notMigrated > 0) {
         log.info("{} tasks still need migration, waiting {} (elapsed: {}, remaining: {})",
@@ -115,17 +120,17 @@ public class QuartzJobKeyUnificationTask
   }
 
   private String buildTimeoutMessage(final int notMigrated, final boolean oldNodesRunning) {
-    StringBuilder message = new StringBuilder("Timeout reached after " + formatDuration(waitTimeout) + ". ");
+    StringBuilder message = new StringBuilder("Timeout reached after " + formatDuration(waitTimeout) + ".");
 
     if (notMigrated > 0) {
-      message.append(notMigrated).append(" tasks still need migration (running or blocked). ");
+      message.append(" ").append(notMigrated).append(" tasks still need migration (running or blocked).");
     }
 
     if (oldNodesRunning) {
-      message.append("Old nodes still running in cluster. ");
+      message.append(" Old nodes still running in cluster.");
     }
 
-    message.append("Task will retry on next node startup.");
+    message.append(" Task will retry on next node startup.");
 
     return message.toString();
   }
@@ -155,9 +160,25 @@ public class QuartzJobKeyUnificationTask
     int failedToRemove = 0;
 
     for (QuartzTaskInfo taskInfo : toBeMigrated) {
+      TaskConfiguration config = taskInfo.getConfiguration();
+
       log.debug("Migrating task '{}' - job key : {} - task configuration id : {}", taskInfo.getName(),
           taskInfo.getJobKey(),
-          taskInfo.getConfiguration().getId());
+          config.getId());
+
+      // Check if the task descriptor still exists (NEXUS-50585)
+      // Tasks with removed/deprecated type IDs (e.g., "db.backup" after OrientDB removal) should be skipped
+      TaskDescriptor descriptor = taskScheduler.getTaskFactory().findDescriptor(config.getTypeId());
+      if (descriptor == null) {
+        log.warn("Skipping migration of task '{}' with type '{}' - descriptor not found (likely removed/deprecated). "
+            + "Removing task from database.", taskInfo.getName(), config.getTypeId());
+        if (!taskInfo.remove()) {
+          log.warn("Unable to remove orphaned task '{}' with missing descriptor type '{}'",
+              taskInfo.getName(), config.getTypeId());
+          failedToRemove++;
+        }
+        continue;
+      }
 
       // cleans up memory and DB references, also emits JobDeletedEvent so other nodes update their caches
       if (!taskInfo.remove()) {
@@ -168,7 +189,7 @@ public class QuartzJobKeyUnificationTask
       }
       // recreate the task, which will create it with unified job key and emits JobCreatedEvent so other nodes update
       // their caches
-      TaskInfo migrated = taskScheduler.scheduleTask(taskInfo.getConfiguration(), taskInfo.getSchedule());
+      TaskInfo migrated = taskScheduler.scheduleTask(config, taskInfo.getSchedule());
       log.debug("Migrated task '{}' to unified id {}", taskInfo.getName(), migrated.getId());
     }
 

@@ -12,6 +12,7 @@
  */
 package org.sonatype.nexus.datastore.mybatis;
 
+import java.util.List;
 import java.util.function.Supplier;
 
 import org.sonatype.nexus.crypto.secrets.Secret;
@@ -21,7 +22,7 @@ import org.sonatype.nexus.crypto.secrets.SecretsFactory;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.module.SimpleModule;
-import com.google.common.collect.ImmutableList;
+import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import org.apache.ibatis.type.TypeHandler;
 
 /**
@@ -39,7 +40,8 @@ public class AbstractJsonWithSecretsTypeHandler<T>
   protected AbstractJsonWithSecretsTypeHandler(final SecretsFactory secretsFactory) {
     mapper.get()
         .setAnnotationIntrospector(new OverrideIgnoreTypeIntrospector(
-            ImmutableList.of(Secret.class)))
+            List.of(Secret.class)))
+        .registerModule(new Jdk8Module())
         .registerModule(new SimpleModule()
             .addSerializer(
                 Secret.class,

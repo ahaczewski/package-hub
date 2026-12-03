@@ -14,10 +14,8 @@ package org.sonatype.nexus.datastore.h2;
 
 import java.io.File;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.nexus.common.app.ApplicationDirectories;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.sonatype.nexus.bootstrap.entrypoint.configuration.ApplicationDirectories;
 import org.sonatype.nexus.common.app.ManagedLifecycle;
 import org.sonatype.nexus.common.event.EventAware;
 import org.sonatype.nexus.common.node.NodeAccess;
@@ -27,7 +25,7 @@ import org.sonatype.nexus.common.stateguard.StateGuardLifecycleSupport;
 import org.h2.tools.Server;
 import org.springframework.beans.factory.annotation.Value;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.app.ManagedLifecycle.Phase.TASKS;
 import static org.sonatype.nexus.common.stateguard.StateGuardLifecycleSupport.State.STARTED;
 import org.springframework.stereotype.Component;
@@ -38,7 +36,6 @@ import org.springframework.stereotype.Component;
  * @since 3.27
  */
 @Component
-@Singleton
 @ManagedLifecycle(phase = TASKS)
 public class H2WebConsole
     extends StateGuardLifecycleSupport
@@ -52,14 +49,14 @@ public class H2WebConsole
 
   private Server h2Server;
 
-  @Inject
+  @Autowired
   public H2WebConsole(
       final ApplicationDirectories applicationDirectories,
       @Value("${nexus.h2.httpListenerEnabled:false}") final boolean httpListenerEnabled,
       @Value("${nexus.h2.httpListenerPort:8082}") final int httpListenerPort,
       final NodeAccess nodeAccess)
   {
-    checkNotNull(applicationDirectories);
+    requireNonNull(applicationDirectories);
     this.httpListenerEnabled = httpListenerEnabled;
     this.httpListenerPort = httpListenerPort;
     databasesDir = applicationDirectories.getWorkDirectory("db", false);

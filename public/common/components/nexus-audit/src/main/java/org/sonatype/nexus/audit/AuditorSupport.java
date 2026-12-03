@@ -15,16 +15,18 @@ package org.sonatype.nexus.audit;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Provider;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.event.EventHelper;
 import org.sonatype.nexus.common.text.Strings2;
 
-import com.google.common.base.Joiner;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import static com.google.common.base.Preconditions.checkState;
 
@@ -34,8 +36,9 @@ import static com.google.common.base.Preconditions.checkState;
  * @since 3.1
  */
 public abstract class AuditorSupport
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   /**
    * Context value to use for global/system audit data when there is nothing more specific to use.
    */
@@ -44,42 +47,42 @@ public abstract class AuditorSupport
   /**
    * Common type for created events.
    */
-  protected static final String CREATED_TYPE = "created";
+  public static final String CREATED_TYPE = "created";
 
   /**
    * Common type for updated events.
    */
-  protected static final String UPDATED_TYPE = "updated";
+  public static final String UPDATED_TYPE = "updated";
 
   /**
    * Common type for deleted events.
    */
-  protected static final String DELETED_TYPE = "deleted";
+  public static final String DELETED_TYPE = "deleted";
 
   /**
-   * Common type for deleted events.
+   * Common type for restored (un-trashed) events.
    */
-  protected static final String PURGE_TYPE = "purged";
+  public static final String RESTORED_TYPE = "restored";
+
+  /**
+   * Common type for purged events.
+   */
+  public static final String PURGE_TYPE = "purged";
 
   /**
    * Common type for changed events.
    */
   protected static final String CHANGED_TYPE = "changed";
 
-  /**
-   * Helper to join a list into a string for attributes.
-   */
-  private static final Joiner LIST_JOINER = Joiner.on(", ").skipNulls();
-
-  private Provider<AuditRecorder> auditRecorder;
+  private AuditRecorder auditRecorder;
 
   /**
    * Mapping of class to simple type names for auditing.
    */
   private Map<Class, String> typeLookup = new HashMap<>();
 
-  @Inject
-  public void setAuditRecorder(final Provider<AuditRecorder> auditRecorder) {
+  @Autowired
+  public void setAuditRecorder(final AuditRecorder auditRecorder) {
     this.auditRecorder = auditRecorder;
   }
 
@@ -105,7 +108,7 @@ public abstract class AuditorSupport
 
   private AuditRecorder recorder() {
     checkState(auditRecorder != null, "Missing audit-recorder");
-    return auditRecorder.get();
+    return auditRecorder;
   }
 
   /**
@@ -145,6 +148,9 @@ public abstract class AuditorSupport
     if (value == null) {
       return null;
     }
-    return LIST_JOINER.join(value);
+    return StreamSupport.stream(((Iterable<?>) value).spliterator(), false)
+        .filter(Objects::nonNull)
+        .map(String::valueOf)
+        .collect(Collectors.joining(", "));
   }
 }

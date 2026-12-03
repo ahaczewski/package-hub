@@ -14,8 +14,13 @@
  * of Sonatype, Inc. Apache Maven is a trademark of the Apache Software Foundation. M2eclipse is a trademark of the
  * Eclipse Foundation. All other trademarks are the property of their respective owners.
  */
+
 import {assign, createMachine} from "xstate";
 
+/**
+ * @deprecated Classic UI only; unreachable from the Preview UI. Left on XState v4 semantics
+ * pending Classic UI deletion (NEXUS-55299) ahead of the XState v5 upgrade (NEXUS-51654).
+ */
 export default createMachine({
   id: 'CEHardLimitAlertsMachine',
   initial: 'loaded',
@@ -49,15 +54,19 @@ export default createMachine({
       loadError: () => null
     }),
 
-    handleDismiss: (context, event) => {
-      const {banner} = event;
-      if (banner === 'under_end_grace') {
-        const expires = new Date();
-        expires.setMonth(expires.getMonth() + 6);
-        document.cookie = `${banner}=dismissed; expires=${expires.toUTCString()}; path=/`;
+    handleDismiss: assign({
+      dismissedBanners: (context, event) => {
+        const {banner} = event;
+        // Side effect: set cookie for under_end_grace dismissal
+        if (banner === 'under_end_grace') {
+          const expires = new Date();
+          expires.setMonth(expires.getMonth() + 6);
+          const secureFlag = window.location.protocol === 'https:' ? '; Secure' : '';
+          document.cookie = `${banner}=dismissed; expires=${expires.toUTCString()}; path=/; SameSite=Lax${secureFlag}`;
+        }
+        // Return new array immutably (XState best practice)
+        return [...(context.dismissedBanners || []), banner];
       }
-      context.dismissedBanners = context.dismissedBanners || [];
-      context.dismissedBanners.push(banner);
-    }
+    })
   }
 });

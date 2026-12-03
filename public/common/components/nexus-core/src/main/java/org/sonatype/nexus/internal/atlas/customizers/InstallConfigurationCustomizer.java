@@ -17,11 +17,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
-import org.sonatype.nexus.common.app.ApplicationDirectories;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.sonatype.nexus.bootstrap.entrypoint.configuration.ApplicationDirectories;
 import org.sonatype.nexus.common.property.PropertiesFile;
 import org.sonatype.nexus.supportzip.FileContentSourceSupport;
 import org.sonatype.nexus.supportzip.SanitizedXmlSourceSupport;
@@ -30,8 +27,10 @@ import org.sonatype.nexus.supportzip.SupportBundle.ContentSource.Priority;
 import org.sonatype.nexus.supportzip.SupportBundleCustomizer;
 
 import org.apache.commons.io.IOUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Arrays.stream;
 import static org.sonatype.nexus.common.jdbc.JdbcUrlRedactor.redactPassword;
@@ -47,11 +46,11 @@ import org.springframework.stereotype.Component;
  * @since 3.0
  */
 @Component
-@Singleton
 public class InstallConfigurationCustomizer
-    extends ComponentSupport
     implements SupportBundleCustomizer
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final String INSTALL_ETC = "install/etc";
 
   private static final String WORK_ETC = "work/etc";
@@ -60,9 +59,9 @@ public class InstallConfigurationCustomizer
 
   private final String NEXUS_PROPERTIES = "nexus.properties";
 
-  @Inject
+  @Autowired
   public InstallConfigurationCustomizer(final ApplicationDirectories applicationDirectories) {
-    this.applicationDirectories = checkNotNull(applicationDirectories);
+    this.applicationDirectories = requireNonNull(applicationDirectories);
   }
 
   @Override
@@ -155,7 +154,7 @@ public class InstallConfigurationCustomizer
         final Priority priority) throws IOException
     {
       super(type, path, file, priority,
-          IOUtils.toString(checkNotNull(SanitizedJettyFileSource.class.getResourceAsStream("jetty-stylesheet.xml")),
+          IOUtils.toString(requireNonNull(SanitizedJettyFileSource.class.getResourceAsStream("jetty-stylesheet.xml")),
               UTF_8));
     }
   }

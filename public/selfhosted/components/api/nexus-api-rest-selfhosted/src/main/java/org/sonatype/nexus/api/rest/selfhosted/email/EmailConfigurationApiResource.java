@@ -12,35 +12,36 @@
  */
 package org.sonatype.nexus.api.rest.selfhosted.email;
 
-import jakarta.inject.Inject;
-import javax.mail.internet.AddressException;
-import javax.validation.Valid;
-import javax.validation.constraints.NotNull;
-import javax.ws.rs.DELETE;
-import javax.ws.rs.GET;
-import javax.ws.rs.POST;
-import javax.ws.rs.PUT;
-import javax.ws.rs.Path;
-import javax.ws.rs.Produces;
-
 import org.sonatype.nexus.api.rest.selfhosted.email.model.ApiEmailConfiguration;
 import org.sonatype.nexus.api.rest.selfhosted.email.model.ApiEmailValidation;
 import org.sonatype.nexus.common.text.Strings2;
 import org.sonatype.nexus.email.EmailConfiguration;
 import org.sonatype.nexus.email.EmailManager;
 import org.sonatype.nexus.rest.Resource;
-import org.sonatype.nexus.rest.WebApplicationMessageException;
 import org.sonatype.nexus.validation.Validate;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.Response;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.mail.EmailException;
+import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.apache.commons.mail2.core.EmailException;
 import org.apache.shiro.authz.annotation.RequiresAuthentication;
 import org.apache.shiro.authz.annotation.RequiresPermissions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 
-import static javax.ws.rs.core.MediaType.APPLICATION_JSON;
-import static javax.ws.rs.core.Response.Status.BAD_REQUEST;
+import static jakarta.ws.rs.core.MediaType.APPLICATION_JSON;
+import static jakarta.ws.rs.core.Response.Status.BAD_REQUEST;
 
 @Produces(APPLICATION_JSON)
 public class EmailConfigurationApiResource
@@ -50,17 +51,20 @@ public class EmailConfigurationApiResource
 
   private final EmailManager emailManager;
 
-  @Inject
-  public EmailConfigurationApiResource(EmailManager emailManager) {
+  @Autowired
+  public EmailConfigurationApiResource(final EmailManager emailManager) {
     this.emailManager = emailManager;
   }
 
+  @Override
   @GET
   @RequiresPermissions("nexus:settings:read")
   public ApiEmailConfiguration getEmailConfiguration() {
     return convert(emailManager.getConfiguration());
   }
 
+  @Consumes(APPLICATION_JSON)
+  @Override
   @PUT
   @RequiresAuthentication
   @Validate
@@ -69,33 +73,46 @@ public class EmailConfigurationApiResource
     emailManager.setConfiguration(convert(apiEmailConfiguration), apiEmailConfiguration.getPassword());
   }
 
+  @Override
   @POST
   @Path("/verify")
   @RequiresAuthentication
   @RequiresPermissions("nexus:settings:update")
-  public ApiEmailValidation testEmailConfiguration(@NotNull String verificationAddress) {
+  @Validate
+  public Response testEmailConfiguration(@Valid @NotNull @Email final String verificationAddress) {
     EmailConfiguration emailConfiguration = emailManager.getConfiguration();
 
     if (emailConfiguration == null) {
-      return new ApiEmailValidation(false, "Email Settings are not yet configured");
+      return Response.status(BAD_REQUEST)
+          .entity(new ApiEmailValidation(false, "Email Settings are not yet configured"))
+          .type(APPLICATION_JSON)
+          .build();
     }
 
     try {
       emailManager.sendVerification(emailConfiguration, verificationAddress);
-      return new ApiEmailValidation(true);
+      return Response.ok(new ApiEmailValidation(true), APPLICATION_JSON)
+          .build();
     }
     catch (EmailException e) {
-      log.debug("Unable to send verification", e);
-      String exceptionMessage = e.getMessage().replace(e.getCause().getClass().getName() + ": ", "");
-      if (e.getCause() instanceof AddressException) {
-        throw new WebApplicationMessageException(BAD_REQUEST, '"' + exceptionMessage + '"', APPLICATION_JSON);
+      log.warn("Unable to send verification", e);
+      Throwable rootCause = ExceptionUtils.getRootCause(e);
+      if (rootCause == null) {
+        rootCause = e;
       }
-      else {
-        return new ApiEmailValidation(false, exceptionMessage);
-      }
+      String rawMessage = rootCause.getMessage();
+      String exceptionMessage = rawMessage != null
+          ? rawMessage.replace(rootCause.getClass().getName() + ": ", "")
+          : rootCause.getClass().getSimpleName();
+
+      return Response.status(BAD_REQUEST)
+          .entity(new ApiEmailValidation(false, exceptionMessage))
+          .type(APPLICATION_JSON)
+          .build();
     }
   }
 
+  @Override
   @DELETE
   @RequiresAuthentication
   @RequiresPermissions("nexus:settings:update")
@@ -103,7 +120,7 @@ public class EmailConfigurationApiResource
     emailManager.setConfiguration(emailManager.newConfiguration(), Strings2.EMPTY);
   }
 
-  private EmailConfiguration convert(ApiEmailConfiguration apiEmailConfiguration) {
+  private EmailConfiguration convert(final ApiEmailConfiguration apiEmailConfiguration) {
 
     EmailConfiguration emailConfiguration = emailManager.newConfiguration();
     emailConfiguration.setEnabled(apiEmailConfiguration.isEnabled());
@@ -127,7 +144,7 @@ public class EmailConfigurationApiResource
     return emailConfiguration;
   }
 
-  private ApiEmailConfiguration convert(EmailConfiguration emailConfiguration) {
+  private ApiEmailConfiguration convert(final EmailConfiguration emailConfiguration) {
     if (emailConfiguration == null) {
       return new ApiEmailConfiguration();
     }

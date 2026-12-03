@@ -15,11 +15,8 @@ package org.sonatype.nexus.internal.app;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.i18n.I18N;
-import org.sonatype.goodies.i18n.MessageBundle;
+import org.sonatype.nexus.common.i18n.I18N;
+import org.sonatype.nexus.common.i18n.MessageBundle;
 import org.sonatype.nexus.capability.CapabilityDescriptorSupport;
 import org.sonatype.nexus.capability.CapabilityType;
 import org.sonatype.nexus.capability.Tag;
@@ -27,8 +24,6 @@ import org.sonatype.nexus.capability.Taggable;
 import org.sonatype.nexus.common.upgrade.AvailabilityVersion;
 import org.sonatype.nexus.formfields.FormField;
 import org.sonatype.nexus.formfields.UrlFormField;
-
-import com.google.common.collect.ImmutableList;
 
 import static org.sonatype.nexus.capability.Tag.categoryTag;
 import static org.sonatype.nexus.capability.Tag.tags;
@@ -43,7 +38,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 @AvailabilityVersion(from = "1.0")
 @Component
 @Qualifier(BaseUrlCapabilityDescriptor.TYPE_ID)
-@Singleton
 public class BaseUrlCapabilityDescriptor
     extends CapabilityDescriptorSupport<BaseUrlCapabilityConfiguration>
     implements Taggable
@@ -70,7 +64,7 @@ public class BaseUrlCapabilityDescriptor
   private final List<FormField> formFields;
 
   public BaseUrlCapabilityDescriptor() {
-    this.formFields = ImmutableList.of(
+    this.formFields = List.of(
         (FormField) new UrlFormField(
             BaseUrlCapabilityConfiguration.URL,
             messages.urlLabel(),

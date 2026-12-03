@@ -12,15 +12,25 @@
  */
 package org.sonatype.nexus.api.rest.common.blobstore.s3.model;
 
-import javax.validation.Valid;
-import javax.validation.constraints.NotNull;
-
 import org.sonatype.nexus.api.rest.common.blobstore.model.BlobStoreApiSoftQuota;
+import org.sonatype.nexus.api.rest.common.blobstore.s3.model.S3BlobStoreApiGlobalDistributionType.S3BlobStoreApiGlobalDistribution;
+import org.sonatype.nexus.swagger.EditionVisibility;
+import org.sonatype.nexus.validation.constraint.NamePatternConstants;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonFilter;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import io.swagger.annotations.ApiModelProperty;
+import com.fasterxml.jackson.annotation.JsonSubTypes;
+import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import io.swagger.v3.oas.annotations.media.DiscriminatorMapping;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.annotation.Nullable;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 
+import static org.sonatype.nexus.api.rest.common.blobstore.s3.model.S3BlobStoreApiGlobalDistributionType.STR_CLOUDFRONT;
+import static org.sonatype.nexus.api.rest.common.blobstore.s3.model.S3BlobStoreApiGlobalDistributionType.STR_TRANSFER_ACCELERATION;
 import static org.sonatype.nexus.blobstore.s3.internal.S3BlobStore.TYPE;
 
 /**
@@ -28,29 +38,46 @@ import static org.sonatype.nexus.blobstore.s3.internal.S3BlobStore.TYPE;
  *
  * @since 3.20
  */
+@JsonFilter(EditionVisibility.NAME)
 public class S3BlobStoreApiModel
 {
   @NotNull
-  @ApiModelProperty(value = "The name of the S3 blob store.", example = "s3", required = true)
+  @Pattern(regexp = NamePatternConstants.REGEX, message = NamePatternConstants.MESSAGE)
+  @Schema(description = "The name of the S3 blob store.", example = "s3", requiredMode = Schema.RequiredMode.REQUIRED)
   private String name;
 
-  @ApiModelProperty("Settings to control the soft quota.")
+  @Schema(description = "Settings to control the soft quota.")
   private final BlobStoreApiSoftQuota softQuota;
 
   @Valid
   @NotNull
-  @ApiModelProperty("The S3 specific configuration details for the S3 object that'll contain the blob store.")
+  @Schema(description = "The S3 specific configuration details for the S3 object that'll contain the blob store.")
   private final S3BlobStoreApiBucketConfiguration bucketConfiguration;
+
+  @EditionVisibility(community = false, pro = false, proPlus = false, note = "Enterprise feature")
+  @Valid
+  @Schema(description = "Global distribution content distribution configuration. (Enterprise only)",
+      oneOf = {S3BlobStoreApiCloudFront.class, S3BlobStoreApiTransferAcceleration.class},
+      discriminatorProperty = "type",
+      discriminatorMapping = {@DiscriminatorMapping(value = STR_CLOUDFRONT, schema = S3BlobStoreApiCloudFront.class),
+          @DiscriminatorMapping(value = STR_TRANSFER_ACCELERATION, schema = S3BlobStoreApiTransferAcceleration.class)})
+  @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.EXISTING_PROPERTY, property = "type",
+      visible = true)
+  @JsonSubTypes(value = {@JsonSubTypes.Type(value = S3BlobStoreApiCloudFront.class, name = STR_CLOUDFRONT),
+      @JsonSubTypes.Type(value = S3BlobStoreApiTransferAcceleration.class, name = STR_TRANSFER_ACCELERATION),})
+  private S3BlobStoreApiGlobalDistribution globalDistribution;
 
   @JsonCreator
   public S3BlobStoreApiModel(
       @JsonProperty("name") final String name,
       @JsonProperty("softQuota") final BlobStoreApiSoftQuota softQuota,
-      @JsonProperty("bucketConfiguration") final S3BlobStoreApiBucketConfiguration bucketConfiguration)
+      @JsonProperty("bucketConfiguration") final S3BlobStoreApiBucketConfiguration bucketConfiguration,
+      @JsonProperty("globalDistribution") @Nullable final S3BlobStoreApiGlobalDistribution globalDistribution)
   {
     this.name = name;
     this.softQuota = softQuota;
     this.bucketConfiguration = bucketConfiguration;
+    this.globalDistribution = globalDistribution;
   }
 
   public String getName() {
@@ -65,9 +92,17 @@ public class S3BlobStoreApiModel
     return bucketConfiguration;
   }
 
-  @ApiModelProperty(value = "The blob store type.", readOnly = true, example = TYPE)
+  @Nullable
+  public S3BlobStoreApiGlobalDistribution getGlobalDistribution() {
+    return globalDistribution;
+  }
+
+  public void setGlobalDistribution(@Nullable final S3BlobStoreApiGlobalDistribution globalDistribution) {
+    this.globalDistribution = globalDistribution;
+  }
+
+  @Schema(description = "The blob store type.", example = TYPE)
   public String getType() {
     return TYPE;
   }
-
 }

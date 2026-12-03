@@ -12,7 +12,6 @@
  */
 package org.sonatype.nexus.internal.capability;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.capability.CapabilityContextAware;
 import org.sonatype.nexus.capability.Condition;
 import org.sonatype.nexus.capability.ConditionEvent;
@@ -21,9 +20,11 @@ import org.sonatype.nexus.common.event.EventManager;
 
 import com.google.common.eventbus.AllowConcurrentEvents;
 import com.google.common.eventbus.Subscribe;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Handles capability activation by reacting capability activation condition being satisfied/unsatisfied.
@@ -31,8 +32,8 @@ import static com.google.common.base.Preconditions.checkNotNull;
  * @since capabilities 2.0
  */
 public class ActivationConditionHandler
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
 
   private final EventManager eventManager;
 
@@ -42,15 +43,19 @@ public class ActivationConditionHandler
 
   private Condition activationCondition;
 
-  @Inject
+  private Condition capabilityActivationCondition;
+
+  private Condition nexusActiveCondition;
+
+  @Autowired
   public ActivationConditionHandler(
       final EventManager eventManager,
       final Conditions conditions,
       final DefaultCapabilityReference reference)
   {
-    this.eventManager = checkNotNull(eventManager);
-    this.conditions = checkNotNull(conditions);
-    this.reference = checkNotNull(reference);
+    this.eventManager = requireNonNull(eventManager);
+    this.conditions = requireNonNull(conditions);
+    this.reference = requireNonNull(reference);
   }
 
   boolean isConditionSatisfied() {
@@ -63,6 +68,14 @@ public class ActivationConditionHandler
     if (event.getCondition() == activationCondition) {
       reference.activate();
     }
+    else if (reference.hasFailure() && isRecoveryTrigger(event.getCondition())) {
+      reference.resetFailure();
+    }
+  }
+
+  private boolean isRecoveryTrigger(final Condition condition) {
+    return (capabilityActivationCondition != null && condition == capabilityActivationCondition)
+        || (nexusActiveCondition != null && condition == nexusActiveCondition);
   }
 
   @AllowConcurrentEvents
@@ -76,14 +89,15 @@ public class ActivationConditionHandler
   ActivationConditionHandler bind() {
     if (activationCondition == null) {
       try {
-        Condition capabilityActivationCondition = reference.capability().activationCondition();
+        capabilityActivationCondition = reference.capability().activationCondition();
         if (capabilityActivationCondition == null) {
           capabilityActivationCondition = conditions.always("Capability has no activation condition");
         }
+        nexusActiveCondition = conditions.nexus().active();
         activationCondition = conditions.logical()
             .and(
                 capabilityActivationCondition,
-                conditions.nexus().active(),
+                nexusActiveCondition,
                 conditions.capabilities().capabilityHasNoFailures(),
                 conditions.capabilities().capabilityHasNoDuplicates());
         if (activationCondition instanceof CapabilityContextAware) {
@@ -91,6 +105,8 @@ public class ActivationConditionHandler
         }
       }
       catch (Exception e) {
+        capabilityActivationCondition = null;
+        nexusActiveCondition = null;
         activationCondition = conditions.never("Failed to determine activation condition");
         log.error(
             "Could not get activation condition from capability {} ({}). Considering it as non activatable",
@@ -107,6 +123,8 @@ public class ActivationConditionHandler
       eventManager.unregister(this);
       activationCondition.release();
       activationCondition = null;
+      capabilityActivationCondition = null;
+      nexusActiveCondition = null;
     }
     return this;
   }

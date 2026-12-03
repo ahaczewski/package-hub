@@ -22,6 +22,9 @@ import java.util.Set;
  */
 public class UserSearchCriteria
 {
+  // https://sonatype.atlassian.net/browse/NEXUS-44226?focusedCommentId=826355
+  public static final int FALL_BACK_USER_LIMIT_TO_AVOID_OOM = 1000;
+
   private String userId;
 
   private Set<String> oneOfRoleIds = new HashSet<>();
@@ -31,6 +34,8 @@ public class UserSearchCriteria
   private String email;
 
   private Integer limit;
+
+  private Integer offset;
 
   public UserSearchCriteria() {
   }
@@ -83,5 +88,13 @@ public class UserSearchCriteria
 
   public void setLimit(final Integer limit) {
     this.limit = limit;
+  }
+
+  public Integer getOffset() {
+    return offset;
+  }
+
+  public void setOffset(final Integer offset) {
+    this.offset = offset;
   }
 }

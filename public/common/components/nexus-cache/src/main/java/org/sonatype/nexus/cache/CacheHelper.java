@@ -18,36 +18,34 @@ import javax.cache.CacheManager;
 import javax.cache.configuration.Factory;
 import javax.cache.configuration.MutableConfiguration;
 import javax.cache.expiry.ExpiryPolicy;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.inject.Provider;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
-
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * @since 3.6
  */
 @SuppressWarnings("rawtypes")
 @Component
-@Singleton
 public class CacheHelper
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final Provider<CacheManager> cacheManagerProvider;
 
   private final Provider<CacheBuilder> cacheBuilderProvider;
 
-  @Inject
+  @Autowired
   public CacheHelper(
       final Provider<CacheManager> cacheManagerProvider,
       final Provider<CacheBuilder> cacheBuilderProvider)
   {
-    this.cacheManagerProvider = checkNotNull(cacheManagerProvider);
-    this.cacheBuilderProvider = checkNotNull(cacheBuilderProvider);
+    this.cacheManagerProvider = requireNonNull(cacheManagerProvider);
+    this.cacheBuilderProvider = requireNonNull(cacheBuilderProvider);
   }
 
   private CacheManager manager() {
@@ -63,8 +61,8 @@ public class CacheHelper
       final String name,
       final MutableConfiguration<K, V> mutableConfiguration)
   {
-    checkNotNull(name);
-    checkNotNull(mutableConfiguration);
+    requireNonNull(name);
+    requireNonNull(mutableConfiguration);
 
     Cache<K, V> cache = manager()
         .getCache(name, mutableConfiguration.getKeyType(), mutableConfiguration.getValueType());
@@ -81,7 +79,7 @@ public class CacheHelper
   }
 
   public synchronized <K, V> Cache<K, V> getOrCreate(final CacheBuilder<K, V> builder) {
-    checkNotNull(builder);
+    requireNonNull(builder);
 
     Cache<K, V> cache = manager().getCache(builder.getName(), builder.getKeyType(), builder.getValueType());
 

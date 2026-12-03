@@ -14,8 +14,6 @@ package org.sonatype.nexus.common.app;
 
 import java.util.Properties;
 
-import org.sonatype.goodies.testsupport.TestSupport;
-
 import org.junit.Before;
 import org.junit.Test;
 
@@ -26,7 +24,6 @@ import static org.hamcrest.Matchers.equalTo;
  * Tests for {@link ApplicationVersionSupport}.
  */
 public class ApplicationVersionSupportTest
-    extends TestSupport
 {
   private ApplicationVersionSupport underTest;
 
@@ -66,5 +63,42 @@ public class ApplicationVersionSupportTest
   @Test
   public void testGetVersion_missing() {
     assertThat(underTest.getVersion(), equalTo(ApplicationVersionSupport.UNKNOWN));
+  }
+
+  @Test
+  public void isAnyProEdition_trueForProFamilyEditions() {
+    assertThat(versionReporting("PRO").isAnyProEdition(), equalTo(true));
+    assertThat(versionReporting("PROPLUS").isAnyProEdition(), equalTo(true));
+    assertThat(versionReporting("ENTERPRISE").isAnyProEdition(), equalTo(true));
+  }
+
+  @Test
+  public void isAnyProEdition_falseForNonProEditions() {
+    assertThat(versionReporting("COMMUNITY").isAnyProEdition(), equalTo(false));
+    assertThat(versionReporting("CORE").isAnyProEdition(), equalTo(false));
+    assertThat(versionReporting("UNKNOWN").isAnyProEdition(), equalTo(false));
+  }
+
+  @Test
+  public void isCommunityEdition_trueOnlyForCommunity() {
+    assertThat(versionReporting("COMMUNITY").isCommunityEdition(), equalTo(true));
+    assertThat(versionReporting("PRO").isCommunityEdition(), equalTo(false));
+    assertThat(versionReporting("CORE").isCommunityEdition(), equalTo(false));
+    assertThat(versionReporting("UNKNOWN").isCommunityEdition(), equalTo(false));
+  }
+
+  private static ApplicationVersion versionReporting(final String edition) {
+    return new ApplicationVersionSupport()
+    {
+      @Override
+      public Properties getProperties() {
+        return new Properties();
+      }
+
+      @Override
+      public String getEdition() {
+        return edition;
+      }
+    };
   }
 }

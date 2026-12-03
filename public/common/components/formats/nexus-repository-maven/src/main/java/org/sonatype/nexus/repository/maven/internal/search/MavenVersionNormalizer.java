@@ -15,16 +15,15 @@ package org.sonatype.nexus.repository.maven.internal.search;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.text.Strings2;
 import org.sonatype.nexus.repository.maven.internal.Maven2Format;
 import org.sonatype.nexus.repository.search.normalize.VersionNormalizer;
 import org.sonatype.nexus.repository.search.normalize.VersionNumberExpander;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import static org.sonatype.nexus.common.text.Strings2.isBlank;
 import static org.sonatype.nexus.content.maven.internal.search.Maven2ComponentFinder.SNAPSHOT_TIMESTAMP;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Qualifier;
 
@@ -60,11 +59,11 @@ import org.springframework.beans.factory.annotation.Qualifier;
  */
 @Component
 @Qualifier(Maven2Format.NAME)
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class MavenVersionNormalizer
-    extends ComponentSupport
     implements VersionNormalizer
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   // major + minor + patch
   private static final int VERSION_LENGTH = 3;
 
@@ -243,6 +242,19 @@ public class MavenVersionNormalizer
     String v = String.join(".", versionList) + "." + type.getKey();
     if (type != QualifierType.RELEASE) {
       v += "." + qualifier;
+    }
+    else {
+      // NEXUS-53161: Apply deterministic tiebreaker for RELEASE-bucket qualifiers
+      // so that bare/canonical form (blank qualifier) sorts highest on descending sort,
+      // and labelled forms (ga, final, release) sort deterministically among themselves.
+      // Use "~" (ASCII 126, highest printable character) for bare form.
+      // For labelled forms, append the qualifier for determinism.
+      if (isBlank(qualifier)) {
+        v += ".~"; // Bare form sorts highest
+      }
+      else {
+        v += "." + qualifier; // Labelled forms sort below bare, deterministically
+      }
     }
 
     return VersionNumberExpander.expand(v);

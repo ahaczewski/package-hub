@@ -23,11 +23,9 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.Set;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import javax.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.servlet.http.HttpServletRequest;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.common.entity.EntityId;
 import org.sonatype.nexus.common.event.EventManager;
@@ -49,9 +47,10 @@ import org.sonatype.nexus.repository.upload.UnsupportedImportException;
 import org.sonatype.nexus.repository.view.Content;
 import org.sonatype.nexus.rest.ValidationErrorsException;
 
-import org.apache.commons.fileupload.FileUploadException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.lang.String.format;
 import static java.util.stream.Collectors.toList;
 import static org.apache.commons.lang3.StringUtils.prependIfMissing;
@@ -63,11 +62,11 @@ import org.springframework.stereotype.Component;
  * @since 3.24
  */
 @Component
-@Singleton
 public class UploadManagerImpl
-    extends ComponentSupport
     implements UploadManager
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final List<UploadDefinition> uploadDefinitions;
 
   private final Map<String, UploadHandler> uploadHandlers;
@@ -80,7 +79,7 @@ public class UploadManagerImpl
 
   private final EventManager eventManager;
 
-  @Inject
+  @Autowired
   public UploadManagerImpl(
       final List<UploadHandler> uploadHandlersList,
       final UploadComponentMultipartHelper multipartHelper,
@@ -88,17 +87,17 @@ public class UploadManagerImpl
       final EventManager eventManager,
       final Set<ComponentUploadExtension> componentsUploadExtensions)
   {
-    this.uploadHandlers = QualifierUtil.buildQualifierBeanMap(checkNotNull(uploadHandlersList));
+    this.uploadHandlers = QualifierUtil.buildQualifierBeanMap(requireNonNull(uploadHandlersList));
     this.uploadDefinitions = Collections
         .unmodifiableList(uploadHandlers.values()
             .stream()
             .filter(UploadHandler::supportsApiUpload)
             .map(UploadHandler::getDefinition)
             .collect(toList()));
-    this.multipartHelper = checkNotNull(multipartHelper);
-    this.uploadComponentProcessor = checkNotNull(uploadComponentProcessor);
-    this.eventManager = checkNotNull(eventManager);
-    this.componentUploadExtensions = checkNotNull(componentsUploadExtensions);
+    this.multipartHelper = requireNonNull(multipartHelper);
+    this.uploadComponentProcessor = requireNonNull(uploadComponentProcessor);
+    this.eventManager = requireNonNull(eventManager);
+    this.componentUploadExtensions = requireNonNull(componentsUploadExtensions);
   }
 
   @Override
@@ -108,8 +107,8 @@ public class UploadManagerImpl
 
   @Override
   public UploadResponse handle(final Repository repository, final HttpServletRequest request) throws IOException {
-    checkNotNull(repository);
-    checkNotNull(request);
+    requireNonNull(repository);
+    requireNonNull(request);
 
     if (!repository.getConfiguration().isOnline()) {
       throw new ValidationErrorsException("Repository offline");
@@ -152,7 +151,7 @@ public class UploadManagerImpl
 
   @Override
   public UploadDefinition getByFormat(final String format) {
-    checkNotNull(format);
+    requireNonNull(format);
 
     UploadHandler handler = uploadHandlers.get(format);
     return handler != null ? handler.getDefinition() : null;
@@ -196,13 +195,8 @@ public class UploadManagerImpl
   }
 
   private ComponentUpload create(final Repository repository, final HttpServletRequest request) throws IOException {
-    try {
-      BlobStoreMultipartForm multipartForm = multipartHelper.parse(repository, request);
-      return ComponentUploadUtils.createComponentUpload(repository.getFormat().getValue(), multipartForm);
-    }
-    catch (FileUploadException e) {
-      throw new IOException(e);
-    }
+    BlobStoreMultipartForm multipartForm = multipartHelper.parse(repository, request);
+    return ComponentUploadUtils.createComponentUpload(repository.getFormat().getValue(), multipartForm);
   }
 
   private UploadHandler getUploadHandler(final Repository repository) {
@@ -275,7 +269,7 @@ public class UploadManagerImpl
   }
 
   private void logUploadDetails(final ComponentUpload componentUpload, final Repository repository) {
-    if (log.isInfoEnabled()) {
+    if (log.isDebugEnabled()) {
       Map<String, String> componentFields = componentUpload.getFields();
       List<AssetUpload> assetUploads = componentUpload.getAssetUploads();
 
@@ -292,7 +286,7 @@ public class UploadManagerImpl
       for (Entry<String, String> entry : componentFields.entrySet()) {
         sb.append(entry.getKey()).append("=\"").append(entry.getValue()).append("\" ");
       }
-      log.info(sb.toString());
+      log.debug(sb.toString());
 
       for (AssetUpload assetUpload : assetUploads) {
         sb = new StringBuilder();
@@ -301,7 +295,7 @@ public class UploadManagerImpl
         for (Entry<String, String> entry : assetUpload.getFields().entrySet()) {
           sb.append(entry.getKey()).append("=\"").append(entry.getValue()).append("\" ");
         }
-        log.info(sb.toString());
+        log.debug(sb.toString());
       }
     }
   }

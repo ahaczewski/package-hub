@@ -23,16 +23,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.blobstore.BlobStoreUtil;
 import org.sonatype.nexus.common.hash.HashAlgorithm;
 import org.sonatype.nexus.repository.manager.RepositoryManager;
 
 import com.google.common.hash.HashCode;
 
-import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.collect.Iterables.size;
 import static java.util.function.Function.identity;
 import static org.apache.commons.io.FilenameUtils.separatorsToSystem;
@@ -44,15 +41,14 @@ import org.springframework.stereotype.Component;
  * @since 3.15
  */
 @Component
-@Singleton
 public class BlobStoreUtilImpl
     implements BlobStoreUtil
 {
   private final RepositoryManager repositoryManager;
 
-  @Inject
+  @Autowired
   public BlobStoreUtilImpl(@Lazy final RepositoryManager repositoryManager) {
-    this.repositoryManager = checkNotNull(repositoryManager);
+    this.repositoryManager = requireNonNull(repositoryManager);
   }
 
   @Override

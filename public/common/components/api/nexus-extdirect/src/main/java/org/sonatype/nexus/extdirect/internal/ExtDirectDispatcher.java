@@ -14,9 +14,7 @@ package org.sonatype.nexus.extdirect.internal;
 
 import java.lang.reflect.InvocationTargetException;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.app.ManagedLifecycle;
 import org.sonatype.nexus.extdirect.model.Response;
 
@@ -29,7 +27,7 @@ import org.springframework.beans.BeansException;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.app.ManagedLifecycle.Phase.SERVICES;
 import static org.sonatype.nexus.extdirect.model.Responses.success;
 import org.springframework.stereotype.Component;
@@ -39,7 +37,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ManagedLifecycle(phase = SERVICES)
-@Singleton
 public class ExtDirectDispatcher
     extends SsmDispatcher
     implements ApplicationContextAware
@@ -50,9 +47,9 @@ public class ExtDirectDispatcher
 
   private ApplicationContext applicationContext;
 
-  @Inject
+  @Autowired
   public ExtDirectDispatcher(final ExtDirectExceptionHandler exceptionHandler) {
-    this.exceptionHandler = checkNotNull(exceptionHandler);
+    this.exceptionHandler = requireNonNull(exceptionHandler);
   }
 
   @Override

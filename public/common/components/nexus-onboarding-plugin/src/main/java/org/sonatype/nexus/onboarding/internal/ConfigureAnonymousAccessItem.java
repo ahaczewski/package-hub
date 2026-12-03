@@ -12,31 +12,30 @@
  */
 package org.sonatype.nexus.onboarding.internal;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.onboarding.OnboardingItem;
 import org.sonatype.nexus.onboarding.OnboardingItemPriority;
 import org.sonatype.nexus.security.anonymous.AnonymousManager;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
  * @since 3.17
  */
 @Component
-@Singleton
 public class ConfigureAnonymousAccessItem
-    extends ComponentSupport
     implements OnboardingItem
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final AnonymousManager anonymousManager;
 
-  @Inject
+  @Autowired
   public ConfigureAnonymousAccessItem(final AnonymousManager anonymousManager) {
-    this.anonymousManager = checkNotNull(anonymousManager);
+    this.anonymousManager = requireNonNull(anonymousManager);
   }
 
   @Override

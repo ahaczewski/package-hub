@@ -55,6 +55,9 @@ const EXTJS_COLLAPSED_HEIGHT = 115;
 
 export default function MaliciousRiskOnDisk({ toggle, onSizeChanged, className }) {
   const isRiskOnDiskEnabled = ExtJS.state().getValue(MALWARE_RISK_ENABLED);
+  const malwareData = ExtJS.useState(() => ExtJS.state().getValue('nexus.malware.count'));
+  const testOverride = parseInt(localStorage.getItem('SONATYPE_TEST_MALWARE_BANNER') || '0', 10) || 0;
+  const malwareCount = testOverride || (malwareData?.totalCount ?? 0);
   const user = ExtJS.useUser();
   const userIsLogged = user ?? false;
   const showMaliciousRiskOnDisk = userIsLogged && isRiskOnDiskEnabled;
@@ -71,7 +74,7 @@ export default function MaliciousRiskOnDisk({ toggle, onSizeChanged, className }
     return null;
   }
 
-  return <MaliciousRiskOnDiskContent user={user} toggle={toggle} onSizeChanged={onSizeChanged}  />;
+  return <MaliciousRiskOnDiskContent toggle={toggle} onSizeChanged={onSizeChanged} />;
 }
 
 function MaliciousRiskOnDiskContent({ toggle, onSizeChanged, className }) {
@@ -87,19 +90,20 @@ function MaliciousRiskOnDiskContent({ toggle, onSizeChanged, className }) {
   const [state, send] = useMachine(MaliciousRiskOnDiskMachine, {
     devTools: true
   });
-  const maliciousRiskOnDisk = ExtJS.state().getValue('nexus.malware.count');
+  const maliciousRiskOnDisk = ExtJS.useState(() => ExtJS.state().getValue('nexus.malware.count'));
   const closeMalwareBanner = state.matches('close');
   const user = ExtJS.useUser();
 
   const isAdmin = user?.administrator;
-  const isProEdition = ExtJS.isProEdition();
   const isIqServerEnabled = ExtJS.state().getValue(CLM)?.enabled;
   const isMalwareRiskEnabled = ExtJS.state().getValue(MALWARE_RISK_ENABLED);
   const isOnBrowseOrSearch = isPageHashIncluding(['#browse/browse', '#browse/search']);
 
   const isWelcomePage = !window.location.hash || isPageHashIncluding(['#browse/welcome']);
 
-  const riskOnDiskCount = maliciousRiskOnDisk?.totalCount ?? 0;
+  const testOverrideContent = parseInt(localStorage.getItem('SONATYPE_TEST_MALWARE_BANNER') || '0', 10) || 0;
+  const riskOnDiskCount = testOverrideContent || (maliciousRiskOnDisk?.totalCount ?? 0);
+  // Show banner if malware count > 0 (and not dismissed)
   const showWarningAlert = riskOnDiskCount > 0 && !closeMalwareBanner;
   const throttlingStatus = useThrottlingStatus();
 
@@ -126,18 +130,18 @@ function MaliciousRiskOnDiskContent({ toggle, onSizeChanged, className }) {
         <button
             type="button"
             className="nx-collapsible-items__trigger"
-            onClick={onToggleCollapse || undefined}
+            onClick={onToggleCollapse}
             aria-expanded={isExpanded}
         >
-          <div className="risk-on-disk-toggle">
-            <NxFontAwesomeIcon icon={faCaretRight} className={isExpanded ? 'expanded' : ''}/>
-          </div>
           <div className="risk-on-disk-alert-title">
             <NxFontAwesomeIcon icon={faExclamationCircle}/>
             <NxH3>
               <span className="nxrm-malware-components-count-value">{riskOnDiskCount.toLocaleString()}</span>
               {getTitle()}
             </NxH3>
+          </div>
+          <div className="risk-on-disk-toggle">
+            <NxFontAwesomeIcon icon={faCaretRight} className={isExpanded ? 'expanded' : ''}/>
           </div>
         </button>
         {isExpanded && (
@@ -156,9 +160,7 @@ function MaliciousRiskOnDiskContent({ toggle, onSizeChanged, className }) {
                 }
               </NxGrid.Column>
               {isAdmin && <NxButtonBar>
-                <MalwareButton isProEdition={isProEdition}
-                               isMalwareRiskEnabled={isMalwareRiskEnabled}
-                               isIqServerEnabled={isIqServerEnabled}/>
+                <MalwareButton />
               </NxButtonBar>}
             </>
         )}
@@ -199,16 +201,8 @@ function MaliciousRiskOnDiskContent({ toggle, onSizeChanged, className }) {
   }
 }
 
-function MalwareButton({isProEdition, isMalwareRiskEnabled, isIqServerEnabled}) {
-  if (isProEdition && isMalwareRiskEnabled && isIqServerEnabled) {
-    return <a className="nx-btn nx-btn--error" href="#browse/malwarerisk">{VIEW_MALWARE_RISK}</a>;
-  }
-  else if (isProEdition) {
-    return <a className="nx-btn nx-btn--error" href={CONTACT_SONATYPE.URL.PRO}
-              target="_blank">{CONTACT_SONATYPE.TEXT}</a>;
-  }
-  else {
-    return <a className="nx-btn nx-btn--error" href={CONTACT_SONATYPE.URL.OSS}
-              target="_blank">{CONTACT_SONATYPE.TEXT}</a>;
-  }
+function MalwareButton() {
+  const isPreview = typeof window !== 'undefined' && window.location.hash.startsWith('#preview');
+  const href = isPreview ? '#preview/browse/malwarerisk' : '#browse/malwarerisk';
+  return <a className="nx-btn nx-btn--error" href={href}>{VIEW_MALWARE_RISK}</a>;
 }

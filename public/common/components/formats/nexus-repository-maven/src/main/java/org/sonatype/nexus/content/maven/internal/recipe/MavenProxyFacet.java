@@ -17,15 +17,17 @@ import java.net.URI;
 import java.util.Objects;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import javax.validation.ConstraintViolation;
-import javax.validation.ConstraintViolationException;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
 
 import org.sonatype.nexus.common.collect.NestedAttributesMap;
 import org.sonatype.nexus.content.maven.MavenContentFacet;
 import org.sonatype.nexus.repository.cache.CacheController;
+import org.sonatype.nexus.repository.cache.CacheInfo;
 import org.sonatype.nexus.repository.config.Configuration;
 import org.sonatype.nexus.repository.content.facet.ContentProxyFacetSupport;
+import org.sonatype.nexus.repository.content.fluent.FluentAsset;
 import org.sonatype.nexus.repository.maven.LayoutPolicy;
 import org.sonatype.nexus.repository.maven.MavenPath;
 import org.sonatype.nexus.repository.maven.MavenProxyRequestHeaderSupport;
@@ -39,7 +41,7 @@ import com.google.common.collect.ImmutableSet;
 import com.google.common.net.HttpHeaders;
 import org.apache.http.client.methods.HttpRequestBase;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
@@ -62,13 +64,13 @@ public class MavenProxyFacet
 
   private final MavenProxyRequestHeaderSupport mavenProxyRequestHeaderSupport;
 
-  @Inject
+  @Autowired
   public MavenProxyFacet(
       final ConstraintViolationFactory constraintViolationFactory,
       final MavenProxyRequestHeaderSupport mavenProxyRequestHeaderSupport)
   {
-    this.constraintViolationFactory = checkNotNull(constraintViolationFactory);
-    this.mavenProxyRequestHeaderSupport = checkNotNull(mavenProxyRequestHeaderSupport);
+    this.constraintViolationFactory = requireNonNull(constraintViolationFactory);
+    this.mavenProxyRequestHeaderSupport = requireNonNull(mavenProxyRequestHeaderSupport);
   }
 
   @Override
@@ -139,6 +141,32 @@ public class MavenProxyFacet
   @Override
   protected String getUrl(@Nonnull final Context context) {
     return removePrefixingSlash(context.getRequest().getPath());
+  }
+
+  // NOTE: isNotModified() with ETag-based blob reuse is now handled by ContentProxyFacetSupport
+  // The logic was moved there to benefit ALL content-based proxy formats automatically.
+
+  @Override
+  protected void indicateVerified(
+      final Context context,
+      final Content content,
+      final CacheInfo cacheInfo)
+  {
+    MavenPath mavenPath = mavenPath(context);
+    FluentAsset fluentAsset = facet(MavenContentFacet.class)
+        .createComponentAndAsset(mavenPath);
+
+    if (fluentAsset == null) {
+      log.debug("Attempting to set cache info for non-existent maven asset: {} on the repository: {}",
+          mavenPath, getRepository().getName());
+      return;
+    }
+
+    if (log.isDebugEnabled()) {
+      log.debug("Updating cacheInfo of {} to {} on the repository {}",
+          fluentAsset.path(), cacheInfo, getRepository().getName());
+    }
+    fluentAsset.markAsCached(cacheInfo);
   }
 
   @Override

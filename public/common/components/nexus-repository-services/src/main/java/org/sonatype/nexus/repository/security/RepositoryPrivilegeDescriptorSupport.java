@@ -14,8 +14,8 @@ package org.sonatype.nexus.repository.security;
 
 import java.util.List;
 
-import javax.ws.rs.core.MediaType;
-import javax.ws.rs.core.Response.Status;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response.Status;
 
 import org.sonatype.nexus.repository.Format;
 import org.sonatype.nexus.repository.Repository;
@@ -26,7 +26,7 @@ import org.sonatype.nexus.rest.WebApplicationMessageException;
 import org.sonatype.nexus.security.privilege.PrivilegeDescriptorSupport;
 import org.sonatype.nexus.security.privilege.rest.PrivilegeAction;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * @since 3.19
@@ -50,8 +50,8 @@ public abstract class RepositoryPrivilegeDescriptorSupport<T extends ApiPrivileg
       final List<Format> formats)
   {
     super(type);
-    this.repositoryManager = checkNotNull(repositoryManager);
-    this.formats = checkNotNull(formats);
+    this.repositoryManager = requireNonNull(repositoryManager);
+    this.formats = requireNonNull(formats);
   }
 
   @Override

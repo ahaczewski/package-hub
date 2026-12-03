@@ -20,11 +20,12 @@ import javax.management.Descriptor;
 import javax.management.ImmutableDescriptor;
 import javax.management.MBeanAttributeInfo;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.jmx.MBeanAttribute;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Preconditions.checkState;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Reflection {@link MBeanAttribute}.
@@ -32,9 +33,10 @@ import static com.google.common.base.Preconditions.checkState;
  * @since 3.0
  */
 public class ReflectionMBeanAttribute
-    extends ComponentSupport
     implements MBeanAttribute
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final MBeanAttributeInfo info;
 
   private final String name;
@@ -51,9 +53,9 @@ public class ReflectionMBeanAttribute
       @Nullable final Method getter,
       @Nullable final Method setter)
   {
-    this.info = checkNotNull(info);
+    this.info = requireNonNull(info);
     this.name = info.getName();
-    this.target = checkNotNull(target);
+    this.target = requireNonNull(target);
     this.getter = getter;
     this.setter = setter;
   }
@@ -122,8 +124,9 @@ public class ReflectionMBeanAttribute
    * {@link ReflectionMBeanAttribute} builder.
    */
   public static class Builder
-      extends ComponentSupport
   {
+    protected final Logger log = LoggerFactory.getLogger(getClass());
+
     private String name;
 
     private String description;

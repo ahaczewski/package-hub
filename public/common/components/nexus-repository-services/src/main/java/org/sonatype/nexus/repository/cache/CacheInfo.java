@@ -23,7 +23,7 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableMap;
 import org.joda.time.DateTime;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Maintains cache details a cached resource. {@link CacheController} relies on information provided by this
@@ -65,7 +65,7 @@ public class CacheInfo
   private final String cacheToken;
 
   public CacheInfo(final DateTime lastVerified, @Nullable final String cacheToken) {
-    this.lastVerified = checkNotNull(lastVerified);
+    this.lastVerified = requireNonNull(lastVerified);
     this.cacheToken = cacheToken;
   }
 
@@ -110,10 +110,14 @@ public class CacheInfo
    */
   @Nullable
   public static CacheInfo fromMap(final Map<String, String> map) {
-    if (map != null) {
-      return new CacheInfo(new DateTime(map.get(LAST_VERIFIED)), map.get(CACHE_TOKEN));
+    if (map == null) {
+      return null;
     }
-    return null;
+    String lastVerified = map.get(LAST_VERIFIED);
+    if (lastVerified == null) {
+      return null;
+    }
+    return new CacheInfo(new DateTime(lastVerified), map.get(CACHE_TOKEN));
   }
 
   /**
@@ -121,10 +125,14 @@ public class CacheInfo
    */
   @Nullable
   public static CacheInfo fromMap(final AttributesMap map) {
-    if (map != null) {
-      return new CacheInfo(new DateTime(map.get(LAST_VERIFIED)), map.get(CACHE_TOKEN, String.class));
+    if (map == null) {
+      return null;
     }
-    return null;
+    Object lastVerified = map.get(LAST_VERIFIED);
+    if (lastVerified == null) {
+      return null;
+    }
+    return new CacheInfo(new DateTime(lastVerified), map.get(CACHE_TOKEN, String.class));
   }
 
   @Override

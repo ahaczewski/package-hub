@@ -19,30 +19,19 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import javax.servlet.http.HttpServletRequest;
-import javax.ws.rs.Consumes;
-import javax.ws.rs.DELETE;
-import javax.ws.rs.GET;
-import javax.ws.rs.NotFoundException;
-import javax.ws.rs.POST;
-import javax.ws.rs.Path;
-import javax.ws.rs.PathParam;
-import javax.ws.rs.Produces;
-import javax.ws.rs.QueryParam;
-import javax.ws.rs.WebApplicationException;
-import javax.ws.rs.core.Context;
-import javax.ws.rs.core.MediaType;
-import javax.ws.rs.core.Response.Status;
 
+import org.sonatype.nexus.blobstore.api.BlobStoreWarmingUpException;
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.common.entity.DetachedEntityId;
+import org.sonatype.nexus.common.stateguard.InvalidStateException;
+import org.sonatype.nexus.repository.ConcurrentOperationException;
 import org.sonatype.nexus.repository.IllegalOperationException;
+import org.sonatype.nexus.repository.MissingBlobException;
+import org.sonatype.nexus.repository.RedeployDisabledException;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.content.facet.ContentFacet;
 import org.sonatype.nexus.repository.content.fluent.FluentComponent;
-import org.sonatype.nexus.repository.content.maintenance.MaintenanceService;
+import org.sonatype.nexus.repository.content.maintenance.ContentDeletionService;
 import org.sonatype.nexus.repository.content.rest.ComponentsResourceExtension;
 import org.sonatype.nexus.repository.content.rest.internal.resources.doc.ComponentsResourceDoc;
 import org.sonatype.nexus.repository.rest.api.AssetXODescriptor;
@@ -56,24 +45,42 @@ import org.sonatype.nexus.rest.Page;
 import org.sonatype.nexus.rest.Resource;
 import org.sonatype.nexus.rest.WebApplicationMessageException;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.NotFoundException;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response.Status;
+import org.apache.shiro.SecurityUtils;
+import org.apache.shiro.authz.annotation.RequiresUser;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+import static java.util.Objects.requireNonNull;
+import static jakarta.ws.rs.core.MediaType.APPLICATION_JSON;
 import static java.lang.String.format;
 import static java.util.Optional.ofNullable;
 import static java.util.stream.Collectors.toList;
-import static javax.ws.rs.core.MediaType.APPLICATION_JSON;
 import static org.sonatype.nexus.repository.content.rest.AssetXOBuilder.fromAsset;
 import static org.sonatype.nexus.repository.content.store.InternalIds.internalComponentId;
 import static org.sonatype.nexus.repository.content.store.InternalIds.toExternalId;
 import static org.sonatype.nexus.repository.http.HttpStatus.UNPROCESSABLE_ENTITY;
 import static org.sonatype.nexus.repository.rest.api.RepositoryItemIDXO.fromString;
 import static org.sonatype.nexus.rest.APIConstants.V1_API_PREFIX;
-import org.springframework.stereotype.Component;
+import static org.sonatype.nexus.security.internal.uploadermetadata.UploaderMetadataSecurityContributor.UPLOADER_METADATA_READ_PERMISSION;
 
 /**
  * @since 3.24
  */
 @Component
-@Singleton
 @Path(ComponentsResource.RESOURCE_URI)
 @Produces(APPLICATION_JSON)
 @Consumes(APPLICATION_JSON)
@@ -85,7 +92,7 @@ public class ComponentsResource
 
   private final RepositoryManagerRESTAdapter repositoryManagerRESTAdapter;
 
-  private final MaintenanceService maintenanceService;
+  private final ContentDeletionService contentDeletionService;
 
   private final UploadManager uploadManager;
 
@@ -95,10 +102,10 @@ public class ComponentsResource
 
   private final Set<ComponentsResourceExtension> componentsResourceExtensions;
 
-  @Inject
+  @Autowired
   public ComponentsResource(
       final RepositoryManagerRESTAdapter repositoryManagerRESTAdapter,
-      final MaintenanceService maintenanceService,
+      final ContentDeletionService contentDeletionService,
       final UploadManager uploadManager,
       final ComponentXOFactory componentXOFactory,
       final ContentAuthHelper contentAuthHelper,
@@ -106,17 +113,18 @@ public class ComponentsResource
       @Nullable final List<AssetXODescriptor> assetDescriptorsList)
   {
     super(contentAuthHelper, repositoryManagerRESTAdapter);
-    this.repositoryManagerRESTAdapter = checkNotNull(repositoryManagerRESTAdapter);
-    this.maintenanceService = checkNotNull(maintenanceService);
-    this.uploadManager = checkNotNull(uploadManager);
-    this.componentXOFactory = checkNotNull(componentXOFactory);
-    this.componentsResourceExtensions = checkNotNull(componentsResourceExtensions);
+    this.repositoryManagerRESTAdapter = requireNonNull(repositoryManagerRESTAdapter);
+    this.contentDeletionService = requireNonNull(contentDeletionService);
+    this.uploadManager = requireNonNull(uploadManager);
+    this.componentXOFactory = requireNonNull(componentXOFactory);
+    this.componentsResourceExtensions = requireNonNull(componentsResourceExtensions);
     this.assetDescriptors = QualifierUtil.buildQualifierBeanMap(assetDescriptorsList);
   }
 
   /**
    * @since 3.26
    */
+  @RequiresUser
   @Override
   @GET
   public Page<ComponentXO> getComponents(
@@ -131,13 +139,15 @@ public class ComponentsResource
   /**
    * @since 3.26
    */
+  @RequiresUser
   @Override
   @GET
   @Path("/{id}")
   public ComponentXO getComponentById(@PathParam("id") final String id) {
     RepositoryItemIDXO repositoryItemIDXO = fromString(id);
     Repository repository = repositoryManagerRESTAdapter.getRepository(repositoryItemIDXO.getRepositoryId());
-    return fromComponent(getComponent(repositoryItemIDXO, repository), repository);
+    boolean uploaderVisible = SecurityUtils.getSubject().isPermitted(UPLOADER_METADATA_READ_PERMISSION);
+    return fromComponent(getComponent(repositoryItemIDXO, repository), repository, uploaderVisible);
   }
 
   private FluentComponent getComponent(final RepositoryItemIDXO repositoryItemIDXO, final Repository repository) {
@@ -159,6 +169,7 @@ public class ComponentsResource
   /**
    * @since 3.26
    */
+  @RequiresUser
   @Override
   @DELETE
   @Path("/{id}")
@@ -166,11 +177,22 @@ public class ComponentsResource
     RepositoryItemIDXO repositoryItemIdXO = fromString(id);
     Repository repository = repositoryManagerRESTAdapter.getRepository(repositoryItemIdXO.getRepositoryId());
 
+    // The trash-vs-hard-delete decision and the content DELETE authorization are owned by
+    // ContentDeletionService (NEXUS-49147). getComponent resolves (and read-authorizes) the component;
+    // trash identifier/not-found errors map to 404, preserving this endpoint's contract.
     ofNullable(repository)
         .map(r -> getComponent(repositoryItemIdXO, r))
-        .ifPresent(c -> maintenanceService.deleteComponent(repository, c));
+        .ifPresent(c -> {
+          try {
+            contentDeletionService.deleteComponent(repository, c);
+          }
+          catch (IllegalArgumentException | IllegalStateException e) {
+            throw new NotFoundException("Unable to locate component with id " + id);
+          }
+        });
   }
 
+  @RequiresUser
   @Override
   @POST
   @Consumes(MediaType.MULTIPART_FORM_DATA)
@@ -188,18 +210,47 @@ public class ComponentsResource
     try {
       uploadManager.handle(repository, request);
     }
+    catch (RedeployDisabledException | ConcurrentOperationException e) {
+      throw new WebApplicationMessageException(Status.CONFLICT, e.getMessage());
+    }
     catch (IllegalOperationException e) {
       throw new WebApplicationMessageException(Status.BAD_REQUEST, e.getMessage());
+    }
+    catch (BlobStoreWarmingUpException e) {
+      // Blob store connection pool is still initializing (temporary, retry-able)
+      log.info("Blob store '{}' warming up, returning 503", e.getBlobStoreName());
+      throw new WebApplicationMessageException(Status.SERVICE_UNAVAILABLE,
+          "\"Blob store warming up, please retry in a moment\"",
+          MediaType.APPLICATION_JSON);
+    }
+    catch (MissingBlobException e) {
+      // CRITICAL: Blob exists in metadata but missing from storage (data corruption, not retry-able)
+      log.error("BLOB DATA LOSS: Blob {} missing from storage - data corruption", e.getBlobRef());
+      throw new WebApplicationMessageException(Status.INTERNAL_SERVER_ERROR,
+          "\"Blob missing from storage - possible data corruption\"",
+          MediaType.APPLICATION_JSON);
+    }
+    catch (InvalidStateException e) {
+      // Generic invalid state (e.g., stopped repository - not retry-able)
+      log.warn("Invalid state: {}", e.getMessage());
+      throw new WebApplicationMessageException(Status.INTERNAL_SERVER_ERROR,
+          "\"" + e.getMessage() + "\"",
+          MediaType.APPLICATION_JSON);
     }
   }
 
   private List<ComponentXO> toComponentXOs(final List<FluentComponent> components, final Repository repository) {
+    boolean uploaderVisible = SecurityUtils.getSubject().isPermitted(UPLOADER_METADATA_READ_PERMISSION);
     return components.stream()
-        .map(component -> fromComponent(component, repository))
+        .map(component -> fromComponent(component, repository, uploaderVisible))
         .collect(toList());
   }
 
-  private ComponentXO fromComponent(final FluentComponent component, final Repository repository) {
+  private ComponentXO fromComponent(
+      final FluentComponent component,
+      final Repository repository,
+      final boolean uploaderVisible)
+  {
     String externalId = toExternalId(internalComponentId(component)).getValue();
 
     ComponentXO componentXO = componentXOFactory.createComponentXO();
@@ -207,7 +258,7 @@ public class ComponentsResource
     componentXO.setAssets(component.assets()
         .stream()
         .filter(assetPermitted(repository))
-        .map(asset -> fromAsset(asset, repository, this.assetDescriptors))
+        .map(asset -> fromAsset(asset, repository, this.assetDescriptors, uploaderVisible))
         .collect(Collectors.toList()));
 
     componentXO.setGroup(component.namespace());

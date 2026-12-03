@@ -28,11 +28,33 @@ export default {
         icon: faSearch
       }
     },
+    ALPINE: {
+      MENU: {
+        text: 'Alpine',
+        description: 'Search for components in Alpine repositories',
+        icon: faSearch
+      }
+    },
     APT: {
       MENU: {
         text: 'Apt',
         description: 'Search for components in Apt repositories',
         icon: faSearch
+      }
+    },
+    ANSIBLEGALAXY: {
+      MENU: {
+        text: 'Ansible Galaxy',
+        description: 'Search for components in Ansible Galaxy repositories',
+        icon: faSearch
+      },
+      CRITERIA: {
+        GROUP: 'Ansible Galaxy Repositories',
+        FIELD_LABEL: {
+          NAMESPACE: 'Namespace',
+          NAME: 'Name',
+          VERSION: 'Version',
+        }
       }
     },
     CARGO: {
@@ -58,9 +80,10 @@ export default {
       CRITERIA: {
         GROUP: 'Composer Repositories',
         FIELD_LABEL: {
-          VERSION: 'Version',
           PACKAGE: 'Package',
           VENDOR: 'Vendor',
+          DESCRIPTION: 'Description',
+          KEYWORDS: 'Keywords',
         }
       }
     },
@@ -108,6 +131,10 @@ export default {
           IMAGE_TAG: 'Image Tag',
           LAYER_ID: 'Layer Id',
           CONTENT_DIGEST: 'Content Digest',
+          OS: 'OS',
+          ARCHITECTURE: 'Architecture',
+          LABELS: 'Labels',
+          AUTHOR: 'Author',
         }
       }
     },
@@ -187,6 +214,20 @@ export default {
         }
       }
     },
+    OPENVSX: {
+      MENU: {
+        text: 'Open VSX',
+        description: 'Search for extensions in Open VSX repositories',
+        icon: faSearch
+      },
+      CRITERIA: {
+        GROUP: 'Open VSX Repositories',
+        FIELD_LABEL: {
+          PUBLISHER: 'Publisher',
+          TARGET_PLATFORM: 'Target Platform',
+        }
+      }
+    },
     P2: {
       MENU: {
         text: 'P2',
@@ -213,6 +254,20 @@ export default {
           DESCRIPTION: 'Description',
           KEYWORDS: 'PyPI Keywords',
           SUMMARY: 'Summary',
+        }
+      }
+    },
+    PUB: {
+      MENU: {
+        text: 'Pub',
+        description: 'Search for components in Pub repositories',
+        icon: faSearch
+      },
+      CRITERIA: {
+        GROUP: 'Pub Repositories',
+        FIELD_LABEL: {
+          NAME: 'Name',
+          VERSION: 'Version',
         }
       }
     },

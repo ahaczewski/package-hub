@@ -17,10 +17,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Optional;
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.crypto.secrets.EncryptionKeyValidator;
 import org.sonatype.nexus.crypto.secrets.internal.EncryptionKeyList.FixedEncryption;
 import org.sonatype.nexus.crypto.secrets.internal.EncryptionKeyList.SecretEncryptionKey;
@@ -28,8 +25,10 @@ import org.sonatype.nexus.crypto.secrets.internal.EncryptionKeyList.SecretEncryp
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.app.FeatureFlags.SECRETS_FILE;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -40,11 +39,11 @@ import org.springframework.stereotype.Component;
  * expected to be used in nexus
  */
 @Component
-@Singleton
 public class EncryptionKeySourceImpl
-    extends ComponentSupport
     implements EncryptionKeySource, EncryptionKeyValidator
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final ObjectMapper objectMapper;
 
   private final String secretsFilePath;
@@ -59,7 +58,7 @@ public class EncryptionKeySourceImpl
 
   private boolean pristine = true;
 
-  @Inject
+  @Autowired
   public EncryptionKeySourceImpl(
       @Nullable @Value("${" + SECRETS_FILE + ":#{null}}") final String secretsFilePath)
   {
@@ -194,7 +193,7 @@ public class EncryptionKeySourceImpl
 
   @Override
   public Optional<SecretEncryptionKey> getKey(final String keyId) {
-    checkNotNull(keyId);
+    requireNonNull(keyId);
     if (findKey(keyId).isEmpty()) {
       readFile();
     }
@@ -214,7 +213,7 @@ public class EncryptionKeySourceImpl
 
   @Override
   public void setActiveKey(final String keyId) {
-    checkNotNull(keyId);
+    requireNonNull(keyId);
     Optional<SecretEncryptionKey> inMemory = findKey(keyId);
 
     if (inMemory.isPresent()) {

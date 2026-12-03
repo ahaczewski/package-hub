@@ -21,20 +21,32 @@ import { RouteNames } from '../../../constants/RouteNames';
 
 const mockRequestSession = jest.fn();
 const mockWaitForNextPermissionChange = jest.fn().mockResolvedValue();
-
-jest.mock('@sonatype/nexus-ui-plugin', () => ({
-  ExtJS: {
-    get waitForNextPermissionChange() {
-      return mockWaitForNextPermissionChange;
-    }
-  }
-}));
+const mockState = jest.fn(() => ({ getValue: (_key, def) => def }));
 
 jest.mock('../../../interface/ExtJS', () => ({
   __esModule: true,
   default: {
     get requestSession() {
       return mockRequestSession;
+    },
+    get waitForNextPermissionChange() {
+      return mockWaitForNextPermissionChange;
+    },
+    get state() {
+      return mockState;
+    },
+    setDirtyStatus: jest.fn(),
+    fireEvent: jest.fn()
+  },
+  ExtJS: {
+    get requestSession() {
+      return mockRequestSession;
+    },
+    get waitForNextPermissionChange() {
+      return mockWaitForNextPermissionChange;
+    },
+    get state() {
+      return mockState;
     },
     setDirtyStatus: jest.fn(),
     fireEvent: jest.fn()
@@ -65,6 +77,8 @@ describe('LocalLogin', () => {
   beforeEach(() => {
     mockRequestSession.mockReset();
     mockWaitForNextPermissionChange.mockReset().mockResolvedValue();
+    mockState.mockReset().mockImplementation(() => ({ getValue: (_key, def) => def }));
+    sessionStorage.clear();
     mockRouter.globals.params = {};
     mockRouter.urlService.url.mockReset();
     mockRouter.stateService.go.mockReset();
@@ -106,15 +120,15 @@ describe('LocalLogin', () => {
     it('uses primary button styling by default', () => {
       renderComponent();
 
-      expect(selectors.loginButton()).toHaveClass('nx-btn--primary');
+      expect(selectors.loginButton()).toHaveClass('rt-variant-solid');
     });
 
-    it('switches to default button styling when primary=false', () => {
+    it('switches to outline button styling when primary=false', () => {
       renderComponent({ primaryButton: false });
 
       const loginButton = selectors.loginButton();
-      expect(loginButton).not.toHaveClass('nx-btn--primary');
-      expect(loginButton).toHaveClass('nx-btn');
+      expect(loginButton).not.toHaveClass('rt-variant-solid');
+      expect(loginButton).toHaveClass('rt-variant-outline');
     });
 
     it('adds analytics ids to form controls', () => {
@@ -464,6 +478,226 @@ describe('LocalLogin', () => {
         expect(mockWaitForNextPermissionChange).toHaveBeenCalled();
         expect(mockRouter.stateService.go).toHaveBeenCalledWith(RouteNames.MISSING_ROUTE);
       });
+    });
+
+    it('redirects to preview welcome when defaultToPreviewUi and loggedInEnabled are enabled', async () => {
+      mockState.mockImplementation(() => ({
+        getValue: (key, def) => ({ defaultToPreviewUi: true, loggedInEnabled: true }[key] ?? def)
+      }));
+      renderComponent();
+      await fillCredentials('admin', 'admin123');
+
+      mockRequestSession.mockResolvedValue({ response: { status: 204 } });
+
+      await act(async () => {
+        await userEvent.click(selectors.loginButton());
+      });
+
+      await waitFor(() => {
+        expect(mockRouter.stateService.go).toHaveBeenCalledWith('preview.browse.welcome');
+      });
+    });
+
+    it('redirects to classic welcome when defaultToPreviewUi is on but loggedInEnabled is off', async () => {
+      mockState.mockImplementation(() => ({
+        getValue: (key, def) => ({ defaultToPreviewUi: true, loggedInEnabled: false }[key] ?? def)
+      }));
+      renderComponent();
+      await fillCredentials('admin', 'admin123');
+
+      mockRequestSession.mockResolvedValue({ response: { status: 204 } });
+
+      await act(async () => {
+        await userEvent.click(selectors.loginButton());
+      });
+
+      await waitFor(() => {
+        expect(mockRouter.stateService.go).toHaveBeenCalledWith('browse.welcome');
+      });
+    });
+
+    it('clears user_requested_legacy on login so defaultToPreviewUi is re-evaluated (lands on preview)', async () => {
+      sessionStorage.setItem('user_requested_legacy', 'true');
+      mockState.mockImplementation(() => ({
+        getValue: (key, def) => ({ defaultToPreviewUi: true, loggedInEnabled: true }[key] ?? def)
+      }));
+      renderComponent();
+      await fillCredentials('admin', 'admin123');
+
+      mockRequestSession.mockResolvedValue({ response: { status: 204 } });
+
+      await act(async () => {
+        await userEvent.click(selectors.loginButton());
+      });
+
+      await waitFor(() => {
+        expect(mockRouter.stateService.go).toHaveBeenCalledWith('preview.browse.welcome');
+      });
+      expect(sessionStorage.getItem('user_requested_legacy')).toBeNull();
+    });
+
+    it('overrides a Classic landing returnTo with the preview dashboard when defaultToPreviewUi is on', async () => {
+      mockRouter.globals.params.returnTo = btoa('#browse/welcome');
+      mockState.mockImplementation(() => ({
+        getValue: (key, def) => ({ defaultToPreviewUi: true, loggedInEnabled: true }[key] ?? def)
+      }));
+      renderComponent();
+      await fillCredentials('admin', 'admin123');
+
+      mockRequestSession.mockResolvedValue({ response: { status: 204 } });
+
+      await act(async () => {
+        await userEvent.click(selectors.loginButton());
+      });
+
+      await waitFor(() => {
+        expect(mockRouter.stateService.go).toHaveBeenCalledWith('preview.browse.welcome');
+      });
+      expect(mockRouter.urlService.url).not.toHaveBeenCalled();
+    });
+
+    it('preserves a Classic deep-link returnTo even when defaultToPreviewUi is on', async () => {
+      const deepLink = '#admin/security/users';
+      mockRouter.globals.params.returnTo = btoa(deepLink);
+      mockState.mockImplementation(() => ({
+        getValue: (key, def) => ({ defaultToPreviewUi: true, loggedInEnabled: true }[key] ?? def)
+      }));
+      renderComponent();
+      await fillCredentials('admin', 'admin123');
+
+      mockRequestSession.mockResolvedValue({ response: { status: 204 } });
+
+      await act(async () => {
+        await userEvent.click(selectors.loginButton());
+      });
+
+      await waitFor(() => {
+        expect(mockRouter.urlService.url).toHaveBeenCalledWith(deepLink);
+      });
+      expect(mockRouter.stateService.go).not.toHaveBeenCalled();
+    });
+
+    it('honors a preview returnTo instead of overriding it', async () => {
+      const previewReturnTo = '#preview/admin/repository/repositories';
+      mockRouter.globals.params.returnTo = btoa(previewReturnTo);
+      mockState.mockImplementation(() => ({
+        getValue: (key, def) => ({ defaultToPreviewUi: true, loggedInEnabled: true }[key] ?? def)
+      }));
+      renderComponent();
+      await fillCredentials('admin', 'admin123');
+
+      mockRequestSession.mockResolvedValue({ response: { status: 204 } });
+
+      await act(async () => {
+        await userEvent.click(selectors.loginButton());
+      });
+
+      await waitFor(() => {
+        expect(mockRouter.urlService.url).toHaveBeenCalledWith(previewReturnTo);
+      });
+      expect(mockRouter.stateService.go).not.toHaveBeenCalled();
+    });
+
+    it('honors a Classic returnTo when defaultToPreviewUi is off', async () => {
+      const classicReturnTo = '#admin/repository/repositories';
+      mockRouter.globals.params.returnTo = btoa(classicReturnTo);
+      mockState.mockImplementation(() => ({
+        getValue: (key, def) => ({ defaultToPreviewUi: false, loggedInEnabled: true }[key] ?? def)
+      }));
+      renderComponent();
+      await fillCredentials('admin', 'admin123');
+
+      mockRequestSession.mockResolvedValue({ response: { status: 204 } });
+
+      await act(async () => {
+        await userEvent.click(selectors.loginButton());
+      });
+
+      await waitFor(() => {
+        expect(mockRouter.urlService.url).toHaveBeenCalledWith(classicReturnTo);
+      });
+    });
+
+    it('does not redirect to preview after clearing legacy flag when loggedInEnabled is off', async () => {
+      sessionStorage.setItem('user_requested_legacy', 'true');
+      mockState.mockImplementation(() => ({
+        getValue: (key, def) => ({ defaultToPreviewUi: true, loggedInEnabled: false }[key] ?? def)
+      }));
+      renderComponent();
+      await fillCredentials('admin', 'admin123');
+
+      mockRequestSession.mockResolvedValue({ response: { status: 204 } });
+
+      await act(async () => {
+        await userEvent.click(selectors.loginButton());
+      });
+
+      await waitFor(() => {
+        expect(mockRouter.stateService.go).toHaveBeenCalledWith('browse.welcome');
+      });
+    });
+  });
+
+  describe('rate limiting', () => {
+    it('shows rate limit callout when server responds with 429', async () => {
+      renderComponent();
+      await fillCredentials('admin', 'wrongpass');
+
+      const rateLimitError = new Error('Too Many Requests');
+      rateLimitError.response = { status: 429, headers: { 'retry-after': '30' }, data: {} };
+      mockRequestSession.mockRejectedValue(rateLimitError);
+
+      await act(async () => {
+        await userEvent.click(selectors.loginButton());
+      });
+
+      await waitFor(() => {
+        expect(screen.getByRole('alert')).toBeInTheDocument();
+        expect(screen.getByRole('alert')).toHaveTextContent(
+          LoginPageStrings.ERRORS.RATE_LIMITED(30)
+        );
+      });
+    });
+
+    it('submit button is disabled while rate-limited', async () => {
+      renderComponent();
+      await fillCredentials('admin', 'wrongpass');
+
+      const rateLimitError = new Error('Too Many Requests');
+      rateLimitError.response = { status: 429, headers: { 'retry-after': '30' }, data: {} };
+      mockRequestSession.mockRejectedValue(rateLimitError);
+
+      await act(async () => {
+        await userEvent.click(selectors.loginButton());
+      });
+
+      await waitFor(() => {
+        expect(screen.getByRole('alert')).toBeInTheDocument();
+      });
+
+      expect(selectors.loginButton()).toBeDisabled();
+    });
+
+    it('typing in username field while rate-limited does NOT clear the callout', async () => {
+      renderComponent();
+      await fillCredentials('admin', 'wrongpass');
+
+      const rateLimitError = new Error('Too Many Requests');
+      rateLimitError.response = { status: 429, headers: { 'retry-after': '30' }, data: {} };
+      mockRequestSession.mockRejectedValue(rateLimitError);
+
+      await act(async () => {
+        await userEvent.click(selectors.loginButton());
+      });
+
+      await waitFor(() => {
+        expect(screen.getByRole('alert')).toBeInTheDocument();
+      });
+
+      await userEvent.type(selectors.usernameInput(), 'x');
+
+      // Callout must remain visible — lockout is time-based, not input-based
+      expect(screen.getByRole('alert')).toBeInTheDocument();
     });
   });
 

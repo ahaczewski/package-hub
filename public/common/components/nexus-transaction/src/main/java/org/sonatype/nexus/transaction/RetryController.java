@@ -14,17 +14,18 @@ package org.sonatype.nexus.transaction;
 
 import java.io.IOException;
 
-import org.sonatype.goodies.common.ComponentSupport;
-import org.sonatype.goodies.common.Time;
+import org.sonatype.nexus.common.time.Time;
 import org.sonatype.nexus.common.sequence.ThreadLocalSplittableRandom;
 
 import com.google.common.annotations.VisibleForTesting;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.lang.Math.max;
 import static java.lang.Math.min;
 import static java.util.concurrent.TimeUnit.MINUTES;
-import static org.sonatype.goodies.common.Time.millis;
+import static org.sonatype.nexus.common.time.Time.millis;
 import static org.sonatype.nexus.common.property.SystemPropertiesHelper.getInteger;
 import static org.sonatype.nexus.common.property.SystemPropertiesHelper.getString;
 import static org.sonatype.nexus.common.property.SystemPropertiesHelper.getTime;
@@ -35,8 +36,9 @@ import static org.sonatype.nexus.common.property.SystemPropertiesHelper.getTime;
  * @since 3.16
  */
 public class RetryController
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final ThreadLocalSplittableRandom randomHolder = new ThreadLocalSplittableRandom();
 
   private static final int DEFAULT_RETRY_LIMIT = 8;

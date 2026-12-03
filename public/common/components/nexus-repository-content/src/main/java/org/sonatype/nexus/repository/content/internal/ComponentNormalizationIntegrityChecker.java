@@ -18,10 +18,7 @@ import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.kv.GlobalKeyValueStore;
 import org.sonatype.nexus.kv.NexusKeyValue;
@@ -33,8 +30,10 @@ import org.sonatype.nexus.repository.content.tasks.normalize.NormalizeComponentV
 import org.sonatype.nexus.scheduling.TaskScheduler;
 import org.sonatype.nexus.scheduling.UpgradeTaskScheduler;
 import org.sonatype.nexus.upgrade.datastore.DatabaseMigrationUtility;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.lang.String.format;
 import static java.util.stream.Collectors.toSet;
 import static org.sonatype.nexus.datastore.api.DataStoreManager.DEFAULT_DATASTORE_NAME;
@@ -45,11 +44,11 @@ import org.springframework.stereotype.Component;
  * NormalizeComponentVersionTask to run after startup is complete.
  */
 @Component
-@Singleton
 public class ComponentNormalizationIntegrityChecker
-    extends ComponentSupport
     implements DatabaseIntegrityChecker
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final String TABLE_NAME = "%s_component";
 
   private final String COLUMN_NAME = "normalized_version";
@@ -74,7 +73,7 @@ public class ComponentNormalizationIntegrityChecker
 
   private final DatabaseMigrationUtility databaseMigrationUtility;
 
-  @Inject
+  @Autowired
   public ComponentNormalizationIntegrityChecker(
       final List<Format> formats,
       final TaskScheduler taskScheduler,
@@ -83,12 +82,12 @@ public class ComponentNormalizationIntegrityChecker
       final GlobalKeyValueStore globalKeyValueStore,
       final DatabaseMigrationUtility databaseMigrationUtility)
   {
-    this.formats = checkNotNull(formats);
-    this.taskScheduler = checkNotNull(taskScheduler);
-    this.startupScheduler = checkNotNull(startupScheduler);
-    this.managersByFormat = QualifierUtil.buildQualifierBeanMap(checkNotNull(managersByFormatList));
-    this.globalKeyValueStore = checkNotNull(globalKeyValueStore);
-    this.databaseMigrationUtility = checkNotNull(databaseMigrationUtility);
+    this.formats = requireNonNull(formats);
+    this.taskScheduler = requireNonNull(taskScheduler);
+    this.startupScheduler = requireNonNull(startupScheduler);
+    this.managersByFormat = QualifierUtil.buildQualifierBeanMap(requireNonNull(managersByFormatList));
+    this.globalKeyValueStore = requireNonNull(globalKeyValueStore);
+    this.databaseMigrationUtility = requireNonNull(databaseMigrationUtility);
   }
 
   @Override
@@ -97,6 +96,7 @@ public class ComponentNormalizationIntegrityChecker
     alterFormats(connection);
 
     Set<Format> formatsNeedingNormalization = formats.stream()
+        .filter(format -> managersByFormat.containsKey(format.getValue()))
         .filter(format -> !managersByFormat.get(format.getValue())
             .componentStore(DEFAULT_DATASTORE_NAME)
             .browseUnnormalized(1, null)
@@ -142,15 +142,15 @@ public class ComponentNormalizationIntegrityChecker
     String tableName = format(TABLE_NAME, formatName).toUpperCase();
 
     if (!databaseMigrationUtility.tableExists(connection, tableName)) {
-      log.debug("{} component table not found", formatName);
-      throw new SQLException("Unable to repair " + tableName + " because it wasn't yet created");
+      log.warn("{} component table not found, skipping normalization check", formatName);
+      return;
     }
 
     if (!databaseMigrationUtility.columnExists(connection, tableName, COLUMN_NAME)) {
       log.info("adding missing column '{}' to {} format", COLUMN_NAME, formatName);
       alterStatement.execute(format(ADD_COLUMN_STATEMENT, formatName));
 
-      if (!databaseMigrationUtility.indexExists(connection, format(INDEX_NAME, formatName))) {
+      if (!databaseMigrationUtility.indexExists(connection, tableName, format(INDEX_NAME, formatName))) {
         log.info("adding missing index '{}' to {} format", format(INDEX_NAME, formatName), formatName);
         alterStatement.execute(format(ADD_INDEX_STATEMENT, format(INDEX_NAME, formatName), tableName));
       }

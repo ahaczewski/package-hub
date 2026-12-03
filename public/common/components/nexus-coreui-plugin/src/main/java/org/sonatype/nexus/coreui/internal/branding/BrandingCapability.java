@@ -14,7 +14,7 @@ package org.sonatype.nexus.coreui.internal.branding;
 
 import java.util.Map;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import org.sonatype.nexus.capability.CapabilitySupport;
 import org.sonatype.nexus.capability.Condition;
@@ -23,7 +23,7 @@ import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Branding capability.
@@ -38,9 +38,9 @@ public class BrandingCapability
 
   private final Branding branding;
 
-  @Inject
+  @Autowired
   public BrandingCapability(final Branding branding) {
-    this.branding = checkNotNull(branding);
+    this.branding = requireNonNull(branding);
   }
 
   @Override

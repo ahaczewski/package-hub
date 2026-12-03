@@ -13,10 +13,18 @@
 package org.sonatype.nexus.repository.config;
 
 import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
+import javax.annotation.Nullable;
+
+import org.sonatype.nexus.common.entity.Continuation;
+import org.sonatype.nexus.common.entity.EntityId;
 import org.sonatype.nexus.datastore.api.IterableDataAccess;
 import org.sonatype.nexus.repository.config.internal.ConfigurationData;
+
+import org.apache.ibatis.annotations.Param;
 
 /**
  * {@link ConfigurationData} access.
@@ -26,7 +34,119 @@ import org.sonatype.nexus.repository.config.internal.ConfigurationData;
 public interface ConfigurationDAO
     extends IterableDataAccess.WithName<ConfigurationData>
 {
+  /**
+   * Browse all repositories including trashed ones.
+   * Used as a fallback when the trash columns have not yet been migrated.
+   */
+  Collection<ConfigurationData> browseAll();
+
   Collection<Configuration> readByNames(Set<String> repositoryNames);
 
+  Collection<ConfigurationData> readByIds(Collection<EntityId> repositoryIds);
+
   Collection<Configuration> readByRecipe(String recipeName);
+
+  /*
+   * ZDU fallbacks: read variants that do NOT filter on {@code deleted_on}, for the pre-migration window
+   * when the trash columns may not yet exist. Pre-migration no repository can be trashed, so
+   * omitting the predicate is logically equivalent while avoiding a reference to the not-yet-created
+   * column. These keep the id/name/recipe predicate (unlike a blind {@code browseAll()}), so callers that
+   * fall back on {@link TrashMigrationHelper#isMissingDeletedOnColumn} still get correctly scoped
+   * results rather than every repository.
+   */
+
+  /**
+   * Read a repository by id, ignoring trash (ZDU fallback for the create/update read-back).
+   */
+  Optional<ConfigurationData> readIgnoringTrash(EntityId repositoryId);
+
+  /**
+   * Read a repository by exact name, ignoring trash (ZDU fallback for the existence check).
+   */
+  Optional<ConfigurationData> readByNameIgnoringTrash(String repositoryName);
+
+  /**
+   * Read repositories by name, ignoring trash (ZDU fallback for {@code readByNames}).
+   */
+  Collection<Configuration> readByNamesIgnoringTrash(Set<String> repositoryNames);
+
+  /**
+   * Read repositories by recipe, ignoring trash (ZDU fallback for {@code readByRecipe}).
+   */
+  Collection<Configuration> readByRecipeIgnoringTrash(String recipeName);
+
+  /**
+   * Read repositories by id, ignoring trash (ZDU fallback for {@code readByIds}).
+   */
+  Collection<ConfigurationData> readByIdsIgnoringTrash(Collection<EntityId> repositoryIds);
+
+  /**
+   * Mark a repository as trashed.
+   */
+  void trash(
+      @Param("name") String name,
+      @Param("deletedBy") String deletedBy);
+
+  /**
+   * Undo trash (restore) a repository by name.
+   */
+  void undoTrash(@Param("name") String name);
+
+  /**
+   * Browse trashed repositories with pagination.
+   */
+  Continuation<ConfigurationData> browseDeleted(
+      @Param("limit") int limit,
+      @Param("continuationToken") @Nullable String continuationToken);
+
+  /**
+   * Count all trashed repositories.
+   */
+  int countDeleted();
+
+  /**
+   * Read a trashed repository by name.
+   */
+  ConfigurationData readDeleted(@Param("name") String name);
+
+  /**
+   * Read trashed repositories whose name matches the given name ignoring case.
+   *
+   * Repository names are unique case-insensitively, so this supports blocking creation (and restore) of a
+   * repository whose name would collide, ignoring case, with a trashed repository still in Trash.
+   *
+   * @param name the repository name to match ignoring case
+   * @return matching trashed repositories (empty if none)
+   */
+  List<ConfigurationData> readDeletedByNameCaseInsensitive(@Param("name") String name);
+
+  /**
+   * Permanently delete a trashed repository.
+   */
+  void hardDelete(@Param("name") String name);
+
+  /**
+   * Read the names of all repositories trashed before a given number of days ago.
+   */
+  List<String> readDeletedNamesBefore(@Param("retentionDays") int retentionDays);
+
+  /**
+   * Counts repositories whose {@code storage.blobStoreName} attribute matches the given blob store name.
+   * <p>
+   * Reads the shared configuration store directly, so the result is authoritative across HA nodes -- unlike an
+   * in-memory repository-cache scan, which can lag a peer node's create/delete and produce a false "in use"
+   * (blocking a legitimate blob store delete) or a false "not used" (allowing deletion of a blob store still
+   * referenced by a not-yet-materialized repository). See NEXUS-54229.
+   *
+   * @param blobStoreName the blob store name to match
+   * @return the number of repositories configured to use the blob store
+   */
+  int countByBlobStore(String blobStoreName);
+
+  /**
+   * ZDU fallback for {@link #countByBlobStore}: counts without the {@code deleted_on} predicate, used only
+   * when the trash columns are not yet migrated. Pre-migration no repository can be trashed, so
+   * this matches {@link #countByBlobStore} while remaining safe against the not-yet-added column.
+   */
+  int countByBlobStoreIgnoringTrash(String blobStoreName);
 }

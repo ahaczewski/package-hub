@@ -22,8 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import javax.management.AttributeNotFoundException;
 import javax.management.InstanceNotFoundException;
 import javax.management.IntrospectionException;
@@ -37,7 +36,6 @@ import javax.management.RuntimeMBeanException;
 import javax.management.openmbean.CompositeData;
 import javax.management.openmbean.TabularData;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.supportzip.GeneratedContentSourceSupport;
 import org.sonatype.nexus.supportzip.SupportBundle;
 import org.sonatype.nexus.supportzip.SupportBundleCustomizer;
@@ -45,8 +43,10 @@ import org.sonatype.nexus.supportzip.SupportBundleCustomizer;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.annotations.VisibleForTesting;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.util.Arrays.asList;
 import static java.util.Arrays.stream;
 import static java.util.stream.Collectors.toList;
@@ -62,11 +62,11 @@ import org.springframework.beans.factory.annotation.Qualifier;
  * @since 3.0
  */
 @Component
-@Singleton
 public class JmxCustomizer
-    extends ComponentSupport
     implements SupportBundleCustomizer
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final String INFINITY = "infinity";
 
   private static final String NOT_A_NUMBER = "NaN";
@@ -78,9 +78,9 @@ public class JmxCustomizer
   private static final List<String> SENSITIVE_FIELD_NAMES =
       asList("password", "secret", "token", "sign", "auth", "cred", "key", "pass");
 
-  @Inject
+  @Autowired
   public JmxCustomizer(@Qualifier("platform") final MBeanServer server) {
-    this.server = checkNotNull(server);
+    this.server = requireNonNull(server);
     this.objectMapper = new ObjectMapper();
   }
 

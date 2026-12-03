@@ -12,6 +12,7 @@
  */
 package org.sonatype.nexus.internal.atlas.customizers;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
@@ -23,13 +24,10 @@ import javax.management.openmbean.CompositeData;
 import javax.management.openmbean.CompositeType;
 import javax.management.openmbean.TabularData;
 
-import org.sonatype.goodies.testsupport.TestSupport;
-
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.Mock;
 
-import static com.google.common.collect.Lists.newArrayList;
 import static java.util.Collections.singleton;
 import static org.hamcrest.CoreMatchers.instanceOf;
 import static org.hamcrest.CoreMatchers.nullValue;
@@ -41,9 +39,11 @@ import static org.hamcrest.Matchers.is;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import org.junit.runner.RunWith;
+import org.mockito.junit.MockitoJUnitRunner;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class JmxCustomizerTest
-    extends TestSupport
 {
   @Mock
   private MBeanServer mBeanServer;
@@ -69,8 +69,8 @@ public class JmxCustomizerTest
     when(compositeData.getCompositeType()).thenReturn(mock(CompositeType.class));
     when(compositeData.getCompositeType().keySet()).thenReturn(singleton("key"));
     when(compositeData.get("key")).thenReturn("value");
-    doReturn(singleton(newArrayList("key1", "key1a"))).when(tabularData).keySet();
-    when(tabularData.get(newArrayList("key1", "key1a").toArray())).thenReturn(compositeData);
+    doReturn(singleton(new ArrayList<>(Arrays.asList("key1", "key1a")))).when(tabularData).keySet();
+    when(tabularData.get(new ArrayList<>(Arrays.asList("key1", "key1a")).toArray())).thenReturn(compositeData);
     Object result = underTest.render(tabularData);
     assertThat(result, instanceOf(List.class));
     assertThat((List<?>) result, hasSize(1));

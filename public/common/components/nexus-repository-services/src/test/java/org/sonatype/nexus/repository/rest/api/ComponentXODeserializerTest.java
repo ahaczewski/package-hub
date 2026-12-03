@@ -13,9 +13,9 @@
 package org.sonatype.nexus.repository.rest.api;
 
 import java.io.IOException;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Map;
-
-import org.sonatype.goodies.testsupport.TestSupport;
 
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonParser;
@@ -27,16 +27,17 @@ import org.junit.Before;
 import org.junit.Test;
 import org.mockito.Mock;
 
-import static com.google.common.collect.Sets.newHashSet;
 import static java.util.Collections.emptyMap;
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.core.IsNull.notNullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.mockito.Mockito.when;
 import static org.sonatype.nexus.common.decorator.DecoratorUtils.getDecoratedEntity;
+import org.junit.runner.RunWith;
+import org.mockito.junit.MockitoJUnitRunner;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class ComponentXODeserializerTest
-    extends TestSupport
 {
   @Mock
   private ComponentXOFactory componentXOFactory;
@@ -57,7 +58,7 @@ public class ComponentXODeserializerTest
   @Before
   public void setup() {
     objectMapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
-    underTest = new ComponentXODeserializer(componentXOFactory, objectMapper, newHashSet(foo, bar));
+    underTest = new ComponentXODeserializer(componentXOFactory, objectMapper, new HashSet<>(Arrays.asList(foo, bar)));
   }
 
   @Test

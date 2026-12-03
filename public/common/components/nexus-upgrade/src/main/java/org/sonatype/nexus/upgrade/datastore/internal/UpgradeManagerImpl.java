@@ -16,16 +16,18 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
 import javax.sql.DataSource;
 
-import org.sonatype.goodies.common.ComponentSupport;
+import org.sonatype.nexus.common.app.ManagedLifecycle;
+import org.sonatype.nexus.common.stateguard.Guarded;
+import org.sonatype.nexus.common.stateguard.StateGuardLifecycleSupport;
 import org.sonatype.nexus.common.upgrade.events.UpgradeCompletedEvent;
 import org.sonatype.nexus.common.upgrade.events.UpgradeFailedEvent;
 import org.sonatype.nexus.common.upgrade.events.UpgradeStartedEvent;
@@ -44,9 +46,16 @@ import org.flywaydb.core.api.MigrationVersion;
 import org.flywaydb.core.api.callback.Callback;
 import org.flywaydb.core.api.migration.JavaMigration;
 import org.flywaydb.core.api.output.MigrateResult;
-
-import static com.google.common.base.Preconditions.checkNotNull;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
+
+import static java.util.Objects.requireNonNull;
+import static org.sonatype.nexus.common.app.ManagedLifecycle.Phase.UPGRADE;
+import static org.sonatype.nexus.common.stateguard.StateGuardLifecycleSupport.State.STARTED;
 
 /**
  * Support class for upgrade managers.
@@ -54,32 +63,41 @@ import org.springframework.stereotype.Component;
  * @since 3.29
  */
 @Component
-@Singleton
+@Order(Ordered.HIGHEST_PRECEDENCE)
+@ManagedLifecycle(phase = UPGRADE)
 public class UpgradeManagerImpl
-    extends ComponentSupport
+    extends StateGuardLifecycleSupport
     implements UpgradeManager
 {
+  protected static final Logger log = LoggerFactory.getLogger(UpgradeManagerImpl.class);
+
+  private final DataStoreManager dataStoreManager;
+
   private final List<DatabaseMigrationStep> migrations;
 
   private final PostStartupUpgradeAuditor auditor;
 
-  private final DataStoreManager dataStoreManager;
+  private Flyway flyway;
 
-  @Inject
+  @Autowired
   public UpgradeManagerImpl(
       final DataStoreManager dataStoreManager,
       final PostStartupUpgradeAuditor auditor,
       final List<DatabaseMigrationStep> migrations)
   {
-    this.dataStoreManager = checkNotNull(dataStoreManager);
     this.migrations = checkVersionedMigrations(migrations);
-    this.auditor = checkNotNull(auditor);
+    this.dataStoreManager = requireNonNull(dataStoreManager);
+    this.auditor = requireNonNull(auditor);
   }
 
   @Override
-  public void migrate(@Nullable final String user, final Collection<String> nodeIds) throws UpgradeException {
-    Flyway flyway = createFlyway();
+  protected void doStart() throws Exception {
+    flyway = createFlyway(migrations, dataStoreManager);
+  }
 
+  @Guarded(by = STARTED)
+  @Override
+  public void migrate(@Nullable final String user, final Collection<String> nodeIds) throws UpgradeException {
     // Compute current state
     MigrationInfoService info = flyway.info();
 
@@ -98,8 +116,11 @@ public class UpgradeManagerImpl
       result = flyway.migrate();
     }
     catch (FlywayException e) {
-      emitFailed(user, flyway, e.getMessage());
-      throw new UpgradeException(e.getMessage(), e);
+      String message = sanitizeFlywayMessage(e.getMessage());
+      emitFailed(user, flyway, message);
+      RuntimeException sanitizedCause = new RuntimeException(message);
+      sanitizedCause.setStackTrace(e.getStackTrace());
+      throw new UpgradeException(message, sanitizedCause);
     }
 
     emitCompleted(user, nodeIds, result);
@@ -121,17 +142,20 @@ public class UpgradeManagerImpl
     }
   }
 
+  @Guarded(by = STARTED)
   @Override
   public boolean requiresMigration() {
-    return createFlyway().info().pending().length > 0;
+    return flyway.info().pending().length > 0;
   }
 
+  @Guarded(by = STARTED)
   @Override
   public Optional<MigrationVersion> getCurrentVersion() {
-    return Optional.ofNullable(createFlyway().info().current())
+    return Optional.ofNullable(flyway.info().current())
         .map(MigrationInfo::getVersion);
   }
 
+  @Guarded(by = STARTED)
   @Override
   public void checkBaseline(final String target) {
     Optional<MigrationVersion> version = getCurrentVersion();
@@ -167,17 +191,19 @@ public class UpgradeManagerImpl
         .findFirst();
   }
 
+  @Guarded(by = STARTED)
   @Override
   public Optional<MigrationVersion> getMaxMigrationVersion() {
-    return Arrays.stream(getMigrations())
+    return Stream.of(getMigrations(migrations))
         .map(JavaMigration::getVersion)
         .filter(Objects::nonNull)
         .max(MigrationVersion::compareTo);
   }
 
+  @Guarded(by = STARTED)
   @Override
   public void checkSchemaVersionIsAcceptable() throws UpgradeException {
-    checkSchemaVersionIsAcceptable(createFlyway().info());
+    checkSchemaVersionIsAcceptable(flyway.info());
   }
 
   /**
@@ -236,7 +262,7 @@ public class UpgradeManagerImpl
    * don't exist (e.g., in OSS deployments).
    */
   private List<DatabaseMigrationStep> checkVersionedMigrations(final List<DatabaseMigrationStep> migrations) {
-    checkNotNull(migrations);
+    requireNonNull(migrations);
 
     // Package filter removed - migrations can be in org.sonatype or com.sonatype
     // Real protection is defensive migration code that checks table existence
@@ -247,15 +273,18 @@ public class UpgradeManagerImpl
   /*
    * Creates a Flyway instances with the known migrations for use within the UpgradeManager
    */
-  private Flyway createFlyway() {
-    JavaMigration[] flywayMigrations = getMigrations();
+  private static Flyway createFlyway(
+      final List<DatabaseMigrationStep> migrations,
+      final DataStoreManager dataStoreManager)
+  {
+    JavaMigration[] flywayMigrations = getMigrations(migrations);
 
     if (log.isDebugEnabled()) {
       migrations.forEach(m -> log.debug("Found migration: {} version:{}", m.getClass(), m.version()));
     }
 
     return Flyway.configure()
-        .dataSource(dataSource())
+        .dataSource(dataSource(dataStoreManager))
         .javaMigrations(flywayMigrations)
         .callbacks(log.isTraceEnabled() ? new Callback[]{new TraceLoggingCallback()} : new Callback[0])
         .cleanDisabled(true) // don't empty the database
@@ -264,10 +293,12 @@ public class UpgradeManagerImpl
         .baselineOnMigrate(true) // create flyway tables the first time migration is run
         .locations(new String[0]) // disable scanning for scripts
         .outOfOrder(true)
+        .configuration(Map.of("flyway.postgresql.transactional.lock", "false")) // NEXUS-52081: prevent deadlock with
+                                                                                // CREATE INDEX CONCURRENTLY
         .load();
   }
 
-  private JavaMigration[] getMigrations() {
+  private static JavaMigration[] getMigrations(final List<DatabaseMigrationStep> migrations) {
     return new SimpleDependencyResolver(migrations).resolve()
         .stream()
         .toArray(JavaMigration[]::new);
@@ -275,15 +306,31 @@ public class UpgradeManagerImpl
 
   @Override
   public boolean isMigrationApplied(final Class<? extends DatabaseMigrationStep> step) {
-    return Arrays.stream(createFlyway().info().applied())
+    return Arrays.stream(flyway.info().applied())
         .map(MigrationInfo::getDescription)
         .anyMatch(NexusJavaMigration.nameMatcher(step));
   }
 
-  private DataSource dataSource() {
+  private static DataSource dataSource(final DataStoreManager dataStoreManager) {
     return dataStoreManager.get(DataStoreManager.DEFAULT_DATASTORE_NAME)
         .orElseThrow(
             () -> new IllegalStateException("Missing DataStore named: " + DataStoreManager.DEFAULT_DATASTORE_NAME))
         .getDataSource();
+  }
+
+  @VisibleForTesting
+  static String sanitizeFlywayMessage(final String message) {
+    if (message == null) {
+      return null;
+    }
+    // Strip Flyway advertising: promotional questions followed by "Learn more: URL".
+    // [^.!?]* stops at sentence boundaries so only the immediately preceding question is removed.
+    // First pattern handles "question? Learn more: URL" (with optional leading whitespace for start-of-message)
+    // Second pattern handles standalone "Learn more: URL" without preceding question.
+    String sanitized = message
+        .replaceAll("(?:^|\\s)[^.!?]*\\?\\s+Learn more:\\s+https://\\S+", "")
+        .replaceAll("(?:^|\\s+)Learn more:\\s+https://\\S+", "")
+        .trim();
+    return sanitized.isEmpty() ? message : sanitized;
   }
 }

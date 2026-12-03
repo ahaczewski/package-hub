@@ -29,12 +29,11 @@ import com.codahale.metrics.health.HealthCheckRegistry;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheLoader;
 import com.google.common.cache.LoadingCache;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.app.ManagedLifecycle.Phase.SERVICES;
 import static org.sonatype.nexus.common.stateguard.StateGuardLifecycleSupport.State.STARTED;
 
@@ -45,7 +44,6 @@ import static org.sonatype.nexus.common.stateguard.StateGuardLifecycleSupport.St
  * @since 3.16
  */
 @Component
-@Singleton
 @ManagedLifecycle(phase = SERVICES)
 public class LocalSystemCheckService
     extends StateGuardLifecycleSupport
@@ -65,16 +63,16 @@ public class LocalSystemCheckService
 
   private PeriodicJob metricsWritingJob;
 
-  @Inject
+  @Autowired
   public LocalSystemCheckService(
       final PeriodicJobService jobService,
       final HealthCheckRegistry registry,
       final NodeAccess nodeAccess,
       @Value("${nexus.healthcheck.refreshInterval:15}") final int refreshInterval)
   {
-    this.jobService = checkNotNull(jobService);
-    this.registry = checkNotNull(registry);
-    this.nodeAccess = checkNotNull(nodeAccess);
+    this.jobService = requireNonNull(jobService);
+    this.registry = requireNonNull(registry);
+    this.nodeAccess = requireNonNull(nodeAccess);
     this.refreshInterval = refreshInterval;
   }
 

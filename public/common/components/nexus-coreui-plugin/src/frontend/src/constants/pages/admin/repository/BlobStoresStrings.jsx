@@ -84,7 +84,17 @@ export default {
         Updating the blob store configuration will cause it to be temporarily unavailable for a short period of time. \
         Edits to configuration may also leave the blob store in a non-functional state.\
       ',
-      NO_PERMISSION_WARNING: 'You don’t have permission to edit this page. Contact your administrator to request access.',
+      NO_PERMISSION_WARNING: 'You don\'t have permission to edit this page. Contact your administrator to request access.',
+      FILE_WARNING: {
+        TITLE: 'High Availability Path Warning',
+        MESSAGE: '\
+          Using a relative path or a path under the working directory (e.g., /nexus-data/) in HA mode can cause \
+          severe performance issues and data inconsistency. The path may not be shared between HA pods, leading to \
+          random request failures. Additionally, initContainer recursive operations can cause severe I/O bottlenecks \
+          and startup delays (10+ minutes). It is strongly recommended to use an absolute shared path outside the \
+          working directory for file blob stores in HA deployments.\
+        '
+      },
       EDIT_TILE: (name) => `Edit ${name}`,
       EDIT_DESCRIPTION: (type) => `${type} Blob Store`,
       CONVERT_TO_GROUP_BUTTON: 'Convert to Group',
@@ -138,7 +148,14 @@ export default {
       TEST_CONNECTION: 'Test Connection',
       TEST_CONNECTION_ERROR: 'Connection failed, check the logs for more information',
       TEST_CONNECTION_SUCCESS: 'Connection succeeded',
-      TESTING: 'Testing connection'
+      TESTING: 'Testing connection',
+      PRE_SIGNED_URL: {
+        LABEL: 'Direct Download (SAS URLs)',
+        SUBLABEL: 'Reduces server bandwidth and improves download speed.',
+        CHECKBOX_LABEL: 'Redirect downloads directly to Azure Blob Storage',
+        RBAC_NOTE: 'The identity needs an Azure role that can generate a user delegation key — ' +
+                   'any Storage Blob Data role, or Storage Blob Delegator. Verified on save.'
+      }
     },
 
     GOOGLE: {

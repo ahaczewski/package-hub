@@ -15,12 +15,11 @@ package org.sonatype.nexus.coreui;
 import java.util.List;
 import java.util.Map;
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import javax.validation.Valid;
-import javax.validation.constraints.NotEmpty;
-import javax.validation.constraints.NotNull;
-import javax.validation.groups.Default;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.groups.Default;
 
 import org.sonatype.nexus.coreui.search.BrowseableFormatXO;
 import org.sonatype.nexus.coreui.service.RepositoryUiService;
@@ -29,6 +28,7 @@ import org.sonatype.nexus.extdirect.DirectComponentSupport;
 import org.sonatype.nexus.extdirect.model.StoreLoadParameters;
 import org.sonatype.nexus.repository.Format;
 import org.sonatype.nexus.repository.Recipe;
+import org.sonatype.nexus.repository.manager.RepositoryDeletionService;
 import org.sonatype.nexus.validation.Validate;
 import org.sonatype.nexus.validation.group.Create;
 import org.sonatype.nexus.validation.group.Update;
@@ -40,23 +40,28 @@ import com.softwarementors.extjs.djn.config.annotations.DirectMethod;
 import com.softwarementors.extjs.djn.config.annotations.DirectPollMethod;
 import org.apache.shiro.authz.annotation.RequiresAuthentication;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
  * Repository {@link DirectComponent}.
  */
 @Component
-@Singleton
 @DirectAction(action = "coreui_Repository")
 public class RepositoryComponent
     extends DirectComponentSupport
 {
   private final RepositoryUiService repositoryUiService;
 
-  @Inject
-  public RepositoryComponent(final RepositoryUiService repositoryUiService) {
-    this.repositoryUiService = checkNotNull(repositoryUiService);
+  private final RepositoryDeletionService repositoryDeletionService;
+
+  @Autowired
+  public RepositoryComponent(
+      final RepositoryUiService repositoryUiService,
+      final RepositoryDeletionService repositoryDeletionService)
+  {
+    this.repositoryUiService = requireNonNull(repositoryUiService);
+    this.repositoryDeletionService = requireNonNull(repositoryDeletionService);
   }
 
   @DirectMethod
@@ -99,10 +104,14 @@ public class RepositoryComponent
 
   /**
    * Retrieve a list of available repositories references + add an entry for all repositories '*".
+   * Requires authentication (blocks anonymous callers); these variants add entries for all repositories/formats and are
+   * only invoked from the authenticated Tasks/Privileges admin UI. The CWE-470 classloader sink is additionally closed
+   * by the allowlist in RepositoryUiService.toFacetList. Gated per NEXUS-54946.
    */
   @DirectMethod
   @Timed
   @ExceptionMetered
+  @RequiresAuthentication
   public List<RepositoryReferenceXO> readReferencesAddingEntryForAll(@Nullable final StoreLoadParameters parameters) {
     return repositoryUiService.readReferencesAddingEntryForAll(parameters);
   }
@@ -110,10 +119,14 @@ public class RepositoryComponent
   /**
    * Retrieve a list of available repositories references + add an entry for all repositories '*' and an entry for
    * format 'All (format) repositories' '*(format)'".
+   * Requires authentication (blocks anonymous callers); these variants add entries for all repositories/formats and are
+   * only invoked from the authenticated Tasks/Privileges admin UI. The CWE-470 classloader sink is additionally closed
+   * by the allowlist in RepositoryUiService.toFacetList. Gated per NEXUS-54946.
    */
   @DirectMethod
   @Timed
   @ExceptionMetered
+  @RequiresAuthentication
   public List<RepositoryReferenceXO> readReferencesAddingEntriesForAllFormats(
       @Nullable final StoreLoadParameters parameters)
   {
@@ -144,7 +157,9 @@ public class RepositoryComponent
   @RequiresAuthentication
   @Validate
   public void remove(@NotEmpty final String name) throws Exception {
-    repositoryUiService.remove(name);
+    // The trash-vs-hard-delete decision (and the per-repository DELETE authorization) is owned
+    // by RepositoryDeletionService so every transport behaves identically (NEXUS-51733).
+    repositoryDeletionService.delete(name);
   }
 
   @DirectMethod

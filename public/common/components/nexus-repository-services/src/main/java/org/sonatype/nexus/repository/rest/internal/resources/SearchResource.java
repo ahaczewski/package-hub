@@ -14,6 +14,8 @@ package org.sonatype.nexus.repository.rest.internal.resources;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -23,19 +25,9 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import javax.annotation.Nullable;
-import javax.ws.rs.Consumes;
-import javax.ws.rs.GET;
-import javax.ws.rs.Path;
-import javax.ws.rs.Produces;
-import javax.ws.rs.QueryParam;
-import javax.ws.rs.core.Context;
-import javax.ws.rs.core.MultivaluedHashMap;
-import javax.ws.rs.core.MultivaluedMap;
-import javax.ws.rs.core.Response;
-import javax.ws.rs.core.UriInfo;
 
-import org.sonatype.goodies.common.ComponentSupport;
+import javax.annotation.Nullable;
+
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.common.event.EventManager;
 import org.sonatype.nexus.common.text.Strings2;
@@ -58,41 +50,68 @@ import org.sonatype.nexus.repository.search.SortDirection;
 import org.sonatype.nexus.repository.search.event.SearchEvent;
 import org.sonatype.nexus.repository.search.event.SearchEventSource;
 import org.sonatype.nexus.repository.search.query.SearchFilter;
+import org.sonatype.nexus.repository.security.RepositoryViewPermission;
 import org.sonatype.nexus.rest.Page;
 import org.sonatype.nexus.rest.Resource;
+import org.sonatype.nexus.rest.WebApplicationMessageException;
+import org.sonatype.nexus.security.BreadActions;
+import org.sonatype.nexus.security.SecurityHelper;
 
 import com.google.common.annotations.VisibleForTesting;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.NotFoundException;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.MultivaluedHashMap;
+import jakarta.ws.rs.core.MultivaluedMap;
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.UriInfo;
+import org.apache.shiro.SecurityUtils;
+import org.apache.shiro.authz.annotation.RequiresUser;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
+import static jakarta.ws.rs.core.MediaType.APPLICATION_JSON;
 import static java.lang.String.format;
+import static java.util.Comparator.comparing;
 import static java.util.stream.Collectors.toList;
 import static java.util.stream.Collectors.toMap;
-import static javax.ws.rs.core.MediaType.APPLICATION_JSON;
 import static org.sonatype.nexus.repository.search.SearchUtils.CONTINUATION_TOKEN;
 import static org.sonatype.nexus.repository.search.SearchUtils.SORT_DIRECTION;
 import static org.sonatype.nexus.repository.search.SearchUtils.SORT_FIELD;
 import static org.sonatype.nexus.rest.APIConstants.V1_API_PREFIX;
+import static org.sonatype.nexus.security.internal.uploadermetadata.UploaderMetadataSecurityContributor.UPLOADER_METADATA_READ_PERMISSION;
 
 /**
  * @since 3.4
  */
 @Component
-@Singleton
 @Path(SearchResource.RESOURCE_URI)
 @Produces(APPLICATION_JSON)
 @Consumes(APPLICATION_JSON)
 public class SearchResource
-    extends ComponentSupport
     implements Resource, SearchResourceDoc
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   public static final String RESOURCE_URI = V1_API_PREFIX + "/search";
 
   public static final String SEARCH_ASSET_URI = "/assets";
 
   public static final String SEARCH_AND_DOWNLOAD_URI = "/assets/download";
+
+  /**
+   * Safety cap on continuation-token paging of the component-wide count query. 20 * 50 = 1000 rows,
+   * larger than any real component's cross-repository/version footprint, small enough to keep
+   * request latency bounded even on a runaway continuation-token chain.
+   */
+  private static final int COUNT_QUERY_PAGE_CAP = 20;
 
   private final SearchUtils searchUtils;
 
@@ -110,9 +129,11 @@ public class SearchResource
 
   private final RepositoryManager repositoryManager;
 
+  private final SecurityHelper securityHelper;
+
   private int pageSize = 50;
 
-  @Inject
+  @Autowired
   public SearchResource(
       final SearchUtils searchUtils,
       final SearchResultFilterUtils searchResultFilterUtils,
@@ -121,19 +142,22 @@ public class SearchResource
       final Set<SearchResourceExtension> searchResourceExtensions,
       final EventManager eventManager,
       final RepositoryManager repositoryManager,
+      final SecurityHelper securityHelper,
       @Nullable final List<AssetXODescriptor> assetDescriptorsList)
   {
-    this.searchUtils = checkNotNull(searchUtils);
-    this.searchResultFilterUtils = checkNotNull(searchResultFilterUtils);
-    this.searchService = checkNotNull(searchService);
-    this.componentXOFactory = checkNotNull(componentXOFactory);
-    this.searchResourceExtensions = checkNotNull(searchResourceExtensions);
-    this.repositoryManager = checkNotNull(repositoryManager);
+    this.searchUtils = requireNonNull(searchUtils);
+    this.searchResultFilterUtils = requireNonNull(searchResultFilterUtils);
+    this.searchService = requireNonNull(searchService);
+    this.componentXOFactory = requireNonNull(componentXOFactory);
+    this.searchResourceExtensions = requireNonNull(searchResourceExtensions);
+    this.repositoryManager = requireNonNull(repositoryManager);
+    this.securityHelper = requireNonNull(securityHelper);
     this.assetDescriptors =
         assetDescriptorsList != null ? QualifierUtil.buildQualifierBeanMap(assetDescriptorsList) : null;
-    this.eventManager = checkNotNull(eventManager);
+    this.eventManager = requireNonNull(eventManager);
   }
 
+  @RequiresUser
   @GET
   @Override
   public Page<ComponentXO> search(
@@ -150,20 +174,29 @@ public class SearchResource
     // Get asset parameters to filter assets within components
     MultivaluedMap<String, String> assetParams = getAssetParams(uriInfo);
 
+    boolean uploaderVisible = SecurityUtils.getSubject().isPermitted(UPLOADER_METADATA_READ_PERMISSION);
     List<ComponentXO> componentXOs = response.getSearchResults()
         .stream()
-        .map(componentHit -> this.toComponent(componentHit, repositoryNames, assetParams))
+        .map(componentHit -> this.toComponent(componentHit, repositoryNames, assetParams, uploaderVisible))
+        .filter(Objects::nonNull)
         // Filter out components with no assets when asset parameters are specified
         .filter(component -> assetParams.isEmpty() ||
-            (component.getAssets() != null && !component.getAssets().isEmpty()))
+            component.getAssets() != null && !component.getAssets().isEmpty())
         .collect(toList());
 
-    return new Page<>(componentXOs, response.getContinuationToken());
+    // getTotalHits() is the pre-filter row count from the search backend, whereas componentXOs
+    // is post-filter: components in deleted repositories are dropped by toComponent, and when
+    // asset parameters are present, components with no matching assets are dropped as well. When
+    // that filtering can apply, the count is unreachable by paging, so surface it as the exact
+    // page total only when there are no asset parameters — null otherwise (NEXUS-54423).
+    Long total = assetParams.isEmpty() ? response.getTotalHits() : null;
+    return new Page<ComponentXO>(componentXOs, response.getContinuationToken(), total);
   }
 
   /**
    * @since 3.6.1
    */
+  @RequiresUser
   @GET
   @Path(SEARCH_ASSET_URI)
   @Override
@@ -180,6 +213,7 @@ public class SearchResource
   /**
    * @since 3.7
    */
+  @RequiresUser
   @GET
   @Path(SEARCH_AND_DOWNLOAD_URI)
   @Override
@@ -213,11 +247,21 @@ public class SearchResource
         tryExtractRepositoryFromSearch(searchUtils.getComponentSearchFilters(uriInfo));
 
     // Filter Assets by the criteria
+    boolean uploaderVisible = SecurityUtils.getSubject().isPermitted(UPLOADER_METADATA_READ_PERMISSION);
     List<AssetXO> assets = response.getSearchResults()
         .stream()
         .flatMap(component -> searchResultFilterUtils.filterComponentAssets(component, assetParams))
-        .map(asset -> AssetXO.from(asset, searchUtils.getRepository(repositoryNames.apply(asset.getRepository())),
-            assetDescriptors))
+        .flatMap(asset -> {
+          try {
+            Repository repo = searchUtils.getRepository(repositoryNames.apply(asset.getRepository()));
+            return Stream.of(AssetXO.from(asset, repo, assetDescriptors, uploaderVisible));
+          }
+          catch (NotFoundException e) {
+            log.debug("Skipping asset '{}' — repository '{}' no longer exists",
+                asset.getPath(), asset.getRepository());
+            return Stream.empty();
+          }
+        })
         .collect(toList());
 
     return new Page<>(assets, response.getContinuationToken());
@@ -231,20 +275,13 @@ public class SearchResource
       final Integer seconds,
       final UriInfo uriInfo)
   {
-    // Use component-level filters only for the main search query.
-    // Asset-level filters are applied post-query
-    // in filterComponentAssets() to ensure correct filtering of individual assets.
-    // However, if there are ONLY asset-level parameters (no component filters),
-    // we must include them in the search query to enable database-level filtering,
-    // otherwise pagination will return arbitrary components that don't match the criteria.
-    List<SearchFilter> searchFilters = searchUtils.getComponentSearchFilters(uriInfo);
-    MultivaluedMap<String, String> assetParams = getAssetParams(uriInfo);
-
-    // Hybrid approach: When searching with only asset parameters (e.g., ?md5=abc123),
-    // use database-level filtering instead of post-query filtering
-    if (searchFilters.isEmpty() && !assetParams.isEmpty()) {
-      searchFilters = searchUtils.getSearchFilters(uriInfo);
-    }
+    // All search params (component + asset filters) are included in the SQL search for more accurate results,
+    // the search records include asset specific fields such as asset checksums, that can be used for filtering at the
+    // component level.
+    // A second round of asset-level filtering can be performed later via
+    // SearchResultFilterUtils.filterComponentAssets()
+    // if the desire is to filter at asset level only.
+    List<SearchFilter> searchFilters = searchUtils.getSearchFilters(uriInfo);
 
     fireSearchEvent(searchFilters);
 
@@ -255,8 +292,7 @@ public class SearchResource
         .sortField(sort)
         .sortDirection(Optional.ofNullable(direction)
             .filter(dir -> !dir.isBlank())
-            .map(String::toUpperCase)
-            .map(SortDirection::valueOf)
+            .map(SearchResource::parseSortDirection)
             .orElse(null))
         .includeAssets()
         .build();
@@ -264,13 +300,32 @@ public class SearchResource
     return searchService.search(request);
   }
 
+  private static SortDirection parseSortDirection(final String direction) {
+    return SortDirection.parse(direction)
+        .orElseThrow(() -> new WebApplicationMessageException(Response.Status.BAD_REQUEST,
+            format("\"%s\" is not a valid sort direction. Supported values are: ASC, DESC", direction),
+            APPLICATION_JSON));
+  }
+
+  // Returns null if the repository no longer exists (deleted after search index was built); callers must
+  // filter(Objects::nonNull).
+  @Nullable
   private ComponentXO toComponent(
       final ComponentSearchResult componentHit,
       final Function<String, String> repositoryAccessMap,
-      final MultivaluedMap<String, String> assetParams)
+      final MultivaluedMap<String, String> assetParams,
+      final boolean uploaderVisible)
   {
     ComponentXO componentXO = componentXOFactory.createComponentXO();
-    Repository repository = searchUtils.getRepository(repositoryAccessMap.apply(componentHit.getRepositoryName()));
+    Repository repository;
+    try {
+      repository = searchUtils.getRepository(repositoryAccessMap.apply(componentHit.getRepositoryName()));
+    }
+    catch (NotFoundException e) {
+      log.debug("Skipping component '{}' — repository '{}' no longer exists",
+          componentHit.getName(), componentHit.getRepositoryName());
+      return null;
+    }
 
     componentXO.setGroup(componentHit.getGroup());
     componentXO.setName(componentHit.getName());
@@ -279,9 +334,8 @@ public class SearchResource
     componentXO.setRepository(componentHit.getRepositoryName());
     componentXO.setFormat(componentHit.getFormat());
 
-    // Filter assets based on asset parameters if provided
     List<AssetXO> assets = searchResultFilterUtils.filterComponentAssets(componentHit, assetParams)
-        .map(asset -> AssetXO.from(asset, repository, assetDescriptors))
+        .map(asset -> AssetXO.from(asset, repository, assetDescriptors, uploaderVisible))
         .collect(toList());
     componentXO.setAssets(assets);
     for (SearchResourceExtension searchResourceExtension : searchResourceExtensions) {
@@ -345,5 +399,121 @@ public class SearchResource
       });
     }
     return repositoryName -> nameMap.getOrDefault(repositoryName, repositoryName);
+  }
+
+  @RequiresUser
+  @GET
+  @Path("/repositories")
+  public RepositoriesForVersionResponse searchRepositoriesForVersion(
+      @QueryParam("format") final String format,
+      @QueryParam("namespace") final String namespace,
+      @QueryParam("name") final String name,
+      @QueryParam("version") final String version)
+  {
+    requireNonBlank(format, "format");
+    requireNonBlank(name, "name");
+    // version must be present but may be blank: '' is the version raw and every other versionless
+    // format actually stores, and an exact `version = ''` predicate matches precisely those rows.
+    // Blank is a value to query for, not a value to reject. Absent (null) is still a caller bug.
+    requirePresent(version, "version");
+    // namespace intentionally allowed blank — raw and other namespace-less formats
+    String ns = namespace == null ? "" : namespace;
+
+    // 1. Row set: repositories containing (format, namespace, name, version).
+    SearchRequest versionScoped = SearchRequest.builder()
+        .searchFilters(List.of(
+            new SearchFilter("format", format),
+            new SearchFilter("namespace", ns),
+            new SearchFilter("name", name),
+            new SearchFilter("version", version)))
+        .limit(getPageSize())
+        .build();
+    SearchResponse versionRows = searchService.search(versionScoped);
+
+    // 2. Component-wide per-repository distinct-version counts — paged.
+    Map<String, Set<String>> perRepoVersions = new HashMap<>();
+    String continuationToken = null;
+    int page = 0;
+    do {
+      SearchRequest componentScoped = SearchRequest.builder()
+          .searchFilters(List.of(
+              new SearchFilter("format", format),
+              new SearchFilter("namespace", ns),
+              new SearchFilter("name", name)))
+          .continuationToken(continuationToken)
+          .limit(getPageSize())
+          .build();
+      SearchResponse allVersionRows = searchService.search(componentScoped);
+      for (ComponentSearchResult r : resultsOrEmpty(allVersionRows)) {
+        perRepoVersions.computeIfAbsent(r.getRepositoryName(), k -> new HashSet<>())
+            .add(r.getVersion());
+      }
+      continuationToken = allVersionRows.getContinuationToken();
+      page++;
+    }
+    while (continuationToken != null && page < COUNT_QUERY_PAGE_CAP);
+    if (page >= COUNT_QUERY_PAGE_CAP && continuationToken != null) {
+      log.warn("Version-count paging hit safety cap of {} pages for {}:{}:{}",
+          COUNT_QUERY_PAGE_CAP, forLog(format), forLog(ns), forLog(name));
+    }
+    Map<String, Long> perRepoVersionCounts = perRepoVersions.entrySet()
+        .stream()
+        .collect(toMap(Entry::getKey, e -> (long) e.getValue().size()));
+
+    // 3. Assemble: dedup by repositoryName, resolve type via RepositoryManager,
+    // filter out any repository that no longer exists.
+    List<RepositoryForVersion> items = resultsOrEmpty(versionRows)
+        .stream()
+        .map(ComponentSearchResult::getRepositoryName)
+        .distinct()
+        .map(repoName -> {
+          Repository repo = repositoryManager.get(repoName);
+          if (repo == null) {
+            return null;
+          }
+          if (!securityHelper.anyPermitted(
+              new RepositoryViewPermission(repo.getFormat().getValue(), repo.getName(), BreadActions.BROWSE))) {
+            return null;
+          }
+          return new RepositoryForVersion(
+              repoName,
+              repo.getType().getValue(),
+              perRepoVersionCounts.getOrDefault(repoName, 0L));
+        })
+        .filter(Objects::nonNull)
+        .sorted(comparing(RepositoryForVersion::repositoryName))
+        .collect(toList());
+
+    return new RepositoriesForVersionResponse(items, items.size());
+  }
+
+  private static List<ComponentSearchResult> resultsOrEmpty(final SearchResponse response) {
+    List<ComponentSearchResult> results = response.getSearchResults();
+    return results != null ? results : List.of();
+  }
+
+  private static void requireNonBlank(final String value, final String paramName) {
+    if (value == null || value.isBlank()) {
+      throw new WebApplicationMessageException(Response.Status.BAD_REQUEST,
+          format("Missing required parameter: %s", paramName),
+          APPLICATION_JSON);
+    }
+  }
+
+  /**
+   * Like {@link #requireNonBlank} but accepts the empty string, for parameters whose blank value is
+   * meaningful rather than missing. Deliberately not Guava's {@code checkNotNull} — that raises an
+   * NPE, which surfaces to the caller as a 500 for what is a malformed request.
+   */
+  private static void requirePresent(final String value, final String paramName) {
+    if (value == null) {
+      throw new WebApplicationMessageException(Response.Status.BAD_REQUEST,
+          format("Missing required parameter: %s", paramName),
+          APPLICATION_JSON);
+    }
+  }
+
+  private static String forLog(final String value) {
+    return value == null ? "" : value.replaceAll("[\\r\\n]", "_");
   }
 }

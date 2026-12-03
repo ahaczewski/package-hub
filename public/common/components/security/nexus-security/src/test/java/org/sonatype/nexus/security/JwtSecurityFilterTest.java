@@ -13,11 +13,10 @@
 package org.sonatype.nexus.security;
 
 import java.util.Date;
-import javax.servlet.http.Cookie;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.audit.AuditData;
 import org.sonatype.nexus.audit.AuditRecorder;
 import org.sonatype.nexus.security.jwt.JwtSessionRevocationService;
@@ -32,8 +31,10 @@ import org.apache.shiro.web.mgt.WebSecurityManager;
 import org.apache.shiro.web.subject.WebSubject;
 import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.junit.MockitoJUnitRunner;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
@@ -41,6 +42,7 @@ import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -50,8 +52,8 @@ import static org.sonatype.nexus.security.JwtHelper.JWT_COOKIE_NAME;
 /**
  * Tests for {@link JwtSecurityFilter} focusing on JWT session revocation logic.
  */
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class JwtSecurityFilterTest
-    extends TestSupport
 {
   @Mock
   private WebSecurityManager webSecurityManager;
@@ -80,7 +82,7 @@ public class JwtSecurityFilterTest
   private JwtSecurityFilter underTest;
 
   @Before
-  public void setup() {
+  public void setup() throws Exception {
     underTest = new JwtSecurityFilter(
         webSecurityManager,
         filterChainResolver,
@@ -316,6 +318,224 @@ public class JwtSecurityFilterTest
 
     // Verify revocation was NOT checked when claim is null
     verify(jwtSessionRevocationService, never()).isRevoked(anyString());
+  }
+
+  @Test
+  public void testCreateSubject_withNullUserClaim() throws Exception {
+    String jwtToken = createJwtWithUserSessionId("testuser", "default", "test-session");
+    Cookie jwtCookie = new Cookie(JWT_COOKIE_NAME, jwtToken);
+    when(request.getCookies()).thenReturn(new Cookie[]{jwtCookie});
+
+    DecodedJWT decodedJWT = mock(DecodedJWT.class);
+    Claim userSessionIdClaim = mock(Claim.class);
+    Claim nullUserClaim = mock(Claim.class);
+    Claim realmClaim = mock(Claim.class);
+
+    when(userSessionIdClaim.isNull()).thenReturn(false);
+    when(userSessionIdClaim.asString()).thenReturn("test-session");
+    when(nullUserClaim.asString()).thenReturn(null); // Null user
+    when(realmClaim.asString()).thenReturn("default");
+
+    when(decodedJWT.getClaim("userSessionId")).thenReturn(userSessionIdClaim);
+    when(decodedJWT.getClaim("user")).thenReturn(nullUserClaim);
+    when(decodedJWT.getClaim("realm")).thenReturn(realmClaim);
+
+    when(jwtHelper.verifyJwt(jwtToken)).thenReturn(decodedJWT);
+
+    WebSubject subject = underTest.createSubject(request, response);
+
+    // Should fall back to unauthenticated subject when user is null
+    assertThat(subject, notNullValue());
+    verify(jwtHelper).verifyJwt(jwtToken);
+  }
+
+  @Test
+  public void testCreateSubject_withNullRealmClaim() throws Exception {
+    String jwtToken = createJwtWithUserSessionId("testuser", "default", "test-session");
+    Cookie jwtCookie = new Cookie(JWT_COOKIE_NAME, jwtToken);
+    when(request.getCookies()).thenReturn(new Cookie[]{jwtCookie});
+
+    DecodedJWT decodedJWT = mock(DecodedJWT.class);
+    Claim userSessionIdClaim = mock(Claim.class);
+    Claim userClaim = mock(Claim.class);
+    Claim nullRealmClaim = mock(Claim.class);
+
+    when(userSessionIdClaim.isNull()).thenReturn(false);
+    when(userSessionIdClaim.asString()).thenReturn("test-session");
+    when(userClaim.asString()).thenReturn("testuser");
+    when(nullRealmClaim.asString()).thenReturn(null); // Null realm
+
+    when(decodedJWT.getClaim("userSessionId")).thenReturn(userSessionIdClaim);
+    when(decodedJWT.getClaim("user")).thenReturn(userClaim);
+    when(decodedJWT.getClaim("realm")).thenReturn(nullRealmClaim);
+
+    when(jwtHelper.verifyJwt(jwtToken)).thenReturn(decodedJWT);
+
+    WebSubject subject = underTest.createSubject(request, response);
+
+    // Should fall back to unauthenticated subject when realm is null
+    assertThat(subject, notNullValue());
+    verify(jwtHelper).verifyJwt(jwtToken);
+  }
+
+  @Test
+  public void testCreateSubject_userInvalidatedAfterJwtIat_returns401_andClearsCookie() throws Exception {
+    String userSessionId = "valid-session-id";
+    String username = "alice";
+    Date issuedAt = new Date(System.currentTimeMillis() - 5000);
+    String jwtToken = createJwtWithIat(username, "default", userSessionId, issuedAt);
+    Cookie jwtCookie = new Cookie(JWT_COOKIE_NAME, jwtToken);
+    when(request.getCookies()).thenReturn(new Cookie[]{jwtCookie});
+
+    DecodedJWT decodedJWT = JWT.decode(jwtToken);
+    when(jwtHelper.verifyJwt(jwtToken)).thenReturn(decodedJWT);
+    when(jwtSessionRevocationService.isRevoked(userSessionId)).thenReturn(false);
+    when(jwtSessionRevocationService.isUserInvalidatedAfter(
+        org.mockito.ArgumentMatchers.eq(username),
+        any())).thenReturn(true);
+    when(auditRecorder.isEnabled()).thenReturn(true);
+
+    WebSubject subject = underTest.createSubject(request, response);
+
+    assertThat(subject, notNullValue());
+    // Not authenticated — fell through to fallback subject
+    assertThat(subject, is(fallbackSubject));
+
+    // Cookie expired
+    ArgumentCaptor<Cookie> cookieCaptor = ArgumentCaptor.forClass(Cookie.class);
+    verify(response).addCookie(cookieCaptor.capture());
+    Cookie expired = cookieCaptor.getValue();
+    assertThat(expired.getValue(), is(""));
+    assertThat(expired.getMaxAge(), is(0));
+
+    // Audit recorded under same domain as other revocation events
+    ArgumentCaptor<AuditData> auditCaptor = ArgumentCaptor.forClass(AuditData.class);
+    verify(auditRecorder).record(auditCaptor.capture());
+    AuditData data = auditCaptor.getValue();
+    assertThat(data.getDomain(), is("security.jwt"));
+    assertThat(data.getType(), is("revoked-token-attempt"));
+    assertThat(data.getAttributes().get("username"), is(username));
+  }
+
+  @Test
+  public void testCreateSubject_userInvalidatedBeforeJwtIat_allows() throws Exception {
+    String userSessionId = "valid-session-id";
+    String username = "alice";
+    Date issuedAt = new Date(System.currentTimeMillis() - 1000);
+    String jwtToken = createJwtWithIat(username, "default", userSessionId, issuedAt);
+    Cookie jwtCookie = new Cookie(JWT_COOKIE_NAME, jwtToken);
+    when(request.getCookies()).thenReturn(new Cookie[]{jwtCookie});
+
+    DecodedJWT decodedJWT = JWT.decode(jwtToken);
+    when(jwtHelper.verifyJwt(jwtToken)).thenReturn(decodedJWT);
+    when(jwtHelper.getExpirySeconds()).thenReturn(1800);
+    when(jwtSessionRevocationService.isRevoked(userSessionId)).thenReturn(false);
+    when(jwtSessionRevocationService.isUserInvalidatedAfter(
+        anyString(), any())).thenReturn(false);
+
+    WebSubject subject = underTest.createSubject(request, response);
+
+    assertThat(subject, notNullValue());
+    assertThat(subject.isAuthenticated(), is(true));
+    verify(jwtSessionRevocationService).isUserInvalidatedAfter(
+        org.mockito.ArgumentMatchers.eq(username),
+        any());
+    verify(response, never()).addCookie(any(Cookie.class));
+  }
+
+  @Test
+  public void testCreateSubject_noIat_skipsUserInvalidationCheck() throws Exception {
+    // createJwtWithUserSessionId does not set iat — invalidation check is skipped
+    String userSessionId = "valid-session-id";
+    String jwtToken = createJwtWithUserSessionId("alice", "default", userSessionId);
+    Cookie jwtCookie = new Cookie(JWT_COOKIE_NAME, jwtToken);
+    when(request.getCookies()).thenReturn(new Cookie[]{jwtCookie});
+
+    DecodedJWT decodedJWT = JWT.decode(jwtToken);
+    when(jwtHelper.verifyJwt(jwtToken)).thenReturn(decodedJWT);
+    when(jwtHelper.getExpirySeconds()).thenReturn(1800);
+    when(jwtSessionRevocationService.isRevoked(userSessionId)).thenReturn(false);
+
+    WebSubject subject = underTest.createSubject(request, response);
+
+    assertThat(subject, notNullValue());
+    assertThat(subject.isAuthenticated(), is(true));
+    verify(jwtSessionRevocationService, never()).isUserInvalidatedAfter(anyString(), any());
+  }
+
+  /**
+   * Deleted users are rejected via the same mechanism as password change: DefaultSecuritySystem
+   * calls SessionInvalidator.invalidateSessionsForUser on deletion, which records a cutoff that
+   * JwtSecurityFilter reads through isUserInvalidatedAfter. No per-request user lookup is used.
+   */
+  @Test
+  public void testCreateSubject_deletedUserInvalidation_returns401AndClearsCookie() throws Exception {
+    String username = "deleted-user";
+    String userSessionId = "some-session-id";
+    Date issuedAt = new Date(System.currentTimeMillis() - 5000);
+    String jwtToken = createJwtWithIat(username, "default", userSessionId, issuedAt);
+    Cookie jwtCookie = new Cookie(JWT_COOKIE_NAME, jwtToken);
+    when(request.getCookies()).thenReturn(new Cookie[]{jwtCookie});
+
+    DecodedJWT decodedJWT = JWT.decode(jwtToken);
+    when(jwtHelper.verifyJwt(jwtToken)).thenReturn(decodedJWT);
+    when(jwtSessionRevocationService.isRevoked(userSessionId)).thenReturn(false);
+    when(jwtSessionRevocationService.isUserInvalidatedAfter(eq(username), any())).thenReturn(true);
+    when(auditRecorder.isEnabled()).thenReturn(false);
+
+    WebSubject subject = underTest.createSubject(request, response);
+
+    assertThat(subject, is(fallbackSubject));
+    ArgumentCaptor<Cookie> cookieCaptor = ArgumentCaptor.forClass(Cookie.class);
+    verify(response).addCookie(cookieCaptor.capture());
+    Cookie expiredCookie = cookieCaptor.getValue();
+    assertThat(expiredCookie.getValue(), is(""));
+    assertThat(expiredCookie.getMaxAge(), is(0));
+  }
+
+  /**
+   * Deactivated users are rejected via the same mechanism as deletion: DefaultSecuritySystem
+   * calls SessionInvalidator.invalidateSessionsForUser on the active→disabled transition, which
+   * records a cutoff that JwtSecurityFilter reads through isUserInvalidatedAfter.
+   */
+  @Test
+  public void testCreateSubject_deactivatedUserInvalidation_returns401AndClearsCookie() throws Exception {
+    String username = "disabled-user";
+    String userSessionId = "some-session-id";
+    Date issuedAt = new Date(System.currentTimeMillis() - 5000);
+    String jwtToken = createJwtWithIat(username, "default", userSessionId, issuedAt);
+    Cookie jwtCookie = new Cookie(JWT_COOKIE_NAME, jwtToken);
+    when(request.getCookies()).thenReturn(new Cookie[]{jwtCookie});
+
+    DecodedJWT decodedJWT = JWT.decode(jwtToken);
+    when(jwtHelper.verifyJwt(jwtToken)).thenReturn(decodedJWT);
+    when(jwtSessionRevocationService.isRevoked(userSessionId)).thenReturn(false);
+    when(jwtSessionRevocationService.isUserInvalidatedAfter(eq(username), any())).thenReturn(true);
+    when(auditRecorder.isEnabled()).thenReturn(false);
+
+    WebSubject subject = underTest.createSubject(request, response);
+
+    assertThat(subject, is(fallbackSubject));
+    ArgumentCaptor<Cookie> cookieCaptor = ArgumentCaptor.forClass(Cookie.class);
+    verify(response).addCookie(cookieCaptor.capture());
+    Cookie expiredCookie = cookieCaptor.getValue();
+    assertThat(expiredCookie.getValue(), is(""));
+    assertThat(expiredCookie.getMaxAge(), is(0));
+  }
+
+  /**
+   * Helper to create a JWT with an explicit issuedAt claim.
+   */
+  private String createJwtWithIat(String username, String realm, String userSessionId, Date issuedAt) {
+    Date expiresAt = new Date(issuedAt.getTime() + 1800000);
+    return JWT.create()
+        .withIssuer("sonatype")
+        .withClaim("user", username)
+        .withClaim("realm", realm)
+        .withClaim("userSessionId", userSessionId)
+        .withIssuedAt(issuedAt)
+        .withExpiresAt(expiresAt)
+        .sign(Algorithm.HMAC256("test-secret"));
   }
 
   /**

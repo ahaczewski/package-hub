@@ -12,10 +12,10 @@
  */
 package org.sonatype.nexus.security.internal;
 
-import org.sonatype.goodies.testsupport.TestSupport;
-
 import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.mockito.junit.MockitoJUnitRunner;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
@@ -23,8 +23,8 @@ import static org.hamcrest.Matchers.is;
 /**
  * Tests for {@link LegacyNexusPasswordService}.
  */
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class LegacyNexusPasswordServiceTest
-    extends TestSupport
 {
   private LegacyNexusPasswordService underTest;
 
@@ -63,5 +63,17 @@ public class LegacyNexusPasswordServiceTest
     String md5Hash = "0192023a7bbd73250516f069df18b501";
 
     assertThat(underTest.passwordsMatch(password, md5Hash), is(false));
+  }
+
+  @Test
+  public void testNullEncryptedReturnsFalse() {
+    assertThat(underTest.passwordsMatch("admin123", null), is(false));
+  }
+
+  @Test
+  public void testNullPlaintextReturnsFalse() {
+    String sha1Hash = "f865b53623b121fd34ee5426c792e5c33af8c227";
+
+    assertThat(underTest.passwordsMatch(null, sha1Hash), is(false));
   }
 }

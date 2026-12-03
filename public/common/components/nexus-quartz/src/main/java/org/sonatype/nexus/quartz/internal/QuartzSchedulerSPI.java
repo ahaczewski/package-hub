@@ -42,7 +42,6 @@ import org.sonatype.nexus.quartz.internal.task.QuartzTaskInfo;
 import org.sonatype.nexus.quartz.internal.task.QuartzTaskJob;
 import org.sonatype.nexus.quartz.internal.task.QuartzTaskJobListener;
 import org.sonatype.nexus.quartz.internal.task.QuartzTaskState;
-import org.sonatype.nexus.rest.ValidationErrorsException;
 import org.sonatype.nexus.scheduling.CurrentState;
 import org.sonatype.nexus.scheduling.TaskConfiguration;
 import org.sonatype.nexus.scheduling.TaskInfo;
@@ -58,7 +57,7 @@ import org.sonatype.nexus.thread.DatabaseStatusDelayedExecutor;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableSet;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.inject.Provider;
 import org.quartz.JobBuilder;
 import org.quartz.JobDataMap;
@@ -75,10 +74,10 @@ import org.quartz.core.QuartzScheduler;
 import org.quartz.spi.JobStore;
 import org.springframework.beans.factory.annotation.Value;
 
-import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.collect.Maps.filterKeys;
 import static java.util.Collections.emptyMap;
+import static java.util.Objects.requireNonNull;
 import static org.quartz.JobKey.jobKey;
 import static org.quartz.TriggerBuilder.newTrigger;
 import static org.quartz.TriggerKey.triggerKey;
@@ -110,8 +109,6 @@ public abstract class QuartzSchedulerSPI
 
   public static final String MISSING_TRIGGER_DEFAULT_MESSAGE = "Job with key '%s' is missing its trigger";
 
-  public static final String PLAN_RECONCILIATION_TASK_ID = "blobstore.planReconciliation";
-
   protected static final String GROUP_NAME = "nexus";
 
   private static final Set<String> INHERITED_CONFIG_KEYS = ImmutableSet.of(LIMIT_NODE_KEY);
@@ -141,7 +138,7 @@ public abstract class QuartzSchedulerSPI
   private boolean active;
 
   @SuppressWarnings("squid:S00107") // suppress constructor parameter count
-  @Inject
+  @Autowired
   public QuartzSchedulerSPI(
       final EventManager eventManager,
       final NodeAccess nodeAccess,
@@ -151,13 +148,13 @@ public abstract class QuartzSchedulerSPI
       final DatabaseStatusDelayedExecutor delayedExecutor,
       @Value("${nexus.quartz.recoverInterruptedJobs:true}") final boolean recoverInterruptedJobs)
   {
-    this.eventManager = checkNotNull(eventManager);
-    this.nodeAccess = checkNotNull(nodeAccess);
-    this.jobStoreProvider = checkNotNull(jobStoreProvider);
-    this.schedulerProvider = checkNotNull(schedulerProvider);
-    this.lastShutdownTimeService = checkNotNull(lastShutdownTimeService);
+    this.eventManager = requireNonNull(eventManager);
+    this.nodeAccess = requireNonNull(nodeAccess);
+    this.jobStoreProvider = requireNonNull(jobStoreProvider);
+    this.schedulerProvider = requireNonNull(schedulerProvider);
+    this.lastShutdownTimeService = requireNonNull(lastShutdownTimeService);
     this.recoverInterruptedJobs = recoverInterruptedJobs;
-    this.delayedExecutor = checkNotNull(delayedExecutor);
+    this.delayedExecutor = requireNonNull(delayedExecutor);
 
     this.scheduleFactory = new QuartzScheduleFactory();
     this.triggerConverter = new QuartzTriggerConverter(this.scheduleFactory);
@@ -208,23 +205,42 @@ public abstract class QuartzSchedulerSPI
 
   private void reattachListeners() {
     final Optional<Date> lastShutdownTime = lastShutdownTimeService.estimateLastShutdownTime();
-    forEachNexusJob((final Trigger trigger, final JobDetail jobDetail) -> {
-      try {
-        updateLastRunStateInfo(jobDetail, lastShutdownTime);
-      }
-      catch (SchedulerException e) {
-        log.error("Error updating last run state for {}", jobDetail.getKey(), e);
-      }
-    });
 
-    forEachNexusJob((final Trigger trigger, final JobDetail jobDetail) -> {
+    // NEXUS-50273: Cache getNexusJobs() result to avoid redundant database queries during startup.
+    // Previously, each forEachNexusJob() call fetched all jobs from database (~4 queries per call),
+    // causing 40+ minute delays for deployments with hundreds of scheduled tasks.
+    final Map<Trigger, JobDetail> nexusJobs;
+    try {
+      nexusJobs = getNexusJobs();
+      log.debug("Loaded {} Nexus jobs for listener reattachment", nexusJobs.size());
+    }
+    catch (SchedulerException e) {
+      log.error("Error loading jobs during listener reattachment", e);
+      return;
+    }
+
+    // NEXUS-54368: fetched once, so interrupt-detection costs one extra query per startup
+    final Map<JobKey, String> executingInstanceIds = getExecutingInstanceIds();
+
+    // Update last run state info for all jobs
+    for (Entry<Trigger, JobDetail> entry : nexusJobs.entrySet()) {
       try {
-        stubJobListener(jobDetail);
+        updateLastRunStateInfo(entry.getValue(), lastShutdownTime, executingInstanceIds);
       }
       catch (SchedulerException e) {
-        log.error("Error attaching job listener to {}", jobDetail.getKey(), e);
+        log.error("Error updating last run state for {}", entry.getValue().getKey(), e);
       }
-    });
+    }
+
+    // Attach stub listeners for all jobs
+    for (Entry<Trigger, JobDetail> entry : nexusJobs.entrySet()) {
+      try {
+        stubJobListener(entry.getValue());
+      }
+      catch (SchedulerException e) {
+        log.error("Error attaching job listener to {}", entry.getValue().getKey(), e);
+      }
+    }
 
     delayedExecutor.execute(() -> {
       forEachNexusJob((final Trigger trigger, final JobDetail jobDetail) -> {
@@ -237,7 +253,9 @@ public abstract class QuartzSchedulerSPI
       });
 
       if (recoverInterruptedJobs) {
-        forEachNexusJob(this::recoverJob);
+        // fetched here, not reused from startup: this block runs later and that snapshot may be stale
+        Map<JobKey, String> executing = getExecutingInstanceIds();
+        forEachNexusJob((trigger, jobDetail) -> recoverJob(trigger, jobDetail, executing));
       }
     });
   }
@@ -254,8 +272,12 @@ public abstract class QuartzSchedulerSPI
   }
 
   @VisibleForTesting
-  public void recoverJob(final Trigger trigger, final JobDetail jobDetail) {
-    if (shouldRecoverJob(trigger, jobDetail)) {
+  public void recoverJob(
+      final Trigger trigger,
+      final JobDetail jobDetail,
+      final Map<JobKey, String> executingInstanceIds)
+  {
+    if (shouldRecoverJob(trigger, jobDetail, executingInstanceIds)) {
       try {
         Trigger newTrigger = newTrigger()
             .usingJobData(trigger.getJobDataMap())
@@ -272,22 +294,72 @@ public abstract class QuartzSchedulerSPI
     }
   }
 
-  private static Boolean shouldRecoverJob(final Trigger trigger, final JobDetail jobDetail) {
+  /**
+   * A stored {@code INTERRUPTED} is not cleared when a task is re-fired, so it outlives the interruption
+   * that set it. Recovering on it while a live instance is executing the job duplicates the run.
+   */
+  private boolean shouldRecoverJob(
+      final Trigger trigger,
+      final JobDetail jobDetail,
+      final Map<JobKey, String> executingInstanceIds)
+  {
+    if (isExecutingInCluster(jobDetail.getKey(), executingInstanceIds)) {
+      log.debug("Not recovering jobKey {}, it is executing on instance {}", jobDetail.getKey(),
+          executingInstanceIds.get(jobDetail.getKey()));
+      return false;
+    }
     return jobDetail.requestsRecovery() && isInterruptedJob(jobDetail) || isRunNow(trigger);
+  }
+
+  /**
+   * Instance executing each Nexus job, or empty if that cannot be determined. An empty map only means
+   * interrupt-detection is not suppressed, so failure here must not abort startup.
+   */
+  private Map<JobKey, String> getExecutingInstanceIds() {
+    try {
+      return scheduler.getExecutingInstanceIdsForGroup(GROUP_NAME);
+    }
+    catch (SchedulerException e) {
+      log.warn("Unable to determine which jobs are executing, interrupt-detection may be inaccurate", e);
+      return emptyMap();
+    }
+  }
+
+  /**
+   * Whether a live instance in the cluster has begun executing this job.
+   * <p>
+   * Clustered only: a standalone node's id is persistent, so its own records outlive a restart and must
+   * still count as interrupted. The owner is necessarily another node, since the local scheduler is still
+   * in stand-by here; calling this after {@code scheduler.start()} would need the local id excluded.
+   */
+  private boolean isExecutingInCluster(final JobKey jobKey, final Map<JobKey, String> executingInstanceIds) {
+    return nodeAccess.isClustered() && executingInstanceIds.containsKey(jobKey);
   }
 
   /**
    * Checks the last run time against its last trigger fire time.
    * If the trigger's last fire time doesn't match with the jobs last fire time,
    * then the {@link TaskState} is set to interrupted
+   * <p>
+   * NEXUS-54368: {@code lastRunState} is written only on completion, so a task still executing looks
+   * identical to an interrupted one by fire times alone, and a restarting node would flip a task running
+   * elsewhere to {@link TaskState#INTERRUPTED}. Jobs a live instance is executing are therefore skipped.
    *
    * @param nexusLastRunTime - approximate time at which the last instance of nexus was shutdown
+   * @param executingInstanceIds - scheduler instance executing each job, keyed by job key
    */
   @VisibleForTesting
   public void updateLastRunStateInfo(
       final JobDetail jobDetail,
-      final Optional<Date> nexusLastRunTime) throws SchedulerException
+      final Optional<Date> nexusLastRunTime,
+      final Map<JobKey, String> executingInstanceIds) throws SchedulerException
   {
+    if (isExecutingInCluster(jobDetail.getKey(), executingInstanceIds)) {
+      log.debug("Not marking jobKey {} interrupted, it is executing on instance {}", jobDetail.getKey(),
+          executingInstanceIds.get(jobDetail.getKey()));
+      return;
+    }
+
     Optional<Date> latestFireWrapper = scheduler.getTriggersOfJob(jobDetail.getKey())
         .stream()
         .filter(Objects::nonNull)
@@ -619,7 +691,7 @@ public abstract class QuartzSchedulerSPI
 
   @Override
   public boolean isTriggerMissing(final TaskInfo taskInfo) {
-    checkNotNull(taskInfo);
+    requireNonNull(taskInfo);
 
     if (!(taskInfo instanceof QuartzTaskInfo quartzTaskInfo)) {
       return false;
@@ -644,11 +716,6 @@ public abstract class QuartzSchedulerSPI
       if (old != null) {
         return updateJob(old, config, schedule);
       }
-
-      if (PLAN_RECONCILIATION_TASK_ID.equals(config.getTypeId()) && findTaskByTypeId(config.getTypeId()).isPresent()) {
-        log.warn("Task {} already scheduled, ignoring", PLAN_RECONCILIATION_TASK_ID);
-        throw new ValidationErrorsException("Task {} already exist, ignoring", PLAN_RECONCILIATION_TASK_ID);
-      }
       return createNewJob(config, schedule);
     }
     catch (SchedulerException e) {
@@ -665,15 +732,6 @@ public abstract class QuartzSchedulerSPI
           log.isDebugEnabled() ? e : e.getMessage());
       return Optional.empty();
     }
-  }
-
-  private Optional<QuartzTaskInfo> findTaskByTypeId(final String typeId) throws SchedulerException {
-    Map<JobKey, QuartzTaskInfo> tasks = allTasks();
-    return tasks.entrySet()
-        .stream()
-        .filter(entry -> entry.getValue().getConfiguration().getTypeId().equals(typeId))
-        .findFirst()
-        .map(Entry::getValue);
   }
 
   protected QuartzTaskInfo createNewJob(
@@ -882,7 +940,7 @@ public abstract class QuartzSchedulerSPI
    */
   @Guarded(by = STARTED)
   public boolean cancelJob(final JobKey jobKey) {
-    checkNotNull(jobKey);
+    requireNonNull(jobKey);
 
     try (TcclBlock tccl = TcclBlock.begin(this)) {
       return scheduler.interrupt(jobKey);
@@ -971,8 +1029,8 @@ public abstract class QuartzSchedulerSPI
   @Nullable
   @Override
   public TaskInfo getTaskByTypeId(final String typeId, final Map<String, String> config) {
-    checkNotNull(typeId);
-    checkNotNull(config);
+    requireNonNull(typeId);
+    requireNonNull(config);
     return listsTasks().stream()
         .filter(t -> typeId.equals(t.getTypeId()))
         .filter(matchConfig(config))
@@ -998,8 +1056,8 @@ public abstract class QuartzSchedulerSPI
 
   @Override
   public boolean findAndSubmit(final String typeId, final Map<String, String> config) {
-    checkNotNull(typeId);
-    checkNotNull(config);
+    requireNonNull(typeId);
+    requireNonNull(config);
     TaskInfo taskInfo = getTaskByTypeId(typeId, config);
     if (taskInfo == null) {
       return false;

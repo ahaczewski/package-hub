@@ -14,9 +14,9 @@ package org.sonatype.nexus.coreui;
 
 import java.util.Map;
 
-import javax.validation.constraints.Min;
-import javax.validation.constraints.NotEmpty;
-import javax.validation.constraints.Size;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Size;
 
 import org.sonatype.nexus.validation.group.Create;
 
@@ -71,6 +71,8 @@ public class BlobStoreXO
   private long blobStoreUseCount;
 
   private boolean inUse;
+
+  private boolean globalDistributionEnabled;
 
   private boolean convertable;
 
@@ -142,6 +144,10 @@ public class BlobStoreXO
     return convertable;
   }
 
+  public boolean isGlobalDistributionEnabled() {
+    return globalDistributionEnabled;
+  }
+
   public boolean isInUse() {
     return inUse;
   }
@@ -187,6 +193,12 @@ public class BlobStoreXO
   @JsonSetter("groupName")
   public BlobStoreXO withGroupName(final String groupName) {
     this.groupName = groupName;
+    return this;
+  }
+
+  @JsonSetter("globalDistributionEnabled")
+  public BlobStoreXO withGlobalDistributionEnabled(final boolean globalDistributionEnabled) {
+    this.globalDistributionEnabled = globalDistributionEnabled;
     return this;
   }
 

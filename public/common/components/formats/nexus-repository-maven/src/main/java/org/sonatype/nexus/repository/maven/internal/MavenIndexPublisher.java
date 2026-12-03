@@ -20,8 +20,8 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.maven.MavenIndexFacet;
 import org.sonatype.nexus.repository.maven.MavenPath;
@@ -35,7 +35,6 @@ import org.sonatype.nexus.repository.view.Payload;
 import org.sonatype.nexus.repository.view.Request;
 import org.sonatype.nexus.repository.view.payloads.PathPayload;
 
-import com.google.common.base.Predicate;
 import com.google.common.io.Closer;
 import org.apache.maven.index.reader.ChunkReader;
 import org.apache.maven.index.reader.IndexReader;
@@ -47,13 +46,15 @@ import org.apache.maven.index.reader.RecordExpander;
 import org.apache.maven.index.reader.ResourceHandler;
 import org.apache.maven.index.reader.WritableResourceHandler;
 import org.joda.time.DateTime;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.collect.Iterables.concat;
 import static com.google.common.collect.Iterables.filter;
 import static com.google.common.collect.Iterables.transform;
 import static java.util.Collections.singletonList;
+import static java.util.Objects.requireNonNull;
 import static org.apache.maven.index.reader.Utils.allGroups;
 import static org.apache.maven.index.reader.Utils.descriptor;
 import static org.apache.maven.index.reader.Utils.rootGroup;
@@ -68,8 +69,9 @@ import static org.sonatype.nexus.repository.maven.internal.Constants.INDEX_PROPE
  * @since 3.26
  */
 public abstract class MavenIndexPublisher
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final String INDEX_PROPERTY_FILE = "/" + INDEX_PROPERTY_FILE_PATH;
 
   private static final String INDEX_MAIN_CHUNK_FILE = "/" + INDEX_MAIN_CHUNK_FILE_PATH;
@@ -98,7 +100,7 @@ public abstract class MavenIndexPublisher
    * Deletes index files from given repository, returns {@code true} if there was index in repository.
    */
   public boolean unpublishIndexFiles(final Repository repository) throws IOException {
-    checkNotNull(repository);
+    requireNonNull(repository);
     return delete(repository, INDEX_PROPERTY_FILE)
         && delete(repository, INDEX_MAIN_CHUNK_FILE);
   }
@@ -114,7 +116,7 @@ public abstract class MavenIndexPublisher
     ResourceHandler resourceHandler = closer.register(getResourceHandler(repository));
     IndexReader indexReader = closer.register(new IndexReader(null, resourceHandler));
     ChunkReader chunkReader = closer.register(indexReader.iterator().next());
-    return filter(transform(chunkReader, RECORD_EXPANDER::apply), new RecordTypeFilter(Type.ARTIFACT_ADD));
+    return filter(transform(chunkReader, RECORD_EXPANDER::apply), new RecordTypeFilter(Type.ARTIFACT_ADD)::test);
   }
 
   /**
@@ -175,15 +177,15 @@ public abstract class MavenIndexPublisher
       final List<Repository> repositories,
       final DuplicateDetectionStrategy<Record> duplicateDetectionStrategy) throws IOException
   {
-    checkNotNull(target);
-    checkNotNull(repositories);
+    requireNonNull(target);
+    requireNonNull(repositories);
     Closer closer = Closer.create();
     try (WritableResourceHandler resourceHandler = getResourceHandler(target);
         IndexWriter indexWriter = new IndexWriter(resourceHandler, target.getName(), false)) {
       indexWriter.writeChunk(
           transform(
               decorate(
-                  filter(concat(getGroupRecords(repositories, closer)), duplicateDetectionStrategy),
+                  filter(concat(getGroupRecords(repositories, closer)), duplicateDetectionStrategy::test),
                   target.getName()),
               RECORD_COMPACTOR::apply).iterator());
     }
@@ -199,7 +201,7 @@ public abstract class MavenIndexPublisher
    * Returns the {@link DateTime} when index of the given repository was last published.
    */
   public DateTime lastPublished(final Repository repository) throws IOException {
-    checkNotNull(repository);
+    requireNonNull(repository);
     try (ResourceHandler resourceHandler = getResourceHandler(repository)) {
       try (IndexReader indexReader = new IndexReader(null, resourceHandler)) {
         return new DateTime(indexReader.getPublishedTimestamp().getTime());
@@ -217,7 +219,7 @@ public abstract class MavenIndexPublisher
    * types. Returns {@code true} if successfully prefetched files (they exist on remote and are locally cached).
    */
   public boolean prefetchIndexFiles(final Repository repository) throws IOException {
-    checkNotNull(repository);
+    requireNonNull(repository);
     checkArgument(ProxyType.NAME.equals(repository.getType().getValue()));
     MavenPathParser mavenPathParser = getMavenPathParser(repository);
     return prefetch(repository, INDEX_PROPERTY_FILE, mavenPathParser)
@@ -341,7 +343,7 @@ public abstract class MavenIndexPublisher
     }
 
     @Override
-    public boolean apply(final Record input) {
+    public boolean test(final Record input) {
       return allowedTypes.contains(input.getType());
     }
   }

@@ -14,7 +14,6 @@ package org.sonatype.nexus.repository.rest.internal;
 
 import java.util.stream.StreamSupport;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.repository.rest.SearchMapping;
 import org.sonatype.nexus.repository.rest.sql.SearchField;
 
@@ -30,7 +29,6 @@ import static org.junit.Assert.assertTrue;
  * Tests for {@link DefaultSearchMappings}.
  */
 public class DefaultSearchMappingsTest
-    extends TestSupport
 {
   private DefaultSearchMappings underTest;
 
@@ -87,5 +85,21 @@ public class DefaultSearchMappingsTest
     assertTrue("Should contain repository mapping", hasRepositoryMapping);
     assertTrue("Should contain format mapping", hasFormatMapping);
     assertTrue("Should contain group mapping", hasGroupMapping);
+  }
+
+  @Test
+  public void testGet_ContainsRepositoryNameAlias_NEXUS_52827() {
+    // The Search results grid in the UI sends sort property "repositoryName"
+    // (matching the column's dataIndex). Both "repository" and "repositoryName"
+    // must resolve to SearchField.REPOSITORY_NAME so that sorting by the
+    // Repository column does not raise "Invalid sort field".
+    Iterable<SearchMapping> mappings = underTest.get();
+
+    boolean hasRepositoryNameMapping = StreamSupport.stream(mappings.spliterator(), false)
+        .anyMatch(mapping -> "repositoryName".equals(mapping.getAlias())
+            && SearchField.REPOSITORY_NAME.equals(mapping.getField()));
+
+    assertTrue("Should contain repositoryName alias mapped to REPOSITORY_NAME field",
+        hasRepositoryNameMapping);
   }
 }

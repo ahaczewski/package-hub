@@ -16,10 +16,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.nexus.common.entity.EntityId;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.entity.EntityUUID;
 import org.sonatype.nexus.common.event.EventManager;
 import org.sonatype.nexus.common.text.Strings2;
@@ -37,10 +34,10 @@ import org.sonatype.nexus.transaction.Transactional;
 import org.sonatype.nexus.validation.constraint.NamePatternConstants;
 
 import com.google.common.annotations.VisibleForTesting;
-import com.google.common.collect.ImmutableList;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.util.UUID.fromString;
+import static org.sonatype.nexus.common.collect.MoreCollections.toImmutableList;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Qualifier;
 
@@ -51,7 +48,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
  */
 @Component
 @Qualifier("mybatis")
-@Singleton
 public class RoutingRuleStoreImpl
     extends ConfigStoreSupport<RoutingRuleDAO>
     implements RoutingRuleStore
@@ -68,10 +64,10 @@ public class RoutingRuleStoreImpl
 
   private final EventManager eventManager;
 
-  @Inject
+  @Autowired
   public RoutingRuleStoreImpl(final DataSessionSupplier sessionSupplier, final EventManager eventManager) {
     super(sessionSupplier);
-    this.eventManager = checkNotNull(eventManager);
+    this.eventManager = requireNonNull(eventManager);
   }
 
   @Override
@@ -82,7 +78,7 @@ public class RoutingRuleStoreImpl
   @Transactional
   @Override
   public List<RoutingRule> list() {
-    return ImmutableList.copyOf(dao().browse());
+    return toImmutableList(dao().browse());
   }
 
   @Transactional
@@ -140,14 +136,7 @@ public class RoutingRuleStoreImpl
   }
 
   private void postEvent(final RoutingRule rule) {
-    // trigger invalidation of routing rule cache
-    eventManager.post(new RoutingRuleInvalidatedEvent()
-    {
-      @Override
-      public EntityId getRoutingRuleId() {
-        return rule.id();
-      }
-    });
+    eventManager.post(new RoutingRuleInvalidatedEvent(rule.id()));
   }
 
   @VisibleForTesting

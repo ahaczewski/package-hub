@@ -21,7 +21,7 @@ import org.sonatype.nexus.datastore.api.DataSessionSupplier;
 import org.sonatype.nexus.repository.content.store.ComponentStore;
 import org.sonatype.nexus.transaction.Transactional;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 
 import static org.sonatype.nexus.common.app.FeatureFlags.DATASTORE_CLUSTERED_ENABLED_NAMED_VALUE;
@@ -32,7 +32,7 @@ import static org.sonatype.nexus.common.app.FeatureFlags.DATASTORE_CLUSTERED_ENA
 public class Maven2ComponentStore
     extends ComponentStore<Maven2ComponentDAO>
 {
-  @Inject
+  @Autowired
   public Maven2ComponentStore(
       final DataSessionSupplier sessionSupplier,
       @Value(DATASTORE_CLUSTERED_ENABLED_NAMED_VALUE) final boolean clustered,
@@ -53,7 +53,7 @@ public class Maven2ComponentStore
 
   @Transactional
   public Set<GAV> findGavsWithSnaphots(final int repositoryId, final int minimumRetained) {
-    return dao().findGavsWithSnaphots(repositoryId, minimumRetained);
+    return dao().findGavsWithSnaphots(repositoryId, minimumRetained, trashAvailable());
   }
 
   @Transactional
@@ -64,26 +64,36 @@ public class Maven2ComponentStore
       final String baseVersion,
       final String releaseVersion)
   {
-    return dao().findComponentsForGav(repositoryId, name, group, baseVersion, releaseVersion);
+    return dao().findComponentsForGav(repositoryId, name, group, baseVersion, releaseVersion, trashAvailable());
   }
 
   @Transactional
   public Set<String> getBaseVersions(final int repositoryId, final String namespace, final String name) {
-    return dao().getBaseVersions(repositoryId, namespace, name);
+    return dao().getBaseVersions(repositoryId, namespace, name, trashAvailable());
+  }
+
+  @Transactional
+  public boolean existsInNamespace(final int repositoryId, final String namespace) {
+    return dao().existsInNamespace(repositoryId, namespace, trashAvailable());
+  }
+
+  @Transactional
+  public boolean existsInGabv(
+      final int repositoryId,
+      final String namespace,
+      final String name,
+      final String baseVersion)
+  {
+    return dao().existsInGabv(repositoryId, namespace, name, baseVersion, trashAvailable());
   }
 
   @Transactional
   public int[] selectSnapshotsAfterRelease(final int repositoryId, final int gracePeriod) {
-    return dao().selectSnapshotsAfterRelease(gracePeriod, repositoryId);
+    return dao().selectSnapshotsAfterRelease(gracePeriod, repositoryId, trashAvailable());
   }
 
   /**
    * Selects snapshot components ids last used before provided date
-   *
-   * @param repositoryId the repository to select from
-   * @param olderThan selects component before this date
-   * @param limit limit the selection
-   * @return snapshot components last used before provided date
    */
   @Transactional
   public Collection<Integer> selectUnusedSnapshots(
@@ -91,6 +101,6 @@ public class Maven2ComponentStore
       final LocalDate olderThan,
       final long limit)
   {
-    return dao().selectUnusedSnapshots(repositoryId, olderThan, limit);
+    return dao().selectUnusedSnapshots(repositoryId, olderThan, limit, trashAvailable());
   }
 }

@@ -35,7 +35,7 @@ import org.joda.time.DateTime;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.repository.http.HttpMethods.GET;
 import static org.sonatype.nexus.repository.http.HttpMethods.HEAD;
 import static org.sonatype.nexus.repository.http.HttpStatus.NOT_MODIFIED;
@@ -86,7 +86,7 @@ public class HttpConditions
    */
   @Nonnull
   public static Request makeUnconditional(@Nonnull final Request request) {
-    checkNotNull(request);
+    requireNonNull(request);
     final Headers stashedHeaders = new Headers();
     for (String httpHeader : SUPPORTED_HEADERS) {
       List<String> headerValues = request.getHeaders().getAll(httpHeader);
@@ -106,7 +106,7 @@ public class HttpConditions
    */
   @Nonnull
   public static Request makeConditional(@Nonnull final Request request) {
-    checkNotNull(request);
+    requireNonNull(request);
     final Headers stashedHeaders = getConditionalHeaders(request);
     for (Entry<String, String> entry : stashedHeaders.entries()) {
       request.getHeaders().set(entry.getKey(), stashedHeaders.getAll(entry.getKey()));
@@ -137,9 +137,11 @@ public class HttpConditions
   {
     // Request headers
     Headers headers = getConditionalHeaders(context.getRequest());
-    Optional<String> ifMatchHeader = Optional.ofNullable(headers.get(HttpHeaders.IF_MATCH));
+    Optional<String> ifMatchHeader = Optional.ofNullable(headers.get(HttpHeaders.IF_MATCH))
+        .map(HttpConditions::stripCompression);
     Optional<String> ifUnmodifiedHeader = Optional.ofNullable(headers.get(HttpHeaders.IF_UNMODIFIED_SINCE));
-    Optional<String> ifNoneMatchHeader = Optional.ofNullable(headers.get(HttpHeaders.IF_NONE_MATCH));
+    Optional<String> ifNoneMatchHeader = Optional.ofNullable(headers.get(HttpHeaders.IF_NONE_MATCH))
+        .map(HttpConditions::stripCompression);
     Optional<String> ifModifiedHeader = Optional.ofNullable(headers.get(HttpHeaders.IF_MODIFIED_SINCE));
 
     Optional<DateTime> lastModified = parseDateHeader(getResponse.getHeaders().get(HttpHeaders.LAST_MODIFIED));
@@ -209,8 +211,6 @@ public class HttpConditions
     final Response.Builder responseBuilder = new Response.Builder().status(Status.success(NOT_MODIFIED));
     Optional.ofNullable(response.getHeaders().get(HttpHeaders.ETAG))
         .ifPresent(eTag -> responseBuilder.header(HttpHeaders.ETAG, eTag));
-    Optional.ofNullable(response.getHeaders().get(NxrmHttpHeaders.PCCS_HASH))
-        .ifPresent(pccsHash -> responseBuilder.header(NxrmHttpHeaders.PCCS_HASH, pccsHash));
     return responseBuilder.build();
   }
 
@@ -234,5 +234,18 @@ public class HttpConditions
         .map(DateUtils::parseDate)
         .map(Date::getTime)
         .map(DateTime::new);
+  }
+
+  private static String stripCompression(final String etag) {
+    if (etag.endsWith("--gzip\"")) {
+      return etag.substring(0, etag.length() - 7) + '"';
+    }
+    else if (etag.endsWith("--zstd\"")) {
+      return etag.substring(0, etag.length() - 7) + '"';
+    }
+    else if (etag.endsWith("--br\"")) {
+      return etag.substring(0, etag.length() - 5) + '"';
+    }
+    return etag;
   }
 }

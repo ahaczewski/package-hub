@@ -20,7 +20,6 @@ import java.util.OptionalInt;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.db.DatabaseCheck;
 import org.sonatype.nexus.common.event.EventAware;
 import org.sonatype.nexus.repository.Format;
@@ -30,27 +29,26 @@ import org.sonatype.nexus.repository.manager.RepositoryDeletedEvent;
 
 import com.google.common.collect.Iterables;
 import com.google.common.eventbus.Subscribe;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.app.FeatureFlags.REPOSITORY_SIZE_ENABLED;
 import static org.sonatype.nexus.datastore.api.DataStoreManager.DEFAULT_DATASTORE_NAME;
 
 /**
  * Maintain mapping of repository name and id
  */
-@Lazy
 @Component
-@Singleton
 @ConditionalOnProperty(name = REPOSITORY_SIZE_ENABLED, havingValue = "true", matchIfMissing = true)
 public class RepositoryNameIdMappingCache
-    extends ComponentSupport
     implements EventAware
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private volatile Map<String, Integer> nameRepositoryIdMap;
 
   private final ContentRepositoryStore<?> contentRepositoryStore;
@@ -61,16 +59,16 @@ public class RepositoryNameIdMappingCache
 
   private Boolean available;
 
-  @Inject
+  @Autowired
   public RepositoryNameIdMappingCache(
       final List<FormatStoreManager> formatStoreManagers,
       final List<Format> formats,
       final DatabaseCheck databaseCheck)
   {
     this.contentRepositoryStore =
-        Iterables.get(checkNotNull(formatStoreManagers), 0).contentRepositoryStore(DEFAULT_DATASTORE_NAME);
-    this.formatNames = checkNotNull(formats).stream().map(Format::getValue).collect(Collectors.toList());
-    this.databaseCheck = checkNotNull(databaseCheck);
+        Iterables.get(requireNonNull(formatStoreManagers), 0).contentRepositoryStore(DEFAULT_DATASTORE_NAME);
+    this.formatNames = requireNonNull(formats).stream().map(Format::getValue).collect(Collectors.toList());
+    this.databaseCheck = requireNonNull(databaseCheck);
   }
 
   @Subscribe

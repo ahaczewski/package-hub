@@ -21,10 +21,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
 import java.util.function.Function;
 
-import javax.ws.rs.WebApplicationException;
-import javax.ws.rs.core.Response.Status;
+import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.core.Response.Status;
 
-import org.sonatype.goodies.testsupport.Test5Support;
 import org.sonatype.nexus.rest.Page;
 import org.sonatype.nexus.scheduling.CurrentState;
 import org.sonatype.nexus.scheduling.ExternalTaskState;
@@ -44,14 +43,16 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.invocation.InvocationOnMock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
-import static javax.ws.rs.core.Response.Status.CONFLICT;
-import static javax.ws.rs.core.Response.Status.INTERNAL_SERVER_ERROR;
-import static javax.ws.rs.core.Response.Status.NOT_FOUND;
+import static jakarta.ws.rs.core.Response.Status.CONFLICT;
+import static jakarta.ws.rs.core.Response.Status.INTERNAL_SERVER_ERROR;
+import static jakarta.ws.rs.core.Response.Status.NOT_FOUND;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
@@ -60,11 +61,9 @@ import static org.sonatype.nexus.scheduling.TaskState.OK;
 import static org.sonatype.nexus.scheduling.TaskState.RUNNING;
 import static org.sonatype.nexus.scheduling.TaskState.WAITING;
 
-@ExtendWith(ValidationExtension.class)
-@ExtendWith(AuthenticationExtension.class)
+@ExtendWith({ValidationExtension.class, AuthenticationExtension.class, MockitoExtension.class})
 @WithUser
 class TasksApiResourceTest
-    extends Test5Support
 {
   private final TaskConfiguration visibleConfig = configuration(true);
 
@@ -72,11 +71,13 @@ class TasksApiResourceTest
 
   private TestTaskInfo[] testTasks = new TestTaskInfo[]{
       new TestTaskInfo("task0", "Invisible task", "aType", new TestCurrentState(WAITING), invisibleConfig),
-      new TestTaskInfo("task1", "Task 1", "anotherType", new TestCurrentState(WAITING), visibleConfig),
+      new TestTaskInfo("task1", "Task 1", "anotherType", new TestCurrentState(WAITING),
+          configuration(true, "Another Task Type")),
       new TestTaskInfo("task2", "Task 2", "aType", new TestCurrentState(RUNNING, new Date(), new CompletableFuture<>()),
-          visibleConfig),
+          configuration(true, "A Task Type")),
       new TestTaskInfo("task3", "Task 3", "anotherType",
-          new TestCurrentState(OK, new Date(), CompletableFuture.completedFuture(null)), visibleConfig)
+          new TestCurrentState(OK, new Date(), CompletableFuture.completedFuture(null)),
+          configuration(true, "Another Task Type"))
   };
 
   @Mock
@@ -100,7 +101,7 @@ class TasksApiResourceTest
    */
   @Test
   void testGetTasks() {
-    when( taskScheduler.listsTasks()).thenReturn(Arrays.asList(testTasks));
+    when(taskScheduler.listsTasks()).thenReturn(Arrays.asList(testTasks));
     when(taskScheduler.toExternalTaskState(any())).thenReturn(new ExternalTaskState(testTasks[1]),
         new ExternalTaskState(testTasks[2]), new ExternalTaskState(testTasks[3]));
 
@@ -110,7 +111,10 @@ class TasksApiResourceTest
     assertThat(extract(page.getItems(), TaskXO::getId), contains("task1", "task2", "task3"));
     assertThat(extract(page.getItems(), TaskXO::getName), contains("Task 1", "Task 2", "Task 3"));
     assertThat(extract(page.getItems(), TaskXO::getType), contains("anotherType", "aType", "anotherType"));
-    assertThat(extract(page.getItems(), TaskXO::getCurrentState), contains(WAITING.toString(), RUNNING.toString(), OK.toString()));
+    assertThat(extract(page.getItems(), TaskXO::getTypeName),
+        contains("Another Task Type", "A Task Type", "Another Task Type"));
+    assertThat(extract(page.getItems(), TaskXO::getCurrentState),
+        contains(WAITING.toString(), RUNNING.toString(), OK.toString()));
   }
 
   /*
@@ -139,7 +143,40 @@ class TasksApiResourceTest
     assertThat(validTaskXO.getId(), is("task1"));
     assertThat(validTaskXO.getName(), is("Task 1"));
     assertThat(validTaskXO.getType(), is("anotherType"));
+    assertThat(validTaskXO.getTypeName(), is("Another Task Type"));
     assertThat(validTaskXO.getCurrentState(), is(WAITING.toString()));
+  }
+
+  /*
+   * getTaskById returns properties, enabled, alertEmail, notificationCondition, and schedule details
+   */
+  @Test
+  void testGetTaskById_includesNewFields() {
+    TaskConfiguration configWithExtras = configuration(true);
+    configWithExtras.setEnabled(false);
+    configWithExtras.setAlertEmail("alert@example.com");
+    configWithExtras.setNotificationCondition(org.sonatype.nexus.scheduling.TaskNotificationCondition.SUCCESS_FAILURE);
+    configWithExtras.setString("blobstoreName", "default");
+    configWithExtras.setString("daysOlderThan", "3");
+
+    TestTaskInfo taskWithExtras = new TestTaskInfo("task-extras", "Task with extras", "aType",
+        new TestCurrentState(WAITING), configWithExtras);
+    taskWithExtras.schedule = new org.sonatype.nexus.scheduling.schedule.Once(new Date());
+
+    when(taskScheduler.getTaskById("task-extras")).thenReturn(taskWithExtras);
+    when(taskScheduler.toExternalTaskState(any())).thenReturn(new ExternalTaskState(taskWithExtras));
+
+    TaskXO taskXO = tasksResource.getTaskById("task-extras");
+
+    assertThat(taskXO.getProperties(), notNullValue());
+    assertThat(taskXO.getProperties().get("blobstoreName"), is("default"));
+    assertThat(taskXO.getProperties().get("daysOlderThan"), is("3"));
+    assertThat(taskXO.isEnabled(), is(false));
+    assertThat(taskXO.getAlertEmail(), is("alert@example.com"));
+    assertThat(taskXO.getNotificationCondition(),
+        is(org.sonatype.nexus.scheduling.TaskNotificationCondition.SUCCESS_FAILURE));
+    assertThat(taskXO.getSchedule(), is("once"));
+    assertThat(taskXO.getStartDate(), notNullValue());
   }
 
   @Test
@@ -236,6 +273,13 @@ class TasksApiResourceTest
   private static TaskConfiguration configuration(final boolean visible) {
     TaskConfiguration configuration = new TaskConfiguration();
     configuration.setVisible(visible);
+    return configuration;
+  }
+
+  private static TaskConfiguration configuration(final boolean visible, final String typeName) {
+    TaskConfiguration configuration = new TaskConfiguration();
+    configuration.setVisible(visible);
+    configuration.setTypeName(typeName);
     return configuration;
   }
 

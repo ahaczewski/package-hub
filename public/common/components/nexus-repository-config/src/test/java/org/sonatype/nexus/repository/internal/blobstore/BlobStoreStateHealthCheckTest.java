@@ -13,10 +13,11 @@
 
 package org.sonatype.nexus.repository.internal.blobstore;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import jakarta.inject.Provider;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.blobstore.api.BlobStore;
 import org.sonatype.nexus.blobstore.api.BlobStoreConfiguration;
 import org.sonatype.nexus.blobstore.api.BlobStoreManager;
@@ -24,10 +25,12 @@ import org.sonatype.nexus.blobstore.file.FileBlobStore;
 import org.sonatype.nexus.blobstore.group.BlobStoreGroup;
 
 import com.codahale.metrics.health.HealthCheck.Result;
-import com.google.common.collect.Lists;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.Mock;
+
+import org.junit.runner.RunWith;
+import org.mockito.junit.MockitoJUnitRunner;
 
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -36,8 +39,8 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class BlobStoreStateHealthCheckTest
-    extends TestSupport
 {
   @Mock
   private BlobStoreManager blobStoreManager;
@@ -77,10 +80,10 @@ public class BlobStoreStateHealthCheckTest
     when(blobStore.isStorageAvailable()).thenReturn(false);
     when(blobStoreConfiguration.getType()).thenReturn(FileBlobStore.TYPE);
 
-
     Result result = healthCheck.check();
     assertFalse(result.isHealthy());
-    assertThat(result.getMessage(), is("1/1 blob stores report issues<br>Blob store 'blob-store-name' reports as not available"));
+    assertThat(result.getMessage(),
+        is("1/1 blob stores report issues<br>Blob store 'blob-store-name' reports as not available"));
   }
 
   @Test
@@ -92,7 +95,8 @@ public class BlobStoreStateHealthCheckTest
 
     Result result = healthCheck.check();
     assertFalse(result.isHealthy());
-    assertThat(result.getMessage(), is("1/1 blob stores report issues<br>Blob store 'blob-store-name' reports as not writeable"));
+    assertThat(result.getMessage(),
+        is("1/1 blob stores report issues<br>Blob store 'blob-store-name' reports as not writeable"));
   }
 
   @Test
@@ -104,7 +108,8 @@ public class BlobStoreStateHealthCheckTest
 
     Result result = healthCheck.check();
     assertFalse(result.isHealthy());
-    assertThat(result.getMessage(), is("1/1 blob stores report issues<br>Blob store 'blob-store-name' reports as not started"));
+    assertThat(result.getMessage(),
+        is("1/1 blob stores report issues<br>Blob store 'blob-store-name' reports as not started"));
   }
 
   @Test
@@ -135,7 +140,7 @@ public class BlobStoreStateHealthCheckTest
     when(blobStoreConfiguration2.getType()).thenReturn(FileBlobStore.TYPE);
 
     BlobStoreGroup blobStore3 = mock(BlobStoreGroup.class);
-    when(blobStore3.getMembers()).thenReturn(Lists.newArrayList(blobStore1, blobStore2));
+    when(blobStore3.getMembers()).thenReturn(new ArrayList<>(Arrays.asList(blobStore1, blobStore2)));
     when(blobStore3.isStarted()).thenReturn(true);
     when(blobStore3.isWritable()).thenReturn(false);
     when(blobStore3.isStorageAvailable()).thenReturn(true);
@@ -144,10 +149,26 @@ public class BlobStoreStateHealthCheckTest
     when(blobStoreConfiguration3.getName()).thenReturn("group-blob-store");
     when(blobStoreConfiguration3.getType()).thenReturn(BlobStoreGroup.TYPE);
 
-    when(blobStoreManager.browse()).thenReturn(Lists.newArrayList(blobStore1, blobStore2, blobStore3));
+    when(blobStoreManager.browse()).thenReturn(new ArrayList<>(Arrays.asList(blobStore1, blobStore2, blobStore3)));
 
     Result result = healthCheck.check();
     assertTrue(result.isHealthy());
+  }
+
+  @Test
+  public void shouldBe_unhealthy_whenBlobStoreNameContainsHtmlMetachars() {
+    when(blobStore.isStarted()).thenReturn(true);
+    when(blobStore.isWritable()).thenReturn(false);
+    when(blobStore.isStorageAvailable()).thenReturn(true);
+    when(blobStoreConfiguration.getType()).thenReturn(FileBlobStore.TYPE);
+    when(blobStoreConfiguration.getName()).thenReturn("poc<img src=x onerror=alert(1)>");
+
+    Result result = healthCheck.check();
+    assertFalse(result.isHealthy());
+    String message = result.getMessage();
+    assertFalse("Raw '<' must not appear in health-check message", message.contains("<img"));
+    assertFalse("Raw '>' must not appear in health-check message", message.contains("onerror=alert(1)>"));
+    assertTrue("HTML-escaped name should appear in message", message.contains("&lt;img src=x onerror=alert(1)&gt;"));
   }
 
   @Test
@@ -177,10 +198,11 @@ public class BlobStoreStateHealthCheckTest
     when(blobStoreConfiguration3.getName()).thenReturn("blob-store-3");
     when(blobStoreConfiguration3.getType()).thenReturn(FileBlobStore.TYPE);
 
-    when(blobStoreManager.browse()).thenReturn(Lists.newArrayList(blobStore, blobStore2, blobStore3));
+    when(blobStoreManager.browse()).thenReturn(new ArrayList<>(Arrays.asList(blobStore, blobStore2, blobStore3)));
 
     Result result = healthCheck.check();
     assertFalse(result.isHealthy());
-    assertThat(result.getMessage(), is("2/3 blob stores report issues<br>Blob store 'blob-store-2' reports as not started<br>Blob store 'blob-store-3' reports as not available"));
+    assertThat(result.getMessage(), is(
+        "2/3 blob stores report issues<br>Blob store 'blob-store-2' reports as not started<br>Blob store 'blob-store-3' reports as not available"));
   }
 }

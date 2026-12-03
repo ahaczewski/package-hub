@@ -14,8 +14,8 @@ package org.sonatype.nexus.coreui.internal.capability;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
-import org.sonatype.goodies.testsupport.Test5Support;
 import org.sonatype.nexus.capability.Capability;
 import org.sonatype.nexus.capability.CapabilityContext;
 import org.sonatype.nexus.capability.CapabilityDescriptor;
@@ -23,6 +23,7 @@ import org.sonatype.nexus.capability.CapabilityDescriptorRegistry;
 import org.sonatype.nexus.capability.CapabilityIdentity;
 import org.sonatype.nexus.capability.CapabilityReference;
 import org.sonatype.nexus.capability.CapabilityRegistry;
+import org.sonatype.nexus.capability.CapabilitySecurityPermissionHelper;
 import org.sonatype.nexus.capability.CapabilityType;
 import org.sonatype.nexus.internal.scheduling.SchedulerCapabilityDescriptor;
 import org.sonatype.nexus.repository.capability.StorageSettingsCapabilityDescriptor;
@@ -30,10 +31,10 @@ import org.sonatype.nexus.testcommon.extensions.AuthenticationExtension;
 import org.sonatype.nexus.testcommon.extensions.AuthenticationExtension.WithUser;
 import org.sonatype.nexus.testcommon.validation.ValidationExtension;
 
-import com.google.common.base.Predicate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.Mock;
 
 import static java.util.Collections.singletonList;
@@ -50,11 +51,11 @@ import static org.mockito.Mockito.when;
 /**
  * Tests {@link CapabilityComponent} deletion functionality.
  */
+@ExtendWith(MockitoExtension.class)
 @ExtendWith(ValidationExtension.class)
 @ExtendWith(AuthenticationExtension.class)
 @WithUser
 class CapabilityComponentDeletionTest
-    extends Test5Support
 {
   @Mock
   private CapabilityDescriptorRegistry capabilityDescriptorRegistry;
@@ -62,11 +63,15 @@ class CapabilityComponentDeletionTest
   @Mock
   private CapabilityRegistry capabilityRegistry;
 
+  @Mock
+  private CapabilitySecurityPermissionHelper capabilitySecurityPermissionHelper;
+
   private CapabilityComponent underTest;
 
   @BeforeEach
   void setup() {
-    underTest = new CapabilityComponent(capabilityDescriptorRegistry, capabilityRegistry);
+    underTest =
+        new CapabilityComponent(capabilityDescriptorRegistry, capabilityRegistry, capabilitySecurityPermissionHelper);
   }
 
   @Test

@@ -13,6 +13,8 @@
 package org.sonatype.nexus.repository.content.store;
 
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -20,7 +22,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-import org.sonatype.goodies.testsupport.Test5Support;
 import org.sonatype.nexus.blobstore.api.BlobRef;
 import org.sonatype.nexus.common.collect.NestedAttributesMap;
 import org.sonatype.nexus.common.entity.EntityUUID;
@@ -49,6 +50,7 @@ import org.sonatype.nexus.repository.content.event.repository.ContentRepositoryC
 import org.sonatype.nexus.repository.content.event.repository.ContentRepositoryDeletedEvent;
 import org.sonatype.nexus.repository.content.event.repository.ContentRepositoryPreDeleteEvent;
 import org.sonatype.nexus.repository.content.facet.ContentFacetFinder;
+import org.sonatype.nexus.repository.capability.GlobalRepositorySettings;
 import org.sonatype.nexus.repository.content.store.example.TestAssetBlobDAO;
 import org.sonatype.nexus.repository.content.store.example.TestAssetDAO;
 import org.sonatype.nexus.repository.content.store.example.TestAssetData;
@@ -58,19 +60,18 @@ import org.sonatype.nexus.repository.content.store.example.TestComponentDAO;
 import org.sonatype.nexus.repository.content.store.example.TestContentRepositoryDAO;
 import org.sonatype.nexus.repository.content.store.example.TestPlainStoreProvider;
 import org.sonatype.nexus.testdb.DataSessionConfiguration;
-import org.sonatype.nexus.testdb.DatabaseExtension;
+import org.sonatype.nexus.testdb.DatabaseTest;
 import org.sonatype.nexus.testdb.TestDataSessionSupplier;
 import org.sonatype.nexus.transaction.Transactional;
 import org.sonatype.nexus.transaction.UnitOfWork;
 
 import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.Lists;
 import jakarta.inject.Provider;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.Mock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
@@ -103,10 +104,9 @@ import static org.sonatype.nexus.repository.content.AttributeOperation.SET;
 /**
  * Test {@link FormatStoreManager}.
  */
+@ExtendWith(MockitoExtension.class)
 @SpringBootTest
-@ExtendWith(DatabaseExtension.class)
 class FormatStoreManagerTest
-    extends Test5Support
 {
   private static final String NODE_ID = "ab761d55-5d9c22b6-3f38315a-75b3db34-0922a4d5";
 
@@ -139,6 +139,7 @@ class FormatStoreManagerTest
     testContext.registerBean(ContentFacetFinder.class, () -> contentFacetFinder);
     testContext.registerBean(EventManager.class, () -> eventManager);
     testContext.registerBean(DataSessionSupplier.class, () -> dataSessionSupplier);
+    testContext.registerBean(GlobalRepositorySettings.class, GlobalRepositorySettings::new);
   }
 
   @AfterEach
@@ -146,7 +147,7 @@ class FormatStoreManagerTest
     testContext.close();
   }
 
-  @Test
+  @DatabaseTest
   void testPlainBindings() {
     FormatStoreManager underTest = getFormatStoreManager(new TestPlainStoreProvider());
 
@@ -168,7 +169,7 @@ class FormatStoreManagerTest
     assertThat(underTest.assetBlobStore(DEFAULT_DATASTORE_NAME), sameInstance(assetBlobStore));
   }
 
-  @Test
+  @DatabaseTest
   void testPlainOperations() {
     FormatStoreManager underTest = getFormatStoreManager(new TestPlainStoreProvider());
 
@@ -218,7 +219,7 @@ class FormatStoreManagerTest
     assertThat(result.get().blob().get().blobRef().getBlob(), is(BLOB_ID));
   }
 
-  @Test
+  @DatabaseTest
   void testBespokeBindings() {
     FormatStoreManager underTest = getFormatStoreManager(new TestBespokeStoreProvider());
 
@@ -240,7 +241,7 @@ class FormatStoreManagerTest
     assertThat(assetBlobStore, isA(AssetBlobStore.class));
   }
 
-  @Test
+  @DatabaseTest
   void testBespokeOperations() {
     // our bespoke schema will be applied automatically via 'extendSchema'...
     FormatStoreManager underTest = getFormatStoreManager(new TestBespokeStoreProvider());
@@ -270,7 +271,7 @@ class FormatStoreManagerTest
     assertThat(result.get().path(), is("/path/to/asset"));
   }
 
-  @Test
+  @DatabaseTest
   void testEventing() {
     FormatStoreManager underTest = getFormatStoreManager(new TestPlainStoreProvider());
 
@@ -353,7 +354,7 @@ class FormatStoreManagerTest
     verifyNoMoreInteractions(eventManager);
   }
 
-  @Test
+  @DatabaseTest
   void testPurgeEvent() {
     FormatStoreManager underTest = getFormatStoreManager(new TestPlainStoreProvider());
 
@@ -408,7 +409,7 @@ class FormatStoreManagerTest
     componentStore.updateComponentAttributes(component, SET, "test-key", "test-component");
     componentStore.updateComponentKind(component);
 
-    assetStore.deleteAssetsByPaths(repository.repositoryId, Lists.newArrayList(asset.path()));
+    assetStore.deleteAssetsByPaths(repository.repositoryId, new ArrayList<>(Arrays.asList(asset.path())));
 
     componentStore.deleteComponent(component);
     contentRepositoryStore.deleteContentRepository(repository);
@@ -438,7 +439,7 @@ class FormatStoreManagerTest
     verifyNoMoreInteractions(eventManager);
   }
 
-  @Test
+  @DatabaseTest
   void testFindByComponentIds() {
     FormatStoreManager underTest = getFormatStoreManager(new TestPlainStoreProvider());
 
@@ -482,13 +483,13 @@ class FormatStoreManagerTest
     assetStore.createAsset(asset);
 
     Collection<Asset> assets = assetStore.findByComponentIds(Collections.singleton(1),
-        null, Collections.emptyMap());
+        null, Collections.emptyMap(), false);
     assertThat(assets.size(), is(1));
 
-    assets = assetStore.findByComponentIds(Collections.emptySet(), null, Collections.emptyMap());
+    assets = assetStore.findByComponentIds(Collections.emptySet(), null, Collections.emptyMap(), false);
     assertThat(assets.size(), is(0));
 
-    assets = assetStore.findByComponentIds(null, null, Collections.emptyMap());
+    assets = assetStore.findByComponentIds(null, null, Collections.emptyMap(), false);
     assertThat(assets.size(), is(0));
   }
 

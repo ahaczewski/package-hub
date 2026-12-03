@@ -12,12 +12,10 @@
  */
 package org.sonatype.nexus.internal.security.anonymous;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.inject.Provider;
-import jakarta.inject.Singleton;
 
-import org.sonatype.goodies.common.ComponentSupport;
-import org.sonatype.goodies.common.Mutex;
+import org.sonatype.nexus.common.concurrent.Mutex;
 import org.sonatype.nexus.common.event.EventAware;
 import org.sonatype.nexus.common.event.EventConsumer;
 import org.sonatype.nexus.common.event.EventHelper;
@@ -32,8 +30,10 @@ import org.sonatype.nexus.security.anonymous.AnonymousPrincipalCollection;
 import com.google.common.eventbus.Subscribe;
 import org.apache.shiro.subject.PrincipalCollection;
 import org.apache.shiro.subject.Subject;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Qualifier;
 
@@ -43,12 +43,12 @@ import org.springframework.beans.factory.annotation.Qualifier;
  * @since 3.0
  */
 @Component
-@Singleton
 @ManagedObject
 public class AnonymousManagerImpl
-    extends ComponentSupport
     implements AnonymousManager, EventAware
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final EventManager eventManager;
 
   private final AnonymousConfigurationStore store;
@@ -59,16 +59,16 @@ public class AnonymousManagerImpl
 
   private AnonymousConfiguration configuration;
 
-  @Inject
+  @Autowired
   public AnonymousManagerImpl(
       final EventManager eventManager,
       final AnonymousConfigurationStore store,
       @Qualifier("initial") final Provider<AnonymousConfiguration> defaults)
   {
-    this.eventManager = checkNotNull(eventManager);
-    this.store = checkNotNull(store);
+    this.eventManager = requireNonNull(eventManager);
+    this.store = requireNonNull(store);
     log.debug("Store: {}", store);
-    this.defaults = checkNotNull(defaults);
+    this.defaults = requireNonNull(defaults);
     log.debug("Defaults: {}", defaults);
   }
 
@@ -92,7 +92,7 @@ public class AnonymousManagerImpl
       AnonymousConfiguration defaultModel = defaults.get();
 
       // default config must not be null
-      checkNotNull(defaultModel);
+      requireNonNull(defaultModel);
 
       model = store.newConfiguration();
       model.setEnabled(defaultModel.isEnabled());
@@ -137,7 +137,7 @@ public class AnonymousManagerImpl
 
   @Override
   public void setConfiguration(final AnonymousConfiguration configuration) {
-    checkNotNull(configuration);
+    requireNonNull(configuration);
 
     AnonymousConfiguration model = configuration.copy();
 

@@ -19,17 +19,16 @@ import java.time.ZoneId;
 import java.util.Date;
 import java.util.Iterator;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.logging.task.TaskLogHome;
 
 import com.google.common.annotations.VisibleForTesting;
 import org.apache.commons.io.filefilter.AgeFileFilter;
 import org.springframework.beans.factory.annotation.Value;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.apache.commons.io.FileUtils.forceDelete;
 import static org.apache.commons.io.FileUtils.iterateFiles;
 import org.springframework.stereotype.Component;
@@ -40,19 +39,19 @@ import org.springframework.stereotype.Component;
  * @since 3.5
  */
 @Component
-@Singleton
 public class TaskLogCleanup
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final Integer numberOfDays;
 
   private String taskLogHome;
 
-  @Inject
+  @Autowired
   public TaskLogCleanup(
       @Value("${nexus.tasks.log.cleanup.numberOfDays:30}") final Integer numberOfDays)
   {
-    this.numberOfDays = checkNotNull(numberOfDays);
+    this.numberOfDays = requireNonNull(numberOfDays);
   }
 
   void cleanup() {

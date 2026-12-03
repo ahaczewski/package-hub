@@ -17,9 +17,9 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
+
 import javax.annotation.Nullable;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.entity.Continuation;
 import org.sonatype.nexus.common.entity.EntityHelper;
 import org.sonatype.nexus.repository.Repository;
@@ -28,7 +28,12 @@ import org.sonatype.nexus.repository.content.fluent.FluentAsset;
 import org.sonatype.nexus.repository.selector.ContentAuthHelper;
 import org.sonatype.nexus.repository.types.GroupType;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import com.google.common.annotations.VisibleForTesting;
+import jakarta.ws.rs.BadRequestException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.toList;
 import static org.apache.commons.lang3.StringUtils.EMPTY;
 import static org.sonatype.nexus.repository.content.store.InternalIds.toInternalId;
@@ -40,8 +45,9 @@ import static org.sonatype.nexus.repository.content.store.InternalIds.toInternal
  * @since 3.27
  */
 public abstract class AssetsResourceSupport
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   /**
    * Limit the number of assets returned per page. This value is aligned with ComponentsResourceSupport.PAGE_SIZE_LIMIT.
    */
@@ -52,9 +58,10 @@ public abstract class AssetsResourceSupport
   private final ContentAuthHelper contentAuthHelper;
 
   public AssetsResourceSupport(final ContentAuthHelper contentAuthHelper) {
-    this.contentAuthHelper = checkNotNull(contentAuthHelper);
+    this.contentAuthHelper = requireNonNull(contentAuthHelper);
   }
 
+  @VisibleForTesting
   List<FluentAsset> browse(final Repository repository, final String continuationToken) {
     List<FluentAsset> permittedAssets = new ArrayList<>();
     String internalToken = toInternalToken(continuationToken);
@@ -67,14 +74,15 @@ public abstract class AssetsResourceSupport
     return trim(permittedAssets, PAGE_SIZE_LIMIT);
   }
 
-  public List<FluentAsset> browseEager(
+  @VisibleForTesting
+  List<FluentAsset> browseEager(
       final Repository repository,
       final String continuationToken)
   {
     return browseEager(repository, continuationToken, PAGE_SIZE_LIMIT, null, null);
   }
 
-  public List<FluentAsset> browseEager(
+  protected List<FluentAsset> browseEager(
       final Repository repository,
       final String continuationToken,
       final int pageSize,
@@ -100,7 +108,7 @@ public abstract class AssetsResourceSupport
     return trim(permittedAssets, PAGE_SIZE_LIMIT);
   }
 
-  private Continuation<FluentAsset> getAssets(Repository repository, final String continuationToken) {
+  private Continuation<FluentAsset> getAssets(final Repository repository, final String continuationToken) {
     // helper for users, if they query by group chances are they want the list of member content
     if (GroupType.NAME.equals(repository.getType().getValue())) {
       return repository.facet(ContentFacet.class)
@@ -112,22 +120,14 @@ public abstract class AssetsResourceSupport
   }
 
   private Continuation<FluentAsset> getAssetsEager(
-      Repository repository,
-      final String continuationToken,
-      final int pageLimit)
-  {
-    return getAssetsEager(repository, continuationToken, pageLimit, null, null);
-  }
-
-  private Continuation<FluentAsset> getAssetsEager(
-      Repository repository,
+      final Repository repository,
       final String continuationToken,
       final int pageLimit,
       @Nullable final OffsetDateTime newerThan,
       @Nullable final OffsetDateTime olderThan)
   {
     // For now, we only support timestamp filtering on direct repository calls, not group member content
-    if (GroupType.NAME.equals(repository.getType().getValue()) || (olderThan == null && newerThan == null)) {
+    if (GroupType.NAME.equals(repository.getType().getValue()) || olderThan == null && newerThan == null) {
       if (GroupType.NAME.equals(repository.getType().getValue())) {
         return repository.facet(ContentFacet.class)
             .assets()
@@ -173,7 +173,12 @@ public abstract class AssetsResourceSupport
 
   static String toInternalToken(final String continuationToken) {
     if (continuationToken != null) {
-      return toInternalId(EntityHelper.id(continuationToken)) + EMPTY;
+      try {
+        return toInternalId(EntityHelper.id(continuationToken)) + EMPTY;
+      }
+      catch (NumberFormatException e) {
+        throw new BadRequestException("Invalid continuation token");
+      }
     }
     return null;
   }

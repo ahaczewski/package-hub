@@ -14,10 +14,16 @@ package org.sonatype.nexus.scheduling.internal.upgrade.datastore;
 
 import java.util.Map;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 public class UpgradeTaskData
 {
+  /**
+   * Configuration key used to mark a task as non-blocking. When set to {@code "false"} in the task configuration map,
+   * the upgrade task queue will not wait for this task to complete before starting the next queued task.
+   */
+  public static final String BLOCK_QUEUE_KEY = "upgrade.task.blockQueue";
+
   private Integer id;
 
   private String taskId;
@@ -31,8 +37,8 @@ public class UpgradeTaskData
   }
 
   public UpgradeTaskData(final String taskId, final Map<String, String> configuration) {
-    this.taskId = checkNotNull(taskId);
-    this.configuration = checkNotNull(configuration);
+    this.taskId = requireNonNull(taskId);
+    this.configuration = requireNonNull(configuration);
   }
 
   /**
@@ -75,4 +81,5 @@ public class UpgradeTaskData
   public void setTaskId(final String taskId) {
     this.taskId = taskId;
   }
+
 }

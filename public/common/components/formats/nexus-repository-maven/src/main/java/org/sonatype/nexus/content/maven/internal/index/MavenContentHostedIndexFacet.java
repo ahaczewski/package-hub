@@ -14,7 +14,7 @@ package org.sonatype.nexus.content.maven.internal.index;
 
 import java.io.IOException;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import org.sonatype.nexus.repository.maven.MavenIndexFacet;
 import org.sonatype.nexus.repository.maven.internal.MavenIndexPublisher;
@@ -24,7 +24,7 @@ import org.sonatype.nexus.repository.maven.internal.hosted.MavenHostedIndexFacet
 
 import org.apache.maven.index.reader.Record;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
@@ -42,13 +42,13 @@ public class MavenContentHostedIndexFacet
 {
   private final DuplicateDetectionStrategyProvider duplicateDetectionStrategyProvider;
 
-  @Inject
+  @Autowired
   public MavenContentHostedIndexFacet(
       final DuplicateDetectionStrategyProvider duplicateDetectionStrategyProvider,
       final MavenIndexPublisher mavenIndexPublisher)
   {
     super(mavenIndexPublisher);
-    this.duplicateDetectionStrategyProvider = checkNotNull(duplicateDetectionStrategyProvider);
+    this.duplicateDetectionStrategyProvider = requireNonNull(duplicateDetectionStrategyProvider);
   }
 
   @Override

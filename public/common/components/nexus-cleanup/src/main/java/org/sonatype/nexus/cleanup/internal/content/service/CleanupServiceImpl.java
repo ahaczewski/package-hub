@@ -23,10 +23,7 @@ import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.cleanup.content.search.CleanupBrowseServiceFactory;
 import org.sonatype.nexus.cleanup.content.search.CleanupComponentBrowse;
 import org.sonatype.nexus.cleanup.internal.method.CleanupMethod;
@@ -42,9 +39,11 @@ import org.sonatype.nexus.repository.types.GroupType;
 
 import com.google.common.base.Predicates;
 import org.springframework.beans.factory.annotation.Value;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
 import static java.util.Objects.nonNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.cleanup.config.CleanupPolicyConstants.RETAIN_KEY;
 import static org.sonatype.nexus.cleanup.config.CleanupPolicyConstants.RETAIN_SORT_BY_KEY;
 import org.springframework.stereotype.Component;
@@ -53,11 +52,11 @@ import org.springframework.stereotype.Component;
  * @since 3.29
  */
 @Component
-@Singleton
 public class CleanupServiceImpl
-    extends ComponentSupport
     implements CleanupService
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   public static final String CLEANUP_ATTRIBUTES_KEY = "cleanup";
 
   public static final String CLEANUP_NAME_KEY = "policyName";
@@ -80,7 +79,7 @@ public class CleanupServiceImpl
 
   private final CleanupFeatureCheck cleanupFeatureCheck;
 
-  @Inject
+  @Autowired
   public CleanupServiceImpl(
       final RepositoryManager repositoryManager,
       final CleanupPolicyStorage cleanupPolicyStorage,
@@ -90,12 +89,12 @@ public class CleanupServiceImpl
       final CleanupBrowseServiceFactory browseServiceFactory,
       @Nullable final CleanupFeatureCheck cleanupFeatureCheck)
   {
-    this.repositoryManager = checkNotNull(repositoryManager);
-    this.cleanupMethod = checkNotNull(cleanupMethod);
-    this.cleanupPolicyStorage = checkNotNull(cleanupPolicyStorage);
-    this.groupType = checkNotNull(groupType);
+    this.repositoryManager = requireNonNull(repositoryManager);
+    this.cleanupMethod = requireNonNull(cleanupMethod);
+    this.cleanupPolicyStorage = requireNonNull(cleanupPolicyStorage);
+    this.groupType = requireNonNull(groupType);
     this.cleanupRetryLimit = cleanupRetryLimit;
-    this.browseServiceFactory = checkNotNull(browseServiceFactory);
+    this.browseServiceFactory = requireNonNull(browseServiceFactory);
     this.cleanupFeatureCheck = cleanupFeatureCheck;
   }
 
@@ -104,13 +103,14 @@ public class CleanupServiceImpl
     AtomicLong totalDeletedCount = new AtomicLong(0L);
     repositoryManager.browse().forEach(repository -> {
       if (!cancelledCheck.getAsBoolean() && !repository.getType().equals(groupType)) {
-        totalDeletedCount.addAndGet(this.cleanup(repository, cancelledCheck));
+        totalDeletedCount.addAndGet(this.cleanupRepository(repository, cancelledCheck));
       }
     });
     log.info("{} assets cleaned up across all repositories", totalDeletedCount.get());
   }
 
-  private Long cleanup(final Repository repository, final BooleanSupplier cancelledCheck) {
+  @Override
+  public long cleanupRepository(final Repository repository, final BooleanSupplier cancelledCheck) {
     AtomicLong deleted = new AtomicLong(0L);
     findPolicies(repository).forEach(policy -> {
       CleanupComponentBrowse browseService = browseServiceFactory.get(repository.getFormat());
@@ -118,6 +118,18 @@ public class CleanupServiceImpl
       log.info("{} assets cleaned up for repository {} in total", deleted, repository.getName());
     });
     return deleted.get();
+  }
+
+  @Override
+  public long dryRunCount(final Repository repository) {
+    AtomicLong count = new AtomicLong(0L);
+    findPolicies(repository).forEach(policy -> {
+      if (!shouldSkip(repository, policy) && !policy.getCriteria().isEmpty()) {
+        CleanupComponentBrowse browseService = browseServiceFactory.get(repository.getFormat());
+        count.addAndGet(browseService.browse(policy, repository).count());
+      }
+    });
+    return count.get();
   }
 
   protected Long deleteByPolicy(

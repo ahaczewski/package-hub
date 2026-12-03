@@ -19,7 +19,7 @@ import org.jboss.resteasy.spi.ResourceFactory;
 import org.jboss.resteasy.spi.ResteasyProviderFactory;
 import org.springframework.context.ApplicationContext;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 public class SpringResourceFactory
     implements ResourceFactory
@@ -31,8 +31,8 @@ public class SpringResourceFactory
   private PropertyInjector propertyInjector;
 
   public SpringResourceFactory(final ApplicationContext context, final String beanName) {
-    this.context = checkNotNull(context);
-    this.beanName = checkNotNull(beanName);
+    this.context = requireNonNull(context);
+    this.beanName = requireNonNull(beanName);
   }
 
   @Override
@@ -42,7 +42,7 @@ public class SpringResourceFactory
 
   @Override
   public void registered(final ResteasyProviderFactory factory) {
-    checkNotNull(factory);
+    requireNonNull(factory);
     propertyInjector = factory.getInjectorFactory().createPropertyInjector(getScannableClass(), factory);
   }
 
@@ -53,7 +53,10 @@ public class SpringResourceFactory
       final ResteasyProviderFactory factory)
   {
     Object component = context.getBean(beanName);
-    propertyInjector.inject(request, response, component);
+    // NEXUS-46395: RESTEasy 7 PropertyInjector#inject signature added a boolean unwrapAsync
+    // tail argument and returns CompletionStage<Void>. We block on the result by passing
+    // unwrapAsync=true so this code path stays synchronous (matching the previous behavior).
+    propertyInjector.inject(request, response, component, true);
     return component;
   }
 

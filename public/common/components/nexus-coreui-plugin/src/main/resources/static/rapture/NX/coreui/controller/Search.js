@@ -537,7 +537,7 @@ Ext.define('NX.coreui.controller.Search', {
    * @returns {boolean} whether tagging feature is available
    */
   isTaggingEnabled: function() {
-    return NX.State.getUser() && NX.Permissions.check('nexus:tags:read') && ('PRO' === NX.State.getEdition());
+    return NX.State.getUser() && NX.Permissions.check('nexus:tags:read') && NX.State.isLicensedEdition();
   },
 
   /**
@@ -839,7 +839,9 @@ Ext.define('NX.coreui.controller.Search', {
   },
 
   onNavigate: function() {
-    if (NX.Bookmarks.getBookmark().getToken().includes('browse/search')) {
+    var bookmark = NX.Bookmarks.getBookmark();
+    var token = bookmark && bookmark.getToken ? bookmark.getToken() : null;
+    if (token && token.includes('browse/search')) {
       setTimeout(function(){
         this.reselect()
       }.bind(this), 100);

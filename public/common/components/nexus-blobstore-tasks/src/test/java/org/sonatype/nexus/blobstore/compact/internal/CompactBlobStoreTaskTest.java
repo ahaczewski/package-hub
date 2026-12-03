@@ -19,13 +19,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.blobstore.api.BlobStore;
 import org.sonatype.nexus.blobstore.api.BlobStoreConfiguration;
 import org.sonatype.nexus.blobstore.api.BlobStoreManager;
 import org.sonatype.nexus.blobstore.api.BlobStoreUsageChecker;
 import org.sonatype.nexus.repository.move.ChangeRepositoryBlobStoreConfiguration;
 import org.sonatype.nexus.repository.move.ChangeRepositoryBlobStoreStore;
+import org.sonatype.nexus.scheduling.RecoveryModeService;
 import org.sonatype.nexus.scheduling.TaskConfiguration;
 import org.sonatype.nexus.scheduling.TaskUtils;
 
@@ -34,7 +34,9 @@ import org.apache.shiro.util.ThreadContext;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 import org.mockito.Mock;
+import org.mockito.junit.MockitoJUnitRunner;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThrows;
@@ -52,8 +54,9 @@ import static org.sonatype.nexus.blobstore.common.BlobStoreParallelTaskSupport.A
 import static org.sonatype.nexus.blobstore.common.BlobStoreParallelTaskSupport.BLOBSTORE_NAME_FIELD_ID;
 import static org.sonatype.nexus.blobstore.compact.internal.CompactBlobStoreTaskDescriptor.TYPE_ID;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class CompactBlobStoreTaskTest
-    extends TestSupport
+
 {
   private final String BLOBSTORE_NAME = "test";
 
@@ -67,6 +70,9 @@ public class CompactBlobStoreTaskTest
 
   @Mock
   TaskUtils taskUtils;
+
+  @Mock
+  RecoveryModeService recoveryModeService;
 
   @Mock
   BlobStoreManager blobStoreManager;
@@ -88,7 +94,8 @@ public class CompactBlobStoreTaskTest
     configuration.setTypeId(TYPE_ID);
     configuration.setId(TASK_NAME);
 
-    underTest = new CompactBlobStoreTask(changeBlobstoreStore, blobStoreUsageChecker, taskUtils, 5, 20);
+    underTest =
+        new CompactBlobStoreTask(changeBlobstoreStore, blobStoreUsageChecker, taskUtils, recoveryModeService, 5);
     underTest.install(blobStoreManager);
   }
 
@@ -203,6 +210,63 @@ public class CompactBlobStoreTaskTest
     assertThat("Result should return number of processed blob stores", underTest.result(), is(2));
     verify(blobStores.get(0), times(1)).compact(any(BlobStoreUsageChecker.class), any(Duration.class));
     verify(blobStores.get(1), times(1)).compact(any(BlobStoreUsageChecker.class), any(Duration.class));
+  }
+
+  @Test
+  public void testCompact_failsWhenRecoveryModeActive() throws Exception {
+    configuration.setString(BLOBSTORE_NAME_FIELD_ID, "blobstore-one");
+    doThrow(
+        new IllegalStateException("expected exception"))
+            .when(recoveryModeService)
+            .ensureNotInRecoveryMode(any());
+
+    List<BlobStore> blobStores = runCompact("blobstore-one");
+
+    verify(recoveryModeService).ensureNotInRecoveryMode(any());
+    verify(blobStores.get(0), times(0)).compact(any(BlobStoreUsageChecker.class), any(Duration.class));
+    assertThat("No blob stores should be processed when recovery mode is active", underTest.result(), is(0));
+  }
+
+  @Test
+  public void testCompact_taskFailsWhenBlobStoreCompactThrows() {
+    configuration.setString(BLOBSTORE_NAME_FIELD_ID, "blobstore-one");
+
+    List<BlobStore> blobStores = mockBlobStores("blobstore-one");
+    doThrow(new RuntimeException("compaction failed"))
+        .when(blobStores.get(0))
+        .compact(any(BlobStoreUsageChecker.class), any(Duration.class));
+    doNothing()
+        .when(taskUtils)
+        .checkForConflictingTasks(anyString(), anyString(), any(List.class), any(Map.class));
+    when(changeBlobstoreStore.findByBlobStoreName(anyString())).thenReturn(Collections.emptyList());
+
+    underTest.configure(configuration);
+
+    assertThrows(Exception.class, () -> underTest.call());
+
+    verify(blobStores.get(0), times(1)).compact(any(BlobStoreUsageChecker.class), any(Duration.class));
+    assertThat("Failed blob store must not be counted as processed", underTest.result(), is(0));
+  }
+
+  @Test
+  public void testCheckForConflicts_withNullRecoveryModeService() {
+    // Create task with null RecoveryModeService (CORE edition scenario)
+    CompactBlobStoreTask taskWithNullRecoveryMode =
+        new CompactBlobStoreTask(changeBlobstoreStore, blobStoreUsageChecker, taskUtils, null, 5);
+    taskWithNullRecoveryMode.install(blobStoreManager);
+    taskWithNullRecoveryMode.configure(configuration);
+
+    doNothing()
+        .when(taskUtils)
+        .checkForConflictingTasks(anyString(), anyString(), any(List.class), any(Map.class));
+    when(changeBlobstoreStore.findByBlobStoreName(anyString())).thenReturn(Collections.emptyList());
+
+    // checkForConflicts should complete without throwing NullPointerException
+    taskWithNullRecoveryMode.checkForConflicts(BLOBSTORE_NAME);
+
+    // Verify that taskUtils.checkForConflictingTasks was still called
+    verify(taskUtils, times(1)).checkForConflictingTasks(anyString(), anyString(), any(List.class), any(Map.class));
+    verify(changeBlobstoreStore, times(1)).findByBlobStoreName(eq(BLOBSTORE_NAME));
   }
 
   private List<BlobStore> runCompact(final String... names) throws Exception {

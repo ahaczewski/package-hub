@@ -73,7 +73,9 @@ describe('UsersList', function() {
     });
   });
 
-  it('renders the resolved empty data', async function() {
+  // TODO NEXUS-50973: skipped because it is flaky in CI - intermittently fails with "Unable to find an element with
+  // the text: There are no users available" even though the page has rendered. Re-enable once stabilised.
+  it.skip('renders the resolved empty data', async function() {
     when(Axios.post).calledWith(URL, USERS_REQUEST).mockResolvedValue({
       data: TestUtils.makeExtResult([])
     });
@@ -189,6 +191,22 @@ describe('UsersList', function() {
 
     await waitFor(() => expect(Axios.post).toHaveBeenLastCalledWith(URL, newRequest));
     expect(rows()).toHaveLength(ROWS.CROWD.length);
+  });
+
+  it('restores source filter when initialSourceFilter prop is provided', async function() {
+    const {sourceFilter, rows, queryLoadingMask} = selectors;
+
+    when(Axios.post).calledWith(URL, USERS_REQUEST).mockResolvedValue({data: TestUtils.makeExtResult(ROWS.CROWD)});
+
+    render(<UsersList initialSourceFilter="Crowd"/>);
+    await waitForElementToBeRemoved(queryLoadingMask());
+
+    expect(sourceFilter()).toHaveValue('Crowd');
+    expect(rows()).toHaveLength(ROWS.CROWD.length);
+
+    let expectedRequest = clone(DEFAULT_DATA);
+    expectedRequest.data[0].filter[1] = {property: 'source', value: 'Crowd'};
+    await waitFor(() => expect(Axios.post).toHaveBeenCalledWith(URL, expectedRequest));
   });
 
   it('disables the create button when not enough permissions', async function() {

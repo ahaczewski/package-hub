@@ -13,6 +13,7 @@
 package org.sonatype.nexus.repository.content.security;
 
 import java.util.AbstractMap.SimpleImmutableEntry;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map.Entry;
@@ -20,9 +21,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.content.Asset;
 import org.sonatype.nexus.repository.content.RepositoryContent;
@@ -33,9 +32,7 @@ import org.sonatype.nexus.repository.security.VariableResolverAdapter;
 import org.sonatype.nexus.repository.security.VariableResolverAdapterManager;
 import org.sonatype.nexus.selector.VariableSource;
 
-import com.google.common.collect.ImmutableList;
-
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -44,7 +41,6 @@ import org.springframework.stereotype.Component;
  * @since 3.26
  */
 @Component
-@Singleton
 public class AssetPermissionChecker
 {
   private final RepositoryManager repositoryManager;
@@ -55,17 +51,17 @@ public class AssetPermissionChecker
 
   private final VariableResolverAdapterManager variableResolverAdapterManager;
 
-  @Inject
+  @Autowired
   public AssetPermissionChecker(
       final RepositoryManager repositoryManager,
       final ContentFacetFinder contentFacetFinder,
       final ContentPermissionChecker contentPermissionChecker,
       final VariableResolverAdapterManager variableResolverAdapterManager)
   {
-    this.repositoryManager = checkNotNull(repositoryManager);
-    this.contentFacetFinder = checkNotNull(contentFacetFinder);
-    this.contentPermissionChecker = checkNotNull(contentPermissionChecker);
-    this.variableResolverAdapterManager = checkNotNull(variableResolverAdapterManager);
+    this.repositoryManager = requireNonNull(repositoryManager);
+    this.contentFacetFinder = requireNonNull(contentFacetFinder);
+    this.contentPermissionChecker = requireNonNull(contentPermissionChecker);
+    this.variableResolverAdapterManager = requireNonNull(variableResolverAdapterManager);
   }
 
   /**
@@ -135,12 +131,12 @@ public class AssetPermissionChecker
   private List<String> containingRepositoryNames(final String format, final RepositoryContent repositoryContent) {
     Optional<Repository> repository = contentFacetFinder.findRepository(format, repositoryContent);
     if (!repository.isPresent()) {
-      return ImmutableList.of();
+      return List.of();
     }
 
     String repositoryName = repository.get().getName();
-    List<String> containingRepositoryNames = repositoryManager.findContainingGroups(repositoryName);
-    containingRepositoryNames.add(0, repositoryName);
+    List<String> containingRepositoryNames = new ArrayList<>(repositoryManager.findContainingGroups(repositoryName));
+    containingRepositoryNames.addFirst(repositoryName);
 
     return containingRepositoryNames;
   }

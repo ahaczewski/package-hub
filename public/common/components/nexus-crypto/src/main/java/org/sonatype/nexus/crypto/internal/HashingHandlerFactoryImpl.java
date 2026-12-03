@@ -17,11 +17,10 @@ import org.sonatype.nexus.crypto.HashingHandler;
 import org.sonatype.nexus.crypto.internal.error.CipherException;
 import org.sonatype.nexus.crypto.secrets.EncryptedSecret;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.crypto.internal.EncryptionHelper.KEY_ITERATION_PHC;
 import static org.sonatype.nexus.crypto.internal.EncryptionHelper.fromBase64;
 
@@ -30,7 +29,6 @@ import static org.sonatype.nexus.crypto.internal.EncryptionHelper.fromBase64;
  * format
  */
 @Component
-@Singleton
 public class HashingHandlerFactoryImpl
     implements HashingHandlerFactory
 {
@@ -48,13 +46,13 @@ public class HashingHandlerFactoryImpl
 
   private final CryptoHelper cryptoHelper;
 
-  @Inject
+  @Autowired
   public HashingHandlerFactoryImpl(final CryptoHelper cryptoHelper) {
-    this.cryptoHelper = checkNotNull(cryptoHelper);
+    this.cryptoHelper = requireNonNull(cryptoHelper);
   }
 
   public HashingHandler create(final String encryptedSecret) throws CipherException {
-    checkNotNull(encryptedSecret);
+    requireNonNull(encryptedSecret);
     EncryptedSecret parsedEncryptedSecret = EncryptedSecret.parse(encryptedSecret);
     String algorithm = parsedEncryptedSecret.getAlgorithm();
     byte[] salt = fromBase64(parsedEncryptedSecret.getSalt());

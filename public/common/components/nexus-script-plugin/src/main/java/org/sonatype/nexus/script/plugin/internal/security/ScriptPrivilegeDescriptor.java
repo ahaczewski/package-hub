@@ -14,13 +14,12 @@ package org.sonatype.nexus.script.plugin.internal.security;
 
 import java.util.List;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import javax.ws.rs.core.MediaType;
-import javax.ws.rs.core.Response;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
 
-import org.sonatype.goodies.i18n.I18N;
-import org.sonatype.goodies.i18n.MessageBundle;
+import org.sonatype.nexus.common.i18n.I18N;
+import org.sonatype.nexus.common.i18n.MessageBundle;
 import org.sonatype.nexus.formfields.FormField;
 import org.sonatype.nexus.formfields.SetOfCheckboxesFormField;
 import org.sonatype.nexus.formfields.StringTextFormField;
@@ -34,12 +33,11 @@ import org.sonatype.nexus.security.privilege.Privilege;
 import org.sonatype.nexus.security.privilege.PrivilegeDescriptorSupport;
 import org.sonatype.nexus.security.privilege.rest.PrivilegeAction;
 
-import com.google.common.base.Joiner;
 import org.apache.shiro.authz.Permission;
 import org.springframework.beans.factory.annotation.Value;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.app.FeatureFlags.REACT_PRIVILEGES_NAMED_VALUE;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -51,7 +49,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
  */
 @Component
 @Qualifier("script")
-@Singleton
 public class ScriptPrivilegeDescriptor
     extends PrivilegeDescriptorSupport<ApiPrivilegeScript, ApiPrivilegeScriptRequest>
 {
@@ -93,7 +90,7 @@ public class ScriptPrivilegeDescriptor
 
   private static final String P_OPTIONS = "options";
 
-  @Inject
+  @Autowired
   public ScriptPrivilegeDescriptor(
       final ScriptManager scriptManager,
       @Value(REACT_PRIVILEGES_NAMED_VALUE) final boolean isReactPrivileges)
@@ -117,7 +114,7 @@ public class ScriptPrivilegeDescriptor
                 messages.actionsHelp(),
                 FormField.MANDATORY,
                 "(^(browse|read|edit|add|delete|run)(,(browse|read|edit|add|delete|run)){0,5}$)|(^\\*$)"));
-    this.scriptManager = checkNotNull(scriptManager);
+    this.scriptManager = requireNonNull(scriptManager);
   }
 
   @Override
@@ -150,7 +147,7 @@ public class ScriptPrivilegeDescriptor
 
   public static String id(final String name, final String... actions) {
     checkArgument(actions.length > 0);
-    return "nx-" + TYPE + "-" + name + "-" + Joiner.on(',').join(actions);
+    return "nx-" + TYPE + "-" + name + "-" + String.join(",", actions);
   }
 
   @Override

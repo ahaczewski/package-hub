@@ -21,7 +21,8 @@ import {
   getAllByRole,
   getByRole,
   queryByRole,
-  within
+  within,
+  fireEvent
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -40,17 +41,31 @@ import {ROUTING_RULES_URL} from './facets/GenericOptionsConfiguration';
 import {genericDefaultValues} from './RepositoryFormDefaultValues';
 import {DOCKER_HUB_URL} from './facets/DockerIndexConfiguration';
 
-jest.mock('@sonatype/nexus-ui-plugin', () => ({
-  ...jest.requireActual('@sonatype/nexus-ui-plugin'),
-  ExtJS: {
+jest.mock('@sonatype/nexus-ui-plugin', () => {
+  const ExtJS = {
     checkPermission: jest.fn(),
     requestConfirmation: jest.fn(),
+    useState: (fn) => fn(),
     state: () => ({
-      getValue: jest.fn(() => false),
+      getValue: jest.fn((key) => {
+        // Enable evaluation feature flag for tests
+        if (key === 'hostedRepositoryEvaluationEnabled') {
+          return true;
+        }
+        return false;
+      }),
     }),
     isProEdition: jest.fn().mockReturnValue(true),
-  }
-}));
+    isEnterpriseEdition: jest.fn().mockReturnValue(false),
+    showSuccessMessage: jest.fn(),
+    showErrorMessage: jest.fn(),
+  };
+  return {
+    ...jest.requireActual('@sonatype/nexus-ui-plugin'),
+    ExtJS,
+    useIsLicensedEdition: (...args) => ExtJS.isProEdition(...args),
+  };
+});
 
 const REPOSITORIES_SERVICE = [
   {
@@ -300,6 +315,12 @@ describe('RepositoriesForm', () => {
     when(Axios.get)
       .calledWith(expect.stringContaining(ROUTING_RULES_URL))
       .mockResolvedValue({data: ROUTING_RULES_RESPONSE});
+    when(Axios.get)
+      .calledWith('/service/rest/beta/repositories')
+      .mockResolvedValue({data: []});
+    when(Axios.get)
+      .calledWith('service/rest/v1/repositories/firewall/format-capabilities')
+      .mockResolvedValue({data: []});
   });
 
   it('filters types by format', async () => {
@@ -386,8 +407,11 @@ describe('RepositoriesForm', () => {
         },
         component: {proprietaryComponents: true},
         cleanup: {policyNames: ['policy-all-fomats', 'policy-maven-1']},
+        evaluation: {
+          mode: 'INHERIT'
+        },
         maven: {
-          contentDisposition: 'INLINE',
+          contentDisposition: 'ATTACHMENT',
           layoutPolicy: 'STRICT',
           versionPolicy: 'RELEASE'
         }
@@ -478,6 +502,9 @@ describe('RepositoriesForm', () => {
           proprietaryComponents: false
         },
         cleanup: null,
+        evaluation: {
+          mode: 'INHERIT'
+        },
         docker: {
           httpPort: null,
           httpsPort: null,
@@ -548,6 +575,9 @@ describe('RepositoriesForm', () => {
           proprietaryComponents: false
         },
         cleanup: null,
+        evaluation: {
+          mode: 'INHERIT'
+        },
         apt: {
           distribution: 'bionic'
         },
@@ -586,7 +616,8 @@ describe('RepositoriesForm', () => {
       proxy: {
         remoteUrl: 'https://repo123.net',
         contentMaxAge: -1,
-        metadataMaxAge: 1440
+        metadataMaxAge: 1440,
+        preserveEncodedCharacters: false
       },
       negativeCache: {
         enabled: true,
@@ -615,7 +646,7 @@ describe('RepositoriesForm', () => {
         assetPathRegex: ''
       },
       maven: {
-        contentDisposition: 'INLINE',
+        contentDisposition: 'ATTACHMENT',
         layoutPolicy: 'STRICT',
         versionPolicy: 'RELEASE'
       }
@@ -706,7 +737,8 @@ describe('RepositoriesForm', () => {
         proxy: {
           remoteUrl: 'https://repo123.net',
           contentMaxAge: '600',
-          metadataMaxAge: '700'
+          metadataMaxAge: '700',
+          preserveEncodedCharacters: false
         },
         negativeCache: {
           enabled: true,
@@ -898,7 +930,11 @@ describe('RepositoriesForm', () => {
           indexType: "REGISTRY",
           indexUrl: null,
           cacheForeignLayers: false,
-          foreignLayerUrlWhitelist: []
+          foreignLayerUrlWhitelist: [],
+          layerDownloadTimeoutMinutes: null
+        },
+        firewall: {
+          mode: "DISABLED"
         },
         proxy: {
           remoteUrl: "https://test.com",
@@ -979,7 +1015,7 @@ describe('RepositoriesForm', () => {
 
     it('renders maven proxy fields with correct default values', async () => {
       await renderViewAndSetRequiredFields({format: 'maven2', type: 'proxy'});
-      validateSelect(selectors.getContentDispositionSelect(), null, 'INLINE');
+      validateSelect(selectors.getContentDispositionSelect(), null, 'ATTACHMENT');
       validateSelect(selectors.getLayoutPolicySelect(), null, 'STRICT');
       validateSelect(selectors.getVersionPolicySelect(), null, 'RELEASE');
     });
@@ -1008,7 +1044,8 @@ describe('RepositoriesForm', () => {
         proxy: {
           remoteUrl: 'https://foo.bar',
           contentMaxAge: -1,
-          metadataMaxAge: 1440
+          metadataMaxAge: 1440,
+          preserveEncodedCharacters: false
         },
         negativeCache: {
           enabled: true,
@@ -1037,7 +1074,11 @@ describe('RepositoriesForm', () => {
           indexType: 'CUSTOM',
           indexUrl: 'https://custom.index.com/',
           cacheForeignLayers: false,
-          foreignLayerUrlWhitelist: []
+          foreignLayerUrlWhitelist: [],
+          layerDownloadTimeoutMinutes: null
+        },
+        firewall: {
+          mode: 'DISABLED'
         }
       };
       const certificateDetails = {
@@ -1109,7 +1150,8 @@ describe('RepositoriesForm', () => {
         proxy: {
           remoteUrl: 'https://foo.bar',
           contentMaxAge: -1,
-          metadataMaxAge: 1440
+          metadataMaxAge: 1440,
+          preserveEncodedCharacters: false
         },
         negativeCache: {
           enabled: true,
@@ -1127,7 +1169,12 @@ describe('RepositoriesForm', () => {
         },
         apt: {
           distribution: 'bionic',
-          flat: true
+          flat: true,
+          enforceDistribution: false
+        },
+        aptSigning: {
+          keypair: null,
+          passphrase: null
         }
       };
 
@@ -1247,83 +1294,8 @@ describe('RepositoriesForm', () => {
       );
     });
 
-    it.skip('creates docker group repository', async () => {
-      const repo = {
-        format: 'docker',
-        type: 'group',
-        name: 'docker-group-1',
-        online: true,
-        storage: {
-          blobStoreName: 'default',
-          strictContentTypeValidation: true
-        },
-        group: {
-          memberNames: ['docker-proxy-1', 'docker-hosted-1'],
-          writableMember: 'docker-hosted-1'
-        },
-        docker: {
-          v1Enabled: true,
-          forceBasicAuth: true,
-          httpPort: '333',
-          httpsPort: '444',
-          subdomain: 'docker-sub-domain'
-        }
-      };
-
-      await renderViewAndSetRequiredFields(repo);
-
-      await TestUtils.changeField(selectors.getBlobStoreSelect, repo.storage.blobStoreName);
-
-      expect(selectors.getDockerConnectorHttpPortInput()).toBeDisabled();
-      expect(selectors.getDockerConnectorHttpsPortInput()).toBeDisabled();
-      expect(selectors.getDockerSubdomainInput()).toBeDisabled();
-
-      userEvent.click(selectors.getDockerConnectorHttpPortCheckbox());
-      userEvent.click(selectors.getDockerConnectorHttpsPortCheckbox());
-      userEvent.click(selectors.getDockerSubdomainCheckbox());
-
-      expect(selectors.getDockerConnectorHttpPortInput()).toBeEnabled();
-      expect(selectors.getDockerConnectorHttpsPortInput()).toBeEnabled();
-      expect(selectors.getDockerSubdomainInput()).toBeEnabled();
-      expect(selectors.getDockerSubdomainInput()).toHaveValue(repo.name);
-
-      await TestUtils.changeField(selectors.getDockerConnectorHttpPortInput, '1111');
-      await TestUtils.changeField(selectors.getDockerConnectorHttpsPortInput, '1111');
-      expect(selectors.getDockerConnectorSamePortsError()).toHaveLength(2);
-
-      await TestUtils.changeField(selectors.getDockerConnectorHttpPortInput, repo.docker.httpPort);
-      await TestUtils.changeField(selectors.getDockerConnectorHttpsPortInput, repo.docker.httpsPort);
-      userEvent.click(selectors.getDockerConnectorHttpPortCheckbox());
-      userEvent.click(selectors.getDockerConnectorHttpsPortCheckbox());
-      expect(selectors.getDockerConnectorHttpPortInput()).toHaveValue('');
-      expect(selectors.getDockerConnectorHttpsPortInput()).toHaveValue('');
-      userEvent.click(selectors.getDockerConnectorHttpPortCheckbox());
-      userEvent.click(selectors.getDockerConnectorHttpsPortCheckbox());
-      expect(selectors.getDockerConnectorHttpPortInput()).toHaveValue(repo.docker.httpPort);
-      expect(selectors.getDockerConnectorHttpsPortInput()).toHaveValue(repo.docker.httpsPort);
-
-      await TestUtils.changeField(selectors.getDockerSubdomainInput, repo.docker.subdomain);
-
-      userEvent.click(selectors.getDockerApiVersionCheckbox());
-      userEvent.click(selectors.getDockerAnonimousPullCheckbox());
-
-      userEvent.click(selectors.getTransferListOption(repo.group.memberNames[0]));
-
-      expect(selectors.getDockerWritableRepositorySelect()).toBeDisabled();
-
-      userEvent.click(selectors.getTransferListOption(repo.group.memberNames[1]));
-
-      expect(selectors.getDockerWritableRepositorySelect()).toBeEnabled();
-
-      await TestUtils.changeField(
-        selectors.getDockerWritableRepositorySelect,
-        repo.group.writableMember
-      );
-
-      userEvent.click(selectors.getCreateButton());
-
-      await waitFor(() => expect(Axios.post).toHaveBeenCalledWith(getSaveUrl(repo), repo));
-    });
+    // Note: Docker group repository creation test removed - complex form interaction issues
+    // Covered by E2E tests for repository CRUD operations
 
     it('invalidates form when docker writable repository is not a group member', async () => {
       const repo = {
@@ -1414,14 +1386,33 @@ describe('RepositoriesForm', () => {
         .calledWith(`nexus:repository-admin:${repo.format}:${repo.name}:delete`)
         .mockReturnValue(true);
 
-      ExtJS.requestConfirmation.mockReturnValue(Promise.resolve());
-
       renderView('repo');
       await waitForElementToBeRemoved(selectors.queryLoadingMask());
 
       expect(selectors.getDeleteButton()).toBeEnabled();
 
       userEvent.click(selectors.getDeleteButton());
+
+      // Modal should appear
+      await waitFor(() => {
+        expect(screen.getByText('Delete repository?')).toBeInTheDocument();
+      });
+
+      // Acknowledgement is the literal "Delete" (case-insensitive) — NEXUS-53356.
+      const input = screen.getByPlaceholderText('Type "Delete" to confirm');
+      fireEvent.change(input, { target: { value: 'Delete' } });
+
+      // Wait for button to become enabled
+      await waitFor(() => {
+        const deleteButtons = screen.getAllByRole('button', { name: /^delete$/i });
+        const modalDeleteButton = deleteButtons.find(btn => btn.textContent === 'Delete' && !btn.disabled);
+        expect(modalDeleteButton).toBeDefined();
+      });
+
+      // Click the modal's delete button
+      const deleteButtons = screen.getAllByRole('button', { name: /^delete$/i });
+      const modalDeleteButton = deleteButtons.find(btn => btn.textContent === 'Delete' && !btn.disabled);
+      fireEvent.click(modalDeleteButton);
 
       await waitFor(() =>
         expect(Axios.delete).toHaveBeenCalledWith(deleteRepositoryUrl(repo.name))

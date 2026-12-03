@@ -16,6 +16,7 @@
  */
 
 import ExtJS from "./ExtJS";
+import { resolveEditionId } from "./editionUtils";
 
 /**
  * This is used to check the visibility of route defined with UIRouter. It expects a visibilityRequirements block
@@ -26,10 +27,17 @@ import ExtJS from "./ExtJS";
  *   licenseValid: { key: string, defaultValue: boolean } []
  *   statesEnabled: { key: string, defaultValue: boolean } []
  *   permissions : string []
+ *   requiresPermission: string
  *   requiresAnyPermission: string []
  *   permissionPrefix: string
+ *   permissionPrefixes: string []
  *   editions: string []
  *   requiresUser: boolean
+ *
+ * `editions` values are stable editionId identifiers (e.g. `'nexus-enterprise-edition'`) published
+ * by StatusStateContributor / EditionStateContributor. Prefer the exported edition constants
+ * (`EDITION_PRO`, `EDITION_ENTERPRISE`, …) over inline strings. The predicate falls back to the
+ * short-name edition when the state key is absent so gated routes stay visible.
  *
  * @param visibilityRequirements
  * @returns {boolean}
@@ -44,8 +52,10 @@ export function isVisible(visibilityRequirements) {
     licenseValid,
     statesEnabled,
     permissions,
+    requiresPermission,
     requiresAnyPermission,
     permissionPrefix,
+    permissionPrefixes,
     capability,
     editions,
     requiresUser,
@@ -55,7 +65,22 @@ export function isVisible(visibilityRequirements) {
   } = visibilityRequirements;
 
   // check that all our expected global dependencies are in place
-  if (!hasValidDependencies()) {
+  // If ExtJS isn't ready yet, check for session cookie to determine visibility
+  const depsValid = hasValidDependencies();
+  if (!depsValid) {
+    // If no visibility requirements exist, allow the route (for login, etc.)
+    const hasAnyRequirements = bundle || licenseValid || statesEnabled || permissions ||
+                                requiresPermission || requiresAnyPermission || permissionPrefix ||
+                                permissionPrefixes || capability || editions || requiresUser ||
+                                browseableFormat || notClustered || anonymousAccessOrHasUser;
+    if (!hasAnyRequirements) {
+      return true;
+    }
+    // CRITICAL FIX for debug mode refresh: If user has session cookie, assume they're authorized
+    // until ExtJS loads and can properly check permissions. This prevents logout on refresh.
+    if (document.cookie.includes('NXSESSIONID')) {
+      return true;
+    }
     return false;
   }
 
@@ -64,71 +89,68 @@ export function isVisible(visibilityRequirements) {
 
   // hide this route on HA
   if (notClustered && isClustered()) {
-    console.debug("notClustered=true; isClustered=true", bundle);
     return false;
   }
 
   if (bundle && !Application.bundleActive(bundle)) {
     // check that the bundles required by the route are enabled
-    console.debug("bundleActive=false", bundle);
-
     return false;
   }
 
   // check that all licenses required by this are present
   if (licenseValid && !areAllRequiredLicensesPresent(licenseValid)) {
-    console.debug("licenseValid=false", licenseValid);
     return false;
   }
 
   // check that all required statesEnabled for this route are present
   if (statesEnabled && !areAllRequiredStatesEnabled(statesEnabled)) {
-    console.debug("statesEnabled=false", statesEnabled);
     return false;
   }
 
   // check that all required permissions are present
   if (permissions && !areAllRequiredPermissionsPresent(permissions)) {
-    console.debug('permissions=false', permissions);
     return false
+  }
+
+  // check a single required permission (convenience shorthand for a single permission string)
+  if (requiresPermission && !NX.Permissions.check(requiresPermission)) {
+    return false;
   }
 
   // check that at least one of the listed permissions is present
   if (requiresAnyPermission && !hasAnyOfTheRequiredPermissions(requiresAnyPermission)) {
-    console.debug('requiresAnyPermission=false', requiresAnyPermission);
     return false;
   }
 
   if (permissionPrefix && !hasAnyPermissionWithPrefix(permissionPrefix)) {
-    console.debug('permissionPrefix=false', permissionPrefix);
     return false;
   }
 
-  // check that edition requirements are met, i.e. must be PRO or COMMUNITY
+  // check that user has ANY permission matching at least one of the prefixes
+  if (permissionPrefixes && !hasAnyPermissionWithAnyPrefix(permissionPrefixes)) {
+    return false;
+  }
+
+  // check that edition requirements are met against the stable editionId identifier
   if (editions && !meetsEditionRequirement(editions)) {
-    console.debug('editions=false', editions);
     return false;
   }
 
   // check if the required capability is enabled and active
   if (capability && !isTheRequiredCapabilityPresentAndActive(capability)) {
-    console.debug('capability=false', editions);
     return false;
   }
 
-  if (requiresUser && !Security.hasUser()) {
-    console.debug('requiresUser=false', requiresUser);
+  if (requiresUser && !Security.hasUser() && !hasAnonymousPermissions()) {
     return false
   }
 
   if (browseableFormat && !isFormatBrowseable(browseableFormat)) {
-    console.debug('browseableFormat=false', browseableFormat);
     return false;
   }
 
   if (anonymousAccessOrHasUser &&
       !(!!NX.State.getValue('anonymousUsername') || Security.hasUser())) {
-    console.debug('anonymousAccessOrHasUser=false', anonymousAccessOrHasUser);
     return false;
   }
 
@@ -150,7 +172,7 @@ function areAllRequiredStatesEnabled(statesEnabled) {
       return stateValue.length > 0;
     }
     else {
-      return stateValue.enabled;
+      return stateValue?.enabled ?? false;
     }
   });
 }
@@ -158,9 +180,6 @@ function areAllRequiredStatesEnabled(statesEnabled) {
 function areAllRequiredPermissionsPresent(permissions) {
   return permissions.every((permission) => {
     const hasPermission = NX.Permissions.check(permission);
-    if (!hasPermission) {
-      console.debug(`permission ${permission} was not present`);
-    }
     return hasPermission;
   });
 }
@@ -174,18 +193,15 @@ function areAllRequiredPermissionsPresent(permissions) {
  */
 function hasAnyOfTheRequiredPermissions(permissions) {
   if (!NX.Permissions) {
-    console.debug('NX.Permissions not available');
     return false;
   }
 
   for (const permission of permissions) {
     if (NX.Permissions.check(permission)) {
-      console.debug(`Found required permission: ${permission}`);
       return true;
     }
   }
 
-  console.debug('None of the required permissions were found:', permissions);
   return false;
 }
 
@@ -198,7 +214,6 @@ function hasAnyOfTheRequiredPermissions(permissions) {
  */
 function hasAnyPermissionWithPrefix(prefix) {
   if (!NX.Permissions || !NX.Permissions.permissions) {
-    console.debug(`NX.Permissions or NX.Permissions.permissions not available`);
     return false;
   }
 
@@ -207,12 +222,37 @@ function hasAnyPermissionWithPrefix(prefix) {
   // Check if any permission starts with the prefix and is permitted
   for (const permission in permissions) {
     if (permission.startsWith(prefix) && permissions[permission] === true) {
-      console.debug(`Found permission with prefix ${prefix}: ${permission}`);
       return true;
     }
   }
 
-  console.debug(`No permissions found with prefix: ${prefix}`);
+  return false;
+}
+
+/**
+ * Check if user has ANY permission starting with ANY of the given prefixes.
+ * This is useful for routes that should be visible with multiple types of permissions,
+ * such as Browse which should be visible for both repository-view and repository-content-selector permissions.
+ *
+ * @param {string[]} prefixes - Array of permission prefixes to check
+ * @returns {boolean} True if user has any permission starting with any of the prefixes
+ */
+function hasAnyPermissionWithAnyPrefix(prefixes) {
+  if (!prefixes || prefixes.length === 0) {
+    return false;
+  }
+
+  if (!NX.Permissions || !NX.Permissions.permissions) {
+    return false;
+  }
+
+  // Check if any permission matches any of the prefixes
+  for (const prefix of prefixes) {
+    if (hasAnyPermissionWithPrefix(prefix)) {
+      return true;
+    }
+  }
+
   return false;
 }
 
@@ -235,14 +275,22 @@ function isTheRequiredCapabilityPresentAndActive(capability) {
   return activeTypes.includes(capability) && createdTypes.includes(capability);
 }
 
-function meetsEditionRequirement(editions) {
-  return editions.some((edition) => {
-    const hasEdition = NX.State.getEdition() === edition;
-    if (hasEdition) {
-      console.debug(`edition ${edition} found`);
-    }
-    return hasEdition;
-  });
+/**
+ * Route-visibility predicate for the `editions` field in a visibilityRequirements block.
+ * Compares each entry against the stable edition identifier published by the backend
+ * ({@code editionId} state key, e.g. {@code nexus-professional-edition}) rather than the
+ * ambiguous short name — self-hosted Pro and cloud both report {@code PRO} as short name.
+ *
+ * Delegates the editionId lookup to {@link resolveEditionId}, which also handles the
+ * short-name fallback used when StatusStateContributor's try/catch swallows the primary
+ * publish.
+ *
+ * Exported so route-parity tests (AT-015) can call the real predicate against real route
+ * configuration instead of reimplementing the filter.
+ */
+export function meetsEditionRequirement(editions) {
+  const currentEditionId = resolveEditionId(NX.State);
+  return editions.some((edition) => currentEditionId === edition);
 }
 
 function isClustered() {
@@ -255,24 +303,35 @@ function hasValidDependencies() {
   const Permissions = NX.Permissions;
   const Security = NX.Security;
 
-  if (!Application) {
-    console.warn('could not determine visibility of menu items without Ext JS Application');
-    return false;
-  }
-  if (!State) {
-    console.warn('could not determine visibility of menu items without NX State');
-    return false;
-  }
-  if (!Permissions) {
-    console.warn('could not determine visibility of menu items without NX Permissions');
-    return false;
-  }
-  if (!Security) {
-    console.warn('could not determine visibility of menu items without NX Security');
-    return false;
-  }
+  // NX.getApplication is attached by ExtJS only after Ext.app.Application
+  // is instantiated (initNamespace). Without it, NX.State.getValue() will
+  // throw "NX.getApplication is not a function" because internally it calls
+  // NX.getApplication().getStateController(). Guard here so React routes that
+  // run before ExtJS finishes booting fall through to the cookie/no-deps path.
+  const appReady =
+      typeof window.NX?.getApplication === 'function' &&
+      !!window.NX.getApplication();
 
-  return true;
+  return !!(Application && State && Permissions && Security && appReady);
+}
+
+// A `requiresUser` route should also be visible to an anonymous subject that has
+// been granted permissions (e.g. anonymous assigned nx-admin — NEXUS-47114).
+// Per-route permission checks above already filter routes the anonymous user
+// cannot access, so this only re-opens routes the anonymous user genuinely has
+// rights to.
+//
+// Permissions live at NX.Permissions.permissions (a flat map of id → permitted),
+// populated by NX.controller.Permissions from rapture_Security.getPermissions.
+// They are NOT contributed to NX.State — SecurityComponent.getState() only
+// contributes `user` and `anonymousUsername`.
+function hasAnonymousPermissions() {
+  const Security = NX?.Security;
+  if (!Security || Security.hasUser()) {
+    return false;
+  }
+  const perms = NX?.Permissions?.permissions;
+  return !!perms && Object.keys(perms).length > 0;
 }
 
 export function useIsVisible(visibilityRequirements) {

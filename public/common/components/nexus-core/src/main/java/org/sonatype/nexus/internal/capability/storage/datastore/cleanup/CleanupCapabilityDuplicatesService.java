@@ -12,37 +12,37 @@
  */
 package org.sonatype.nexus.internal.capability.storage.datastore.cleanup;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.stream.Collectors;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.capability.CapabilityIdentity;
-import org.sonatype.nexus.internal.capability.storage.CapabilityStorage;
 import org.sonatype.nexus.internal.capability.storage.CapabilityStorageItem;
+import org.sonatype.nexus.internal.capability.storage.upgrade.UpgradeCapabilityStorage;
 
 import com.google.common.annotations.VisibleForTesting;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Remove all capability duplicate records from storage.
  */
 @Component
-@Singleton
 public class CleanupCapabilityDuplicatesService
-    extends ComponentSupport
 {
-  private final CapabilityStorage capabilityStorage;
+  protected final Logger log = LoggerFactory.getLogger(getClass());
 
-  @Inject
-  public CleanupCapabilityDuplicatesService(final CapabilityStorage capabilityStorage) {
-    this.capabilityStorage = checkNotNull(capabilityStorage);
+  private final UpgradeCapabilityStorage capabilityStorage;
+
+  @Autowired
+  public CleanupCapabilityDuplicatesService(final UpgradeCapabilityStorage capabilityStorage) {
+    this.capabilityStorage = requireNonNull(capabilityStorage);
   }
 
   public void doCleanup() {
@@ -52,17 +52,20 @@ public class CleanupCapabilityDuplicatesService
       return;
     }
 
-    duplicateCapabilities.forEach((typeId, duplicates) -> {
-      log.info("Cleaning up {} duplicates for {} capability", duplicates.size() - 1, typeId);
+    List<CapabilityIdentity> toRemove = new ArrayList<>();
+    duplicateCapabilities.forEach((item, duplicates) -> {
+      log.info("Cleaning up {} duplicates for {} capability", duplicates.size() - 1, item.getType());
 
       duplicates.stream()
-          .skip(1) // left one capability in the storage
-          .forEach(identity -> {
-            if (capabilityStorage.remove(identity)) {
-              log.debug("Capability duplicate {} removed", identity);
-            }
-          });
+          .skip(1) // leave one capability in the storage
+          .forEach(toRemove::add);
     });
+
+    // Remove all duplicates in a single batched transaction rather than one connection acquisition + commit
+    // (fsync on PostgreSQL) per row, which on instances with many duplicates is the startup-outage failure
+    // mode NEXUS-53442 targets.
+    int removed = capabilityStorage.removeAll(toRemove);
+    log.debug("Removed {} capability duplicate(s)", removed);
   }
 
   /**

@@ -12,20 +12,20 @@
  */
 package org.sonatype.nexus.rest.jackson2.internal;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import javax.ws.rs.Produces;
-import javax.ws.rs.core.MediaType;
-import javax.ws.rs.ext.ContextResolver;
-import javax.ws.rs.ext.Provider;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.ext.ContextResolver;
+import jakarta.ws.rs.ext.Provider;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.rest.Component;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Jackson {@link ObjectMapper} resolver.
@@ -36,18 +36,18 @@ import static com.google.common.base.Preconditions.checkNotNull;
  * @see ObjectMapperProvider
  */
 @org.springframework.stereotype.Component
-@Singleton
 @Provider
 @Produces(MediaType.APPLICATION_JSON)
 public class ObjectMapperResolver
-    extends ComponentSupport
     implements ContextResolver<ObjectMapper>, Component
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final jakarta.inject.Provider<ObjectMapper> mapperProvider;
 
-  @Inject
+  @Autowired
   public ObjectMapperResolver(@Qualifier("siesta") final jakarta.inject.Provider<ObjectMapper> mapperProvider) {
-    this.mapperProvider = checkNotNull(mapperProvider);
+    this.mapperProvider = requireNonNull(mapperProvider);
   }
 
   @Override

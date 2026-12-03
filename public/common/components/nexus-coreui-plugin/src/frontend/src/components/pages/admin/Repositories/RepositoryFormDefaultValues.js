@@ -28,7 +28,8 @@ export const genericDefaultValues = {
     proxy: {
       remoteUrl: '',
       contentMaxAge: -1,
-      metadataMaxAge: 1440
+      metadataMaxAge: 1440,
+      preserveEncodedCharacters: false
     },
     negativeCache: {
       enabled: true,
@@ -57,7 +58,11 @@ export const genericDefaultValues = {
     component: {
       proprietaryComponents: false
     },
-    cleanup: null
+    cleanup: null,
+    // TODO: CLM-38706 - Add evaluation field integration with backend API
+    evaluation: {
+      mode: 'INHERIT'
+    }
   },
   group: {
     type: 'group',

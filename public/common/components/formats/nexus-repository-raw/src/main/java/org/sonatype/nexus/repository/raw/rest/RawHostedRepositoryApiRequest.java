@@ -17,19 +17,20 @@ import org.sonatype.nexus.repository.rest.api.model.CleanupPolicyAttributes;
 import org.sonatype.nexus.repository.rest.api.model.ComponentAttributes;
 import org.sonatype.nexus.repository.rest.api.model.HostedRepositoryApiRequest;
 import org.sonatype.nexus.repository.rest.api.model.HostedStorageAttributes;
+import org.sonatype.nexus.swagger.EditionVisibility;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonFilter;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-
-import static org.sonatype.nexus.repository.raw.ContentDisposition.ATTACHMENT;
 
 /**
  * @since 3.24
  */
+@JsonFilter(EditionVisibility.NAME)
 @JsonIgnoreProperties({"format", "type"})
 public class RawHostedRepositoryApiRequest
-    extends HostedRepositoryApiRequest
+    extends HostedRepositoryApiRequest<HostedStorageAttributes>
 {
   private final RawAttributes raw;
 
@@ -43,7 +44,7 @@ public class RawHostedRepositoryApiRequest
       @JsonProperty("component") final ComponentAttributes componentAttributes)
   {
     super(name, RawFormat.NAME, online, storage, cleanup, componentAttributes);
-    this.raw = raw != null ? raw : new RawAttributes(ATTACHMENT);
+    this.raw = raw;
   }
 
   public RawAttributes getRaw() {

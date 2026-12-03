@@ -19,6 +19,7 @@ import java.util.Map;
 import javax.annotation.Nullable;
 
 import org.sonatype.nexus.common.QualifierUtil;
+import org.sonatype.nexus.crypto.internal.error.CipherException;
 import org.sonatype.nexus.common.event.EventHelper;
 import org.sonatype.nexus.common.stateguard.Guarded;
 import org.sonatype.nexus.distributed.event.service.api.common.RepositoryRemoteConnectionStatusEvent;
@@ -36,14 +37,16 @@ import org.sonatype.nexus.repository.httpclient.ContentCompressionStrategy;
 import org.sonatype.nexus.repository.httpclient.HttpClientConfig;
 import org.sonatype.nexus.repository.httpclient.HttpClientFacet;
 import org.sonatype.nexus.repository.httpclient.NormalizationStrategy;
+import org.sonatype.nexus.repository.httpclient.OutboundRequestMetricRecorder;
 import org.sonatype.nexus.repository.httpclient.RemoteConnectionStatus;
 import org.sonatype.nexus.repository.httpclient.RemoteConnectionStatusEvent;
 import org.sonatype.nexus.repository.httpclient.RemoteConnectionStatusObserver;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.eventbus.Subscribe;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.apache.http.Header;
+import org.apache.http.HttpHost;
 import org.apache.http.client.HttpClient;
 import org.apache.http.client.RedirectStrategy;
 import org.apache.http.impl.client.CloseableHttpClient;
@@ -54,9 +57,9 @@ import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
 import static java.lang.String.format;
 import static java.nio.charset.StandardCharsets.ISO_8859_1;
+import static java.util.Objects.requireNonNull;
 import static java.util.Optional.ofNullable;
 import static org.apache.http.HttpHeaders.AUTHORIZATION;
 import static org.sonatype.nexus.repository.FacetSupport.State.STARTED;
@@ -91,6 +94,8 @@ public class HttpClientFacetImpl
 
   private final Map<String, TargetAuthenticationStrategy> authenticationStrategies;
 
+  private final OutboundRequestMetricRecorder outboundRequestRecorder;
+
   private String unencryptedPassword;
 
   private HttpClientConfig config;
@@ -98,22 +103,24 @@ public class HttpClientFacetImpl
   @VisibleForTesting
   BlockingHttpClient httpClient;
 
-  @Inject
+  @Autowired
   public HttpClientFacetImpl(
       final HttpClientManager httpClientManager,
       final List<AutoBlockConfiguration> autoBlockConfigurationList,
       final List<RedirectStrategy> redirectStrategyList,
       final List<NormalizationStrategy> normalizationStrategiesList,
       final List<ContentCompressionStrategy> contentCompressionStrategiesList,
-      final List<TargetAuthenticationStrategy> authenticationStrategiesList)
+      final List<TargetAuthenticationStrategy> authenticationStrategiesList,
+      @Nullable final OutboundRequestMetricRecorder outboundRequestRecorder)
   {
-    this.httpClientManager = checkNotNull(httpClientManager);
-    this.autoBlockConfiguration = QualifierUtil.buildQualifierBeanMap(checkNotNull(autoBlockConfigurationList));
-    this.redirectStrategy = QualifierUtil.buildQualifierBeanMap(checkNotNull(redirectStrategyList));
-    this.normalizationStrategies = QualifierUtil.buildQualifierBeanMap(checkNotNull(normalizationStrategiesList));
+    this.httpClientManager = requireNonNull(httpClientManager);
+    this.autoBlockConfiguration = QualifierUtil.buildQualifierBeanMap(requireNonNull(autoBlockConfigurationList));
+    this.redirectStrategy = QualifierUtil.buildQualifierBeanMap(requireNonNull(redirectStrategyList));
+    this.normalizationStrategies = QualifierUtil.buildQualifierBeanMap(requireNonNull(normalizationStrategiesList));
     this.contentCompressionStrategies =
-        QualifierUtil.buildQualifierBeanMap(checkNotNull(contentCompressionStrategiesList));
-    this.authenticationStrategies = QualifierUtil.buildQualifierBeanMap(checkNotNull(authenticationStrategiesList));
+        QualifierUtil.buildQualifierBeanMap(requireNonNull(contentCompressionStrategiesList));
+    this.authenticationStrategies = QualifierUtil.buildQualifierBeanMap(requireNonNull(authenticationStrategiesList));
+    this.outboundRequestRecorder = outboundRequestRecorder;
   }
 
   @VisibleForTesting
@@ -127,9 +134,25 @@ public class HttpClientFacetImpl
       final HttpClientConfig config)
   {
     this(httpClientManager, autoBlockConfiguration, redirectStrategy, normalizationStrategy,
-        contentCompressionStrategies, authenticationStrategies);
-    this.config = checkNotNull(config);
-    checkNotNull(this.autoBlockConfiguration.get(DEFAULT));
+        contentCompressionStrategies, authenticationStrategies, (OutboundRequestMetricRecorder) null);
+    this.config = requireNonNull(config);
+    requireNonNull(this.autoBlockConfiguration.get(DEFAULT));
+  }
+
+  /**
+   * Constructor without outbound request metric recording.
+   */
+  @VisibleForTesting
+  HttpClientFacetImpl(
+      final HttpClientManager httpClientManager,
+      final List<AutoBlockConfiguration> autoBlockConfigurationList,
+      final List<RedirectStrategy> redirectStrategyList,
+      final List<NormalizationStrategy> normalizationStrategiesList,
+      final List<ContentCompressionStrategy> contentCompressionStrategiesList,
+      final List<TargetAuthenticationStrategy> authenticationStrategiesList)
+  {
+    this(httpClientManager, autoBlockConfigurationList, redirectStrategyList, normalizationStrategiesList,
+        contentCompressionStrategiesList, authenticationStrategiesList, (OutboundRequestMetricRecorder) null);
   }
 
   @Override
@@ -159,7 +182,7 @@ public class HttpClientFacetImpl
   @Override
   @Guarded(by = STARTED)
   public HttpClient getHttpClient() {
-    return checkNotNull(httpClient);
+    return requireNonNull(httpClient);
   }
 
   @Nullable
@@ -170,7 +193,15 @@ public class HttpClientFacetImpl
       UsernameAuthenticationConfiguration userAuth = (UsernameAuthenticationConfiguration) config.authentication;
 
       if (unencryptedPassword == null) {
-        unencryptedPassword = new String(userAuth.getPassword().decrypt());
+        try {
+          unencryptedPassword = new String(userAuth.getPassword().decrypt());
+        }
+        catch (CipherException e) {
+          log.error("Cannot create Basic Auth header for repository '{}': password decryption failed. " +
+              "Update the repository configuration with valid credentials.",
+              getRepository().getName(), e);
+          return null;
+        }
       }
 
       String auth = format("%1$s:%2$s", userAuth.getUsername(), unencryptedPassword);
@@ -208,6 +239,12 @@ public class HttpClientFacetImpl
   @Guarded(by = STARTED)
   public void setStatus(final RemoteConnectionStatus status) {
     httpClient.setRemoteConnectionStatus(status);
+  }
+
+  @Override
+  @Guarded(by = STARTED)
+  public void recordConnectionFailure(final IOException failure, final HttpHost target) {
+    httpClient.recordConnectionFailure(failure, target);
   }
 
   @Subscribe
@@ -277,11 +314,21 @@ public class HttpClientFacetImpl
 
   private void createHttpClient() {
     HttpClientConfiguration delegateConfig = getHttpClientConfiguration(httpClientManager, config);
-    CloseableHttpClient delegate = httpClientManager.create(new ConfigurationCustomizer(delegateConfig));
+
+    CloseableHttpClient delegate;
+    try {
+      delegate = httpClientManager.create(new ConfigurationCustomizer(delegateConfig));
+    }
+    catch (CipherException e) {
+      log.debug("Failed to create HTTP client for repository '{}' while applying repository HTTP client authentication",
+          getRepository().getName(), e);
+      throw e;
+    }
 
     boolean online = getRepository().getConfiguration().isOnline();
     // wrap delegate with auto-block aware client
-    httpClient = new BlockingHttpClient(delegate, config, this, online, getAutoBlockConfiguration());
+    httpClient = new BlockingHttpClient(delegate, config, this, online, getAutoBlockConfiguration(),
+        outboundRequestRecorder);
     log.debug("Created HTTP client: {}", httpClient);
   }
 
@@ -301,6 +348,12 @@ public class HttpClientFacetImpl
   }
 
   private AutoBlockConfiguration getAutoBlockConfiguration() {
+    // NEXUS-54758: an explicit, non-empty per-repository list of status codes overrides the format default entirely.
+    if (this.config != null && this.config.autoBlockStatusCodes != null
+        && !this.config.autoBlockStatusCodes.isEmpty()) {
+      return new ConfigurableAutoBlockConfiguration(this.config.autoBlockStatusCodes);
+    }
+
     AutoBlockConfiguration config = this.autoBlockConfiguration.get(getRepository().getFormat().getValue());
 
     if (config == null) {
@@ -311,7 +364,13 @@ public class HttpClientFacetImpl
   }
 
   protected RedirectStrategy getRedirectStrategy() {
-    return this.redirectStrategy.get(getRepository().getFormat().getValue());
+    RedirectStrategy strategy = this.redirectStrategy.get(getRepository().getFormat().getValue());
+
+    if (strategy == null) {
+      strategy = this.redirectStrategy.get(DEFAULT);
+    }
+
+    return strategy;
   }
 
   protected void setNormalizationStrategy(final HttpClientConfiguration delegateConfig) {
@@ -364,8 +423,15 @@ public class HttpClientFacetImpl
   private void resetPasswordCache() {
     if (config.authentication instanceof UsernameAuthenticationConfiguration) {
       UsernameAuthenticationConfiguration userAuth = (UsernameAuthenticationConfiguration) config.authentication;
-      unencryptedPassword = new String(userAuth.getPassword().decrypt());
-
+      try {
+        unencryptedPassword = new String(userAuth.getPassword().decrypt());
+      }
+      catch (CipherException e) {
+        log.warn("Failed to decrypt password for repository '{}': {}. " +
+            "Repository will start but authentication will not work until password is updated.",
+            getRepository().getName(), e.getMessage());
+        unencryptedPassword = null;
+      }
     }
     else {
       unencryptedPassword = null;

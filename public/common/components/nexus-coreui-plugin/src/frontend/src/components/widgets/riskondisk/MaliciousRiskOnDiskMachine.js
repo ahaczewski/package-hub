@@ -14,8 +14,13 @@
  * of Sonatype, Inc. Apache Maven is a trademark of the Apache Software Foundation. M2eclipse is a trademark of the
  * Eclipse Foundation. All other trademarks are the property of their respective owners.
  */
+
 import {assign, createMachine} from "xstate";
 
+/**
+ * @deprecated Classic UI only; unreachable from the Preview UI. Left on XState v4 semantics
+ * pending Classic UI deletion (NEXUS-55299) ahead of the XState v5 upgrade (NEXUS-51654).
+ */
 export default createMachine({
   id: 'MaliciousRiskOnDiskMachine',
   initial: 'chooseInitialState',
@@ -61,8 +66,17 @@ export default createMachine({
     setCookie: () => document.cookie = 'MALWARE_BANNER=close; path=/'
   },
   guards: {
-    shouldOpenAndLoad: () => document.cookie.match(/MALWARE_BANNER=([^;]*)/)?.[1] !== 'close' ||
-        window.location.hash.includes('#browse/malwarerisk')
+    shouldOpenAndLoad: () => {
+      const onMalwarePage =
+        window.location.hash.includes('#browse/malwarerisk') ||
+        window.location.hash.includes('/malware-defense') ||
+        window.location.hash.includes('/malicious-packages') ||
+        window.location.hash.includes('/protect');
+      if (onMalwarePage) {
+        return false;
+      }
+      return document.cookie.match(/MALWARE_BANNER=([^;]*)/)?.[1] !== 'close';
+    }
   },
   services: {
     fetchData: () => Axios.get(MALICIOUS_RISK_ON_DISK)

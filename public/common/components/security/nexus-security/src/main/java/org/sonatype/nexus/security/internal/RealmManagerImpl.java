@@ -18,28 +18,29 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Provider;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.Mutex;
 import org.sonatype.nexus.common.QualifierUtil;
+import org.sonatype.nexus.common.app.ManagedLifecycleManager;
+import org.sonatype.nexus.common.event.EventHelper;
 import org.sonatype.nexus.common.event.EventManager;
 import org.sonatype.nexus.common.stateguard.Guarded;
 import org.sonatype.nexus.common.stateguard.StateGuardLifecycleSupport;
+import org.sonatype.nexus.distributed.event.service.api.common.AuthorizationChangedDistributedEvent;
+import org.sonatype.nexus.distributed.event.service.api.common.UserPasswordChangedDistributedEvent;
+import org.sonatype.nexus.distributed.event.service.api.common.UserPrincipalsExpiredDistributedEvent;
 import org.sonatype.nexus.security.UserPrincipalsExpired;
 import org.sonatype.nexus.security.authc.UserPasswordChanged;
 import org.sonatype.nexus.security.authz.AuthorizationConfigurationChanged;
-import org.sonatype.nexus.distributed.event.service.api.common.UserPasswordChangedDistributedEvent;
+import org.sonatype.nexus.security.authz.PermissionCachingAuthorizingRealm;
 import org.sonatype.nexus.security.realm.RealmConfiguration;
-import org.sonatype.nexus.security.realm.RealmConfigurationChangedEvent;
 import org.sonatype.nexus.security.realm.RealmConfigurationEvent;
 import org.sonatype.nexus.security.realm.RealmConfigurationStore;
 import org.sonatype.nexus.security.realm.RealmManager;
 import org.sonatype.nexus.security.realm.SecurityRealm;
 
-import com.google.common.collect.Lists;
+import com.google.common.eventbus.AllowConcurrentEvents;
 import com.google.common.eventbus.Subscribe;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.inject.Provider;
 import org.apache.shiro.authc.AuthenticationInfo;
 import org.apache.shiro.authz.AuthorizationInfo;
 import org.apache.shiro.cache.Cache;
@@ -54,7 +55,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.util.Collections.emptyList;
 import static java.util.stream.Collectors.toList;
 import static org.sonatype.nexus.common.stateguard.StateGuardLifecycleSupport.State.STARTED;
@@ -65,7 +66,6 @@ import static org.sonatype.nexus.common.stateguard.StateGuardLifecycleSupport.St
  * @since 3.0
  */
 @Component
-@Singleton
 public class RealmManagerImpl
     extends StateGuardLifecycleSupport
     implements RealmManager, ApplicationContextAware
@@ -80,15 +80,13 @@ public class RealmManagerImpl
 
   private final Map<String, Realm> availableRealms;
 
-  private final Mutex lock = new Mutex();
-
   private RealmConfiguration configuration;
 
   private final boolean enableAuthorizationRealmManagement;
 
   private ApplicationContext applicationContext;
 
-  @Inject
+  @Autowired
   public RealmManagerImpl(
       final EventManager eventManager,
       final RealmConfigurationStore store,
@@ -97,13 +95,13 @@ public class RealmManagerImpl
       final List<Realm> availableRealmsList,
       @Value("${nexus.security.enableAuthorizationRealmManagement:false}") final boolean enableAuthorizationRealmManagement)
   {
-    this.eventManager = checkNotNull(eventManager);
-    this.store = checkNotNull(store);
+    this.eventManager = requireNonNull(eventManager);
+    this.store = requireNonNull(store);
     log.debug("Store: {}", store);
-    this.defaults = checkNotNull(defaults);
+    this.defaults = requireNonNull(defaults);
     log.debug("Defaults: {}", defaults);
-    this.realmSecurityManager = checkNotNull(realmSecurityManager);
-    this.availableRealms = QualifierUtil.buildQualifierBeanMap(checkNotNull(availableRealmsList));
+    this.realmSecurityManager = requireNonNull(realmSecurityManager);
+    this.availableRealms = QualifierUtil.buildQualifierBeanMap(requireNonNull(availableRealmsList));
     this.enableAuthorizationRealmManagement = enableAuthorizationRealmManagement;
   }
 
@@ -128,11 +126,16 @@ public class RealmManagerImpl
     Collection<Realm> realms = realmSecurityManager.getRealms();
     if (realms != null) {
       for (Realm realm : realms) {
-        if (realm instanceof AuthenticatingRealm) {
-          ((AuthenticatingRealm) realm).setAuthenticationCache(null);
+        if (realm instanceof AuthenticatingRealm authenticatingRealm) {
+          authenticatingRealm.setAuthenticationCache(null);
         }
-        if (realm instanceof AuthorizingRealm) {
-          ((AuthorizingRealm) realm).setAuthorizationCache(null);
+        if (realm instanceof AuthorizingRealm authorizingRealm) {
+          authorizingRealm.setAuthorizationCache(null);
+        }
+        if (realm instanceof PermissionCachingAuthorizingRealm pcaRealm) {
+          // Symmetric with the Shiro authz cache reset above: clear this realm's permission cache too, so a lifecycle
+          // restart that reuses realm beans never carries stale permissions (NEXUS-53719).
+          pcaRealm.invalidatePrincipalPermissions();
         }
       }
     }
@@ -141,10 +144,6 @@ public class RealmManagerImpl
   //
   // Configuration
   //
-
-  private RealmConfiguration newEntity() {
-    return store.newEntity();
-  }
 
   /**
    * Load configuration from store, or use defaults.
@@ -157,7 +156,7 @@ public class RealmManagerImpl
       model = defaults.get();
 
       // default config must not be null
-      checkNotNull(model);
+      requireNonNull(model);
 
       log.info("Using default configuration: {}", model);
     }
@@ -174,12 +173,10 @@ public class RealmManagerImpl
    * The result model should be considered _immutable_ unless copied.
    */
   private RealmConfiguration getConfigurationInternal() {
-    synchronized (lock) {
-      if (configuration == null) {
-        configuration = loadConfiguration();
-      }
-      return configuration;
+    if (configuration == null) {
+      configuration = loadConfiguration();
     }
+    return configuration;
   }
 
   /**
@@ -190,26 +187,35 @@ public class RealmManagerImpl
   }
 
   private void setConfiguration(final RealmConfiguration configuration) {
-    checkNotNull(configuration);
+    requireNonNull(configuration);
+
+    // Defence-in-depth guard: refuse to persist realm-configuration changes while the JVM is
+    // shutting down. Capability passivation runs during the CAPABILITIES lifecycle phase, and a
+    // capability that calls enableRealm/disableRealm/setConfiguredRealmIds on the way down would
+    // otherwise corrupt the persisted realm list and broadcast a RealmConfigurationEvent to the
+    // rest of the HA cluster (NEXUS-53486).
+    if (ManagedLifecycleManager.isShuttingDown()) {
+      log.info("Skipping realm configuration save during shutdown");
+      return;
+    }
 
     maybeAddAuthorizingRealm(configuration.getRealmNames());
 
-    changeConfiguration(configuration, true);
+    store.save(configuration);
+    reloadConfiguration();
   }
 
-  private void changeConfiguration(final RealmConfiguration configuration, final boolean save) {
-    RealmConfiguration model = configuration.copy();
-    log.info("Changing configuration: {}", model);
-    synchronized (lock) {
-      if (save) {
-        store.save(model);
-      }
-      this.configuration = model;
-    }
-
+  private synchronized void reloadConfiguration() {
+    List<String> before = configuration == null ? List.of() : configuration.getRealmNames();
+    configuration = store.load();
+    log.info("Changing configuration: {}", configuration);
     installRealms();
-
-    eventManager.post(new RealmConfigurationChangedEvent(model));
+    // Only drop the authz surfaces when the installed-realm set actually changed (enable/disable/reorder), so entries
+    // keyed by a re-enabled realm are not served stale - avoids a full re-expansion storm on unrelated config saves
+    // (NEXUS-53719).
+    if (!before.equals(configuration.getRealmNames())) {
+      clearAuthorizationCaches();
+    }
   }
 
   //
@@ -229,7 +235,7 @@ public class RealmManagerImpl
    * Resolve configured realm components.
    */
   private List<Realm> resolveRealms() {
-    List<Realm> result = Lists.newArrayList();
+    List<Realm> result = new ArrayList<>();
     RealmConfiguration model = getConfigurationInternal();
 
     List<String> configuredRealmIds = new ArrayList<>(model.getRealmNames());
@@ -243,16 +249,8 @@ public class RealmManagerImpl
     for (String configuredRealmId : configuredRealmIds) {
       Realm realm = availableRealms.get(configuredRealmId);
 
-      // FIXME: Resolve what purpose this is for, looks like legacy?
       if (realm == null) {
-        log.debug("Failed to look up realm '{}' as a component, trying reflection", configuredRealmId);
-        // If that fails, will simply use reflection to load
-        try {
-          realm = (Realm) getClass().getClassLoader().loadClass(configuredRealmId).newInstance();
-        }
-        catch (Exception e) {
-          log.error("Unable to lookup security realms", e);
-        }
+        log.warn("Realm '{}' is not available; skipping", configuredRealmId);
       }
 
       if (realm != null) {
@@ -269,7 +267,7 @@ public class RealmManagerImpl
 
   @Override
   public boolean isRealmEnabled(final String realmName) {
-    checkNotNull(realmName);
+    requireNonNull(realmName);
     return getConfigurationInternal().getRealmNames().contains(realmName);
   }
 
@@ -285,7 +283,7 @@ public class RealmManagerImpl
 
   @Override
   public void enableRealm(final String realmName) {
-    checkNotNull(realmName);
+    requireNonNull(realmName);
 
     log.debug("Enabling realm: {}", realmName);
     RealmConfiguration model = getConfiguration();
@@ -319,27 +317,37 @@ public class RealmManagerImpl
 
   @Override
   public void disableRealm(final String realmName) {
-    checkNotNull(realmName);
+    requireNonNull(realmName);
 
     if (!enableAuthorizationRealmManagement && AuthorizingRealmImpl.NAME.equals(realmName)) {
       log.error("Cannot disable the {} realm", AuthorizingRealmImpl.NAME);
+      return;
     }
-    else {
-      log.debug("Disabling realm: {}", realmName);
-      RealmConfiguration model = getConfiguration();
-      model.getRealmNames().remove(realmName);
-      setConfiguration(model);
+
+    RealmConfiguration model = getConfiguration();
+    if (!model.getRealmNames().contains(realmName)) {
+      // Realm is not enabled; do nothing rather than persist an unchanged configuration.
+      // Persisting here would force this manager to load and cache its configuration (using
+      // defaults if the store is empty), defeating any later configuration writes that bypass
+      // RealmManager (NEXUS-47898).
+      log.debug("Realm not enabled, skipping disable: {}", realmName);
+      return;
     }
+
+    log.debug("Disabling realm: {}", realmName);
+    model.getRealmNames().remove(realmName);
+    setConfiguration(model);
   }
 
   //
   // Event handling
   //
 
+  @AllowConcurrentEvents
   @Subscribe
   public void on(final RealmConfigurationEvent event) {
     if (!event.isLocal()) {
-      changeConfiguration(event.getConfiguration(), false);
+      reloadConfiguration();
     }
   }
 
@@ -347,12 +355,59 @@ public class RealmManagerImpl
   public void onEvent(final UserPrincipalsExpired event) {
     // TODO: we could do this better, not flushing whole cache for single user being deleted
     clearAuthcRealmCaches();
+    // Single owner: clear BOTH the Shiro authz cache and the shared permission cache so a disabled/deleted user's
+    // permissions cannot be served stale from PrincipalPermissionsCache after this event (NEXUS-53719).
+    clearAuthorizationCaches();
   }
 
+  // These events invalidate the authorization caches centrally, for every AuthorizingRealm at once: each realm's Shiro
+  // AuthorizationInfo (role) cache and, for PermissionCachingAuthorizingRealms, its own permission cache. Realms only
+  // handle events RealmManager does not (e.g. LdapRealm's LdapCacheInvalidatedEvent). (NEXUS-53719)
+
+  @AllowConcurrentEvents
   @Subscribe
   public void onEvent(final AuthorizationConfigurationChanged event) {
     // TODO: we could do this better, not flushing whole cache for single user roles being updated
+    clearAuthorizationCaches();
+  }
+
+  @AllowConcurrentEvents
+  @Subscribe
+  public void onEvent(final SecurityContributionChangedEvent event) {
+    clearAuthorizationCaches();
+  }
+
+  @AllowConcurrentEvents
+  @Subscribe
+  public void onEvent(final AuthorizationChangedDistributedEvent event) {
+    if (EventHelper.isReplicating()) {
+      clearAuthorizationCaches();
+    }
+  }
+
+  /**
+   * Single owner of authorization-cache invalidation: clears BOTH every realm's Shiro {@code AuthorizationInfo}
+   * (role) cache and every {@link PermissionCachingAuthorizingRealm}'s own permission cache, so the two can never
+   * drift out of sync (NEXUS-53719).
+   */
+  private void clearAuthorizationCaches() {
     clearAuthzRealmCaches();
+    clearPrincipalPermissionCaches();
+  }
+
+  /**
+   * Clears every {@link PermissionCachingAuthorizingRealm}'s own permission cache. Each realm owns its cache, so
+   * central invalidation iterates the installed realms here (the same set {@link #clearAuthzRealmCaches()} walks).
+   */
+  private void clearPrincipalPermissionCaches() {
+    Collection<Realm> realms = realmSecurityManager.getRealms();
+    if (realms != null) {
+      for (Realm realm : realms) {
+        if (realm instanceof PermissionCachingAuthorizingRealm pcaRealm) {
+          pcaRealm.invalidatePrincipalPermissions();
+        }
+      }
+    }
   }
 
   /**
@@ -374,6 +429,15 @@ public class RealmManagerImpl
     }
   }
 
+  @AllowConcurrentEvents
+  @Subscribe
+  public void onEvent(final UserPrincipalsExpiredDistributedEvent event) {
+    if (EventHelper.isReplicating()) {
+      clearAuthcRealmCaches();
+      clearAuthorizationCaches();
+    }
+  }
+
   /**
    * Clear the authentication cache for the given userId as a result of a password change.
    */
@@ -391,15 +455,15 @@ public class RealmManagerImpl
   }
 
   /**
-   * Looks up registered {@link AuthenticatingRealm}s, and clears their authc caches if they have it set.
+   * Looks up registered {@link AuthorizingRealm}s, and clears their authz caches if they have it set.
    */
-  private void clearAuthcRealmCaches() {
+  private void clearAuthzRealmCaches() {
     // NOTE: we don't need to iterate all the Sec Managers, they use the same Realms, so one is fine.
     Collection<Realm> realms = realmSecurityManager.getRealms();
     if (realms != null) {
       for (Realm realm : realms) {
-        if (realm instanceof AuthenticatingRealm) {
-          Cache<Object, AuthenticationInfo> cache = ((AuthenticatingRealm) realm).getAuthenticationCache();
+        if (realm instanceof AuthorizingRealm) {
+          Cache<Object, AuthorizationInfo> cache = ((AuthorizingRealm) realm).getAuthorizationCache();
           if (cache != null) {
             log.debug("Clearing cache: {}", cache);
             cache.clear();
@@ -410,15 +474,15 @@ public class RealmManagerImpl
   }
 
   /**
-   * Looks up registered {@link AuthorizingRealm}s, and clears their authz caches if they have it set.
+   * Looks up registered {@link AuthenticatingRealm}s, and clears their authc caches if they have it set.
    */
-  private void clearAuthzRealmCaches() {
+  private void clearAuthcRealmCaches() {
     // NOTE: we don't need to iterate all the Sec Managers, they use the same Realms, so one is fine.
     Collection<Realm> realms = realmSecurityManager.getRealms();
     if (realms != null) {
       for (Realm realm : realms) {
-        if (realm instanceof AuthorizingRealm) {
-          Cache<Object, AuthorizationInfo> cache = ((AuthorizingRealm) realm).getAuthorizationCache();
+        if (realm instanceof AuthenticatingRealm) {
+          Cache<Object, AuthenticationInfo> cache = ((AuthenticatingRealm) realm).getAuthenticationCache();
           if (cache != null) {
             log.debug("Clearing cache: {}", cache);
             cache.clear();

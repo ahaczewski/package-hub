@@ -13,9 +13,6 @@
 package org.sonatype.nexus.content.maven.internal.recipe;
 
 import javax.annotation.Nonnull;
-import jakarta.inject.Inject;
-import jakarta.inject.Provider;
-import jakarta.inject.Singleton;
 
 import org.sonatype.nexus.common.upgrade.AvailabilityVersion;
 import org.sonatype.nexus.content.maven.internal.index.MavenContentGroupIndexFacet;
@@ -33,10 +30,13 @@ import org.sonatype.nexus.repository.view.ConfigurableViewFacet;
 import org.sonatype.nexus.repository.view.Router;
 import org.sonatype.nexus.repository.view.ViewFacet;
 
-import static com.google.common.base.Preconditions.checkNotNull;
-import static org.sonatype.nexus.repository.http.HttpHandlers.notFound;
-import org.springframework.stereotype.Component;
+import jakarta.inject.Provider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Component;
+
+import static java.util.Objects.requireNonNull;
+import static org.sonatype.nexus.repository.http.HttpHandlers.notFound;
 
 /**
  * @since 3.25
@@ -44,7 +44,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 @AvailabilityVersion(from = "1.0")
 @Component
 @Qualifier(Maven2GroupRecipe.NAME)
-@Singleton
 public class MavenGroupRecipe
     extends MavenRecipeSupport
     implements Maven2GroupRecipe
@@ -61,7 +60,7 @@ public class MavenGroupRecipe
 
   private final MavenContentIndexGroupHandler indexGroupHandler;
 
-  @Inject
+  @Autowired
   public MavenGroupRecipe(
       @Qualifier(GroupType.NAME) final Type type,
       @Qualifier(Maven2Format.NAME) final Format format,
@@ -73,19 +72,19 @@ public class MavenGroupRecipe
       final MavenContentIndexGroupHandler indexGroupHandler)
   {
     super(type, format);
-    this.mavenGroupIndexFacet = checkNotNull(mavenGroupIndexFacet);
-    this.mavenGroupFacet = checkNotNull(mavenGroupFacet);
-    this.mavenPurgeSnapshotsFacet = checkNotNull(mavenPurgeSnapshotsFacet);
-    this.groupHandler = checkNotNull(groupHandler);
-    this.mergingGroupHandler = checkNotNull(mergingGroupHandler);
-    this.indexGroupHandler = checkNotNull(indexGroupHandler);
+    this.mavenGroupIndexFacet = requireNonNull(mavenGroupIndexFacet);
+    this.mavenGroupFacet = requireNonNull(mavenGroupFacet);
+    this.mavenPurgeSnapshotsFacet = requireNonNull(mavenPurgeSnapshotsFacet);
+    this.groupHandler = requireNonNull(groupHandler);
+    this.mergingGroupHandler = requireNonNull(mergingGroupHandler);
+    this.indexGroupHandler = requireNonNull(indexGroupHandler);
   }
 
   @Override
   public void apply(@Nonnull final Repository repository) throws Exception {
     repository.attach(securityFacet.get());
-    repository.attach(mavenGroupFacet.get());
     repository.attach(mavenContentFacet.get());
+    repository.attach(mavenGroupFacet.get());
     repository.attach(mavenGroupIndexFacet.get());
     repository.attach(browseFacet.get());
     repository.attach(mavenPurgeSnapshotsFacet.get());

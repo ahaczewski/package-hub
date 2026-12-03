@@ -25,10 +25,11 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.thread.NexusThreadFactory;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.lang.String.join;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -46,8 +47,9 @@ import static org.sonatype.nexus.thread.NexusExecutorService.forFixedSubject;
  * @since 3.8
  */
 public class StreamCopier<T>
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   /**
    * Used as a default common thread pool, mainly allowing simple usage of this class
    **/
@@ -79,9 +81,9 @@ public class StreamCopier<T>
       final Function<InputStream, T> read,
       final ExecutorService service)
   {
-    this.write = checkNotNull(write);
-    this.read = checkNotNull(read);
-    this.service = checkNotNull(service);
+    this.write = requireNonNull(write);
+    this.read = requireNonNull(read);
+    this.service = requireNonNull(service);
   }
 
   /**

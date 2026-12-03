@@ -28,23 +28,26 @@ import java.util.Properties;
 import java.util.TimeZone;
 import java.util.stream.Collectors;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 
-import org.sonatype.goodies.common.ComponentSupport;
-import org.sonatype.goodies.common.Iso8601Date;
+import org.sonatype.nexus.common.time.Iso8601Date;
 import org.sonatype.nexus.bootstrap.entrypoint.configuration.NexusProperties;
 import org.sonatype.nexus.common.QualifierUtil;
-import org.sonatype.nexus.common.app.ApplicationDirectories;
+import org.sonatype.nexus.bootstrap.entrypoint.configuration.ApplicationDirectories;
 import org.sonatype.nexus.common.app.ApplicationVersion;
 import org.sonatype.nexus.common.app.SystemInformationHelper;
 import org.sonatype.nexus.common.atlas.SystemInformationGenerator;
 import org.sonatype.nexus.common.node.DeploymentAccess;
 import org.sonatype.nexus.common.node.NodeAccess;
 import org.sonatype.nexus.common.text.Strings2;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.text.Strings2.MASK;
+import static org.sonatype.nexus.node.datastore.NodeHeartbeatManager.BUILD_REVISION_ATTRIBUTE;
+import static org.sonatype.nexus.node.datastore.NodeHeartbeatManager.NEXUS_STATUS_KEY;
+import static org.sonatype.nexus.node.datastore.NodeHeartbeatManager.VERSION_ATTRIBUTE;
 import org.springframework.stereotype.Component;
 
 /**
@@ -53,11 +56,11 @@ import org.springframework.stereotype.Component;
  * @since 2.7
  */
 @Component
-@Singleton
 public class SystemInformationGeneratorImpl
-    extends ComponentSupport
     implements SystemInformationGenerator
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final ApplicationDirectories applicationDirectories;
 
   private final ApplicationVersion applicationVersion;
@@ -78,7 +81,7 @@ public class SystemInformationGeneratorImpl
   private static final List<String> SENSITIVE_CREDENTIALS_KEYS =
       List.of("sun.java.command", "INSTALL4J_ADD_VM_PARAMS");
 
-  @Inject
+  @Autowired
   public SystemInformationGeneratorImpl(
       final ApplicationDirectories applicationDirectories,
       final NexusProperties nexusProperties,
@@ -87,12 +90,12 @@ public class SystemInformationGeneratorImpl
       final DeploymentAccess deploymentAccess,
       final List<SystemInformationHelper> systemInformationHelpersList)
   {
-    this.applicationDirectories = checkNotNull(applicationDirectories);
-    this.applicationVersion = checkNotNull(applicationVersion);
-    this.nexusProperties = checkNotNull(nexusProperties);
-    this.nodeAccess = checkNotNull(nodeAccess);
-    this.deploymentAccess = checkNotNull(deploymentAccess);
-    this.systemInformationHelpers = QualifierUtil.buildQualifierBeanMap(checkNotNull(systemInformationHelpersList));
+    this.applicationDirectories = requireNonNull(applicationDirectories);
+    this.applicationVersion = requireNonNull(applicationVersion);
+    this.nexusProperties = requireNonNull(nexusProperties);
+    this.nodeAccess = requireNonNull(nodeAccess);
+    this.deploymentAccess = requireNonNull(deploymentAccess);
+    this.systemInformationHelpers = QualifierUtil.buildQualifierBeanMap(requireNonNull(systemInformationHelpersList));
   }
 
   @Override
@@ -106,7 +109,7 @@ public class SystemInformationGeneratorImpl
     sections.put("system-runtime", reportRuntime());
     sections.put("system-network", reportNetwork());
     sections.put("system-filestores", reportFileStores());
-    sections.put("nexus-status", reportNexusStatus());
+    sections.put(NEXUS_STATUS_KEY, reportNexusStatus());
     sections.put("nexus-node", reportNexusNode());
     sections.put("nexus-properties", reportObfuscatedProperties(nexusProperties.get()));
     sections.put("nexus-configuration", reportNexusConfiguration());
@@ -166,9 +169,9 @@ public class SystemInformationGeneratorImpl
 
   private Map<String, Object> reportNexusStatus() {
     Map<String, Object> data = new HashMap<>();
-    data.put("version", applicationVersion.getVersion());
+    data.put(VERSION_ATTRIBUTE, applicationVersion.getVersion());
     data.put("edition", applicationVersion.getEdition());
-    data.put("buildRevision", applicationVersion.getBuildRevision());
+    data.put(BUILD_REVISION_ATTRIBUTE, applicationVersion.getBuildRevision());
     data.put("buildTimestamp", applicationVersion.getBuildTimestamp());
     return data;
   }

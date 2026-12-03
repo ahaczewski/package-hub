@@ -19,7 +19,7 @@
   <parent>
     <groupId>org.sonatype.nexus.common.components</groupId>
     <artifactId>nexus-common-components-formats-parent</artifactId>
-    <version>3.89.0-09</version>
+    <version>3.98.1-01</version>
   </parent>
 
 
@@ -79,11 +79,13 @@
       <artifactId>xz</artifactId>
     </dependency>
 
-    <!-- commons-compress dependency for zstd support -->
+    <!--
+    Direct dependency for zstd-jni to enable zstd compression support in commons-compress
+    for APT metadata parsing. Version is managed in root pom.xml dependencyManagement.
+    -->
     <dependency>
       <groupId>com.github.luben</groupId>
       <artifactId>zstd-jni</artifactId>
-      <version>1.5.2-1</version>
     </dependency>
 
     <dependency>
@@ -99,12 +101,12 @@
 
     <dependency>
       <groupId>org.bouncycastle</groupId>
-      <artifactId>bcprov-jdk15to18</artifactId>
+      <artifactId>bcprov-jdk18on</artifactId>
     </dependency>
 
     <dependency>
       <groupId>org.bouncycastle</groupId>
-      <artifactId>bcpg-jdk15to18</artifactId>
+      <artifactId>bcpg-jdk18on</artifactId>
     </dependency>
 
     <dependency>

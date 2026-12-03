@@ -12,24 +12,23 @@
  */
 package org.sonatype.nexus.security.role.rest;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import javax.ws.rs.Path;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.ws.rs.Path;
 
 import org.sonatype.nexus.rest.APIConstants;
 import org.sonatype.nexus.security.SecuritySystem;
 import org.sonatype.nexus.security.internal.rest.SecurityApiConstants;
+import org.sonatype.nexus.security.role.RoleAssignabilityChecker;
 
-import io.swagger.annotations.Api;
+import io.swagger.v3.oas.annotations.Hidden;
 import org.springframework.stereotype.Component;
 
 /**
  * @since 3.26
  * @deprecated beta prefix is being phased out, prefer starting new APIs with {@link APIConstants#V1_API_PREFIX} instead
  */
-@Api(hidden = true)
+@Hidden
 @Component
-@Singleton
 @Path(RoleApiResourceBeta.RESOURCE_URI)
 @Deprecated
 public class RoleApiResourceBeta
@@ -37,8 +36,11 @@ public class RoleApiResourceBeta
 {
   static final String RESOURCE_URI = SecurityApiConstants.BETA_RESOURCE_URI + "roles";
 
-  @Inject
-  public RoleApiResourceBeta(final SecuritySystem securitySystem) {
-    super(securitySystem);
+  @Autowired
+  public RoleApiResourceBeta(
+      final SecuritySystem securitySystem,
+      final RoleAssignabilityChecker roleAssignabilityChecker)
+  {
+    super(securitySystem, roleAssignabilityChecker);
   }
 }

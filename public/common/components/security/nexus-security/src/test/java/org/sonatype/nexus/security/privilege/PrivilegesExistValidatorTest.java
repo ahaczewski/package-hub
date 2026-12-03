@@ -16,7 +16,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 
-import javax.validation.ConstraintValidatorContext;
+import jakarta.validation.ConstraintValidatorContext;
 
 import org.sonatype.nexus.security.SecuritySystem;
 
@@ -41,6 +41,11 @@ public class PrivilegesExistValidatorTest
     securitySystem = mock(SecuritySystem.class);
     when(securitySystem.listPrivileges()).thenReturn(Collections.emptySet());
     underTest = new PrivilegesExistValidator(securitySystem);
+  }
+
+  @Test
+  public void isValid_nullCollection() {
+    assertThat(underTest.isValid(null, mock(ConstraintValidatorContext.class)), is(true));
   }
 
   @Test

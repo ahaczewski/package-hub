@@ -19,19 +19,18 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.zip.ZipFile;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
-import org.sonatype.nexus.common.app.ApplicationDirectories;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.sonatype.nexus.bootstrap.entrypoint.configuration.ApplicationDirectories;
 import org.sonatype.nexus.datastore.DataStoreRestorer;
 import org.sonatype.nexus.datastore.api.DataStoreConfiguration;
 
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Default {@link DataStoreRestorer} implementation which restores databases found in zip archives in
@@ -42,16 +41,16 @@ import static com.google.common.base.Preconditions.checkNotNull;
 @Primary
 @Component
 @Qualifier("default")
-@Singleton
 public class DataStoreRestorerLocalImpl
-    extends ComponentSupport
     implements DataStoreRestorer
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final ApplicationDirectories applicationDirectories;
 
-  @Inject
+  @Autowired
   public DataStoreRestorerLocalImpl(final ApplicationDirectories applicationDirectories) {
-    this.applicationDirectories = checkNotNull(applicationDirectories);
+    this.applicationDirectories = requireNonNull(applicationDirectories);
   }
 
   @Override

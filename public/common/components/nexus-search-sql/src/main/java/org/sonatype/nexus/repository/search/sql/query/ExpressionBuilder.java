@@ -21,12 +21,9 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.repository.search.sql.query.security.SqlSearchPermissionBuilder;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.repository.rest.SearchMapping.FilterType;
 import org.sonatype.nexus.repository.rest.SearchMappings;
@@ -37,9 +34,11 @@ import org.sonatype.nexus.repository.search.sql.SqlSearchQueryContribution;
 import org.sonatype.nexus.repository.search.sql.query.syntax.Expression;
 import org.sonatype.nexus.repository.search.sql.query.syntax.Operand;
 import org.sonatype.nexus.repository.search.sql.query.syntax.SqlClause;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
 import static java.util.Collections.emptyList;
+import static java.util.Objects.requireNonNull;
 import static java.util.stream.StreamSupport.stream;
 import static org.sonatype.nexus.repository.search.index.SearchConstants.REPOSITORY_NAME;
 import org.springframework.stereotype.Component;
@@ -48,26 +47,26 @@ import org.springframework.stereotype.Component;
  * A utility which converts a {@link SearchRequest} into an {@link Expression} with the current user's security.
  */
 @Component
-@Singleton
 public class ExpressionBuilder
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final SqlSearchPermissionBuilder permissionBuilder;
 
   private final Map<String, SqlSearchQueryContribution> handlers;
 
   private final Map<String, FilterType> filterTypeByAttribute;
 
-  @Inject
+  @Autowired
   public ExpressionBuilder(
       final SqlSearchPermissionBuilder permissionBuilder,
       final List<SqlSearchQueryContribution> handlersList,
       final List<SearchMappings> searchMappingsList)
   {
-    this.permissionBuilder = checkNotNull(permissionBuilder);
-    this.handlers = QualifierUtil.buildQualifierBeanMap(checkNotNull(handlersList));
+    this.permissionBuilder = requireNonNull(permissionBuilder);
+    this.handlers = QualifierUtil.buildQualifierBeanMap(requireNonNull(handlersList));
     this.filterTypeByAttribute = new HashMap<>();
-    QualifierUtil.buildQualifierBeanMap(checkNotNull(searchMappingsList))
+    QualifierUtil.buildQualifierBeanMap(requireNonNull(searchMappingsList))
         .entrySet()
         .stream()
         .flatMap(e -> stream(e.getValue().get().spliterator(), true))

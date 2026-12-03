@@ -14,9 +14,9 @@ package org.sonatype.nexus.content.maven.internal.index;
 
 import java.io.IOException;
 
-import jakarta.inject.Inject;
-import javax.validation.constraints.NotNull;
-import javax.validation.groups.Default;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.groups.Default;
 
 import org.sonatype.nexus.repository.config.Configuration;
 import org.sonatype.nexus.repository.config.ConfigurationFacet;
@@ -29,7 +29,7 @@ import org.sonatype.nexus.repository.types.ProxyType;
 import com.google.common.annotations.VisibleForTesting;
 import org.apache.maven.index.reader.Record;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
@@ -64,13 +64,13 @@ public class MavenContentProxyIndexFacet
 
   private final DuplicateDetectionStrategyProvider duplicateDetectionStrategyProvider;
 
-  @Inject
+  @Autowired
   public MavenContentProxyIndexFacet(
       final MavenIndexPublisher mavenIndexPublisher,
       final DuplicateDetectionStrategyProvider duplicateDetectionStrategyProvider)
   {
     super(mavenIndexPublisher);
-    this.duplicateDetectionStrategyProvider = checkNotNull(duplicateDetectionStrategyProvider);
+    this.duplicateDetectionStrategyProvider = requireNonNull(duplicateDetectionStrategyProvider);
   }
 
   @Override

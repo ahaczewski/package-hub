@@ -13,14 +13,9 @@
 package org.sonatype.nexus.repository.content.handlers;
 
 import java.time.OffsetDateTime;
-import java.util.Optional;
 import javax.annotation.Nullable;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.collect.AttributesMap;
-import org.sonatype.nexus.common.time.UTC;
 import org.sonatype.nexus.repository.capability.GlobalRepositorySettings;
 import org.sonatype.nexus.repository.content.Asset;
 import org.sonatype.nexus.repository.content.fluent.FluentAsset;
@@ -29,37 +24,38 @@ import org.sonatype.nexus.repository.view.Context;
 import org.sonatype.nexus.repository.view.Response;
 import org.sonatype.nexus.repository.view.Status;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Primary;
-
-import static com.google.common.base.Preconditions.checkNotNull;
-import static org.sonatype.nexus.repository.http.HttpMethods.GET;
-import static org.sonatype.nexus.repository.http.HttpMethods.HEAD;
 import org.springframework.stereotype.Component;
 
+import static java.util.Objects.requireNonNull;
+import static org.sonatype.nexus.repository.http.HttpMethods.GET;
+import static org.sonatype.nexus.repository.http.HttpMethods.HEAD;
+
 /**
- * Updates the asset last downloaded time.
- *
- * @since 3.24
+ * Updates the asset last downloaded time. Throttling is enforced by AssetStore via a
+ * conditional SQL UPDATE; see NEXUS-52006.
  */
 @Primary
 @Component
-@Singleton
 public class LastDownloadedHandler
-    extends ComponentSupport
     implements org.sonatype.nexus.repository.view.handlers.LastDownloadedHandler
 {
-  private final GlobalRepositorySettings globalSettings;
+  protected final Logger log = LoggerFactory.getLogger(getClass());
 
-  private LastDownloadedAttributeHandler lastDownloadedAttributeHandler;
+  private final LastDownloadedAttributeHandler lastDownloadedAttributeHandler;
 
-  @Inject
-  public LastDownloadedHandler(final GlobalRepositorySettings globalSettings) {
-    this.globalSettings = checkNotNull(globalSettings);
-  }
+  private final GlobalRepositorySettings globalRepositorySettings;
 
-  @Inject
-  public void injectExtraDependencies(final LastDownloadedAttributeHandler lastDownloadedPropertyHandler) {
-    this.lastDownloadedAttributeHandler = checkNotNull(lastDownloadedPropertyHandler);
+  @Autowired
+  public LastDownloadedHandler(
+      final LastDownloadedAttributeHandler lastDownloadedAttributeHandler,
+      final GlobalRepositorySettings globalRepositorySettings)
+  {
+    this.lastDownloadedAttributeHandler = requireNonNull(lastDownloadedAttributeHandler);
+    this.globalRepositorySettings = requireNonNull(globalRepositorySettings);
   }
 
   @Override
@@ -84,20 +80,19 @@ public class LastDownloadedHandler
   }
 
   protected void maybeUpdateLastDownloaded(@Nullable final Asset asset) {
-    if (asset != null && !isNextUpdateInFuture(asset.lastDownloaded())) {
-      if (asset instanceof FluentAsset) {
-        FluentAsset fluentAsset = (FluentAsset) asset;
-        fluentAsset.markAsDownloaded();
+    if (asset instanceof FluentAsset fluentAsset) {
+      if (isStale(fluentAsset) && fluentAsset.tryMarkAsDownloaded()) {
         lastDownloadedAttributeHandler.writeLastDownloadedAttribute(fluentAsset);
       }
-      else {
-        log.debug("Cannot mark read-only asset {} as downloaded", asset.path());
-      }
+    }
+    else if (asset != null) {
+      log.debug("Cannot mark read-only asset {} as downloaded", asset.path());
     }
   }
 
-  private boolean isNextUpdateInFuture(Optional<OffsetDateTime> lastTime) {
-    return lastTime.isPresent() && lastTime.get().plus(globalSettings.getLastDownloadedInterval()).isAfter(UTC.now());
+  private boolean isStale(final FluentAsset asset) {
+    OffsetDateTime threshold = OffsetDateTime.now().minus(globalRepositorySettings.getLastDownloadedInterval());
+    return asset.lastDownloaded().map(last -> last.isBefore(threshold)).orElse(true);
   }
 
   private boolean isSuccessfulRequestWithContent(final Context context, final Response response) {

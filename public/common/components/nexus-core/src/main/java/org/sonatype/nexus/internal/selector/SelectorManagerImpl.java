@@ -27,10 +27,9 @@ import java.util.stream.Collectors;
 import javax.cache.Cache;
 import javax.cache.expiry.CreatedExpiryPolicy;
 import javax.cache.expiry.Duration;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 
-import org.sonatype.goodies.common.Time;
+import org.sonatype.nexus.common.time.Time;
 import org.sonatype.nexus.cache.CacheHelper;
 import org.sonatype.nexus.common.app.ManagedLifecycle;
 import org.sonatype.nexus.common.entity.EntityId;
@@ -67,14 +66,13 @@ import org.sonatype.nexus.selector.VariableSource;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheLoader;
 import com.google.common.cache.LoadingCache;
-import com.google.common.collect.ImmutableList;
 import com.google.common.eventbus.AllowConcurrentEvents;
 import com.google.common.eventbus.Subscribe;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.shiro.subject.Subject;
 import org.springframework.beans.factory.annotation.Value;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.toList;
 import static org.sonatype.nexus.common.app.ManagedLifecycle.Phase.SERVICES;
 import static org.sonatype.nexus.common.stateguard.StateGuardLifecycleSupport.State.STARTED;
@@ -89,7 +87,6 @@ import org.springframework.stereotype.Component;
  * @since 3.1
  */
 @Component
-@Singleton
 @ManagedLifecycle(phase = SERVICES)
 public class SelectorManagerImpl
     extends StateGuardLifecycleSupport
@@ -116,7 +113,7 @@ public class SelectorManagerImpl
 
   private Cache<String, User> userCache;
 
-  @Inject
+  @Autowired
   public SelectorManagerImpl(
       final SelectorConfigurationStore store,
       final SecuritySystem securitySystem,
@@ -124,12 +121,12 @@ public class SelectorManagerImpl
       final CacheHelper cacheHelper,
       @Value("${nexus.shiro.cache.defaultTimeToLive:2m}") final Time userCacheTimeout)
   {
-    this.store = checkNotNull(store);
-    this.securitySystem = checkNotNull(securitySystem);
+    this.store = requireNonNull(store);
+    this.securitySystem = requireNonNull(securitySystem);
     this.cacheHelper = cacheHelper;
     this.userCacheTimeout = new Duration(userCacheTimeout.getUnit(), userCacheTimeout.getValue());
 
-    checkNotNull(selectorFactory);
+    requireNonNull(selectorFactory);
     selectorCache = CacheBuilder.newBuilder().softValues().build(CacheLoader.from(config -> {
       String type = config.getType();
       String expression = config.getAttributes().get(SelectorConfiguration.EXPRESSION);
@@ -146,7 +143,7 @@ public class SelectorManagerImpl
     if ((result = cachedBrowseResult.get()) == null) {
       synchronized (this) {
         if ((result = cachedBrowseResult.get()) == null) {
-          result = ImmutableList.copyOf(store.browse());
+          result = store.browse();
           // maintain this result in memory-sensitive cache
           cachedBrowseResult = new SoftReference<>(result);
         }
@@ -159,7 +156,7 @@ public class SelectorManagerImpl
   @Override
   @Guarded(by = STARTED)
   public List<SelectorConfiguration> browse(final String selectorType) {
-    checkNotNull(selectorType);
+    requireNonNull(selectorType);
     return browse().stream().filter(config -> selectorType.equals(config.getType())).collect(toList());
   }
 
@@ -188,7 +185,8 @@ public class SelectorManagerImpl
   }
 
   @Override
-  public void create(
+  @Guarded(by = STARTED)
+  public SelectorConfiguration create(
       final String name,
       final String type,
       final String description,
@@ -205,6 +203,7 @@ public class SelectorManagerImpl
     catch (DuplicateKeyException e) {
       throw new ValidationErrorsException("name", "A selector with the same name already exists. Name must be unique.");
     }
+    return selectorConfiguration;
   }
 
   @Override

@@ -15,33 +15,30 @@ package org.sonatype.nexus.capability;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.common.db.DatabaseCheck;
 
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 @Primary
 @Component
-@Singleton
 public class DefaultCapabilityDescriptorProvider
 {
   private final Map<String, CapabilityDescriptor> descriptors;
 
   private final DatabaseCheck databaseCheck;
 
-  @Inject
+  @Autowired
   public DefaultCapabilityDescriptorProvider(
       final List<CapabilityDescriptor> descriptorsList,
       final DatabaseCheck databaseCheck)
   {
-    this.descriptors = QualifierUtil.buildQualifierBeanMap(checkNotNull(descriptorsList));
-    this.databaseCheck = checkNotNull(databaseCheck);
+    this.descriptors = QualifierUtil.buildQualifierBeanMap(requireNonNull(descriptorsList));
+    this.databaseCheck = requireNonNull(databaseCheck);
   }
 
   public List<CapabilityDescriptor> get() {

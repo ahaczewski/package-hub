@@ -12,47 +12,45 @@
  */
 package org.sonatype.nexus.repository.rest.internal;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.repository.rest.SearchMapping;
 import org.sonatype.nexus.repository.rest.SearchMappings;
 import org.sonatype.nexus.repository.rest.SearchMappingsService;
 
-import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableList.Builder;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 @Component
-@Singleton
 public class SearchMappingsServiceImpl
-    extends ComponentSupport
     implements SearchMappingsService
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private static final String DEFAULT = "default";
 
   private final Collection<SearchMapping> searchMappings;
 
-  @Inject
+  @Autowired
   public SearchMappingsServiceImpl(final List<SearchMappings> searchMappingsList) {
-    this.searchMappings = collectMappings(QualifierUtil.buildQualifierBeanMap(checkNotNull(searchMappingsList)));
+    this.searchMappings = collectMappings(QualifierUtil.buildQualifierBeanMap(requireNonNull(searchMappingsList)));
   }
 
   private static Collection<SearchMapping> collectMappings(final Map<String, SearchMappings> searchMappings) {
-    final Builder<SearchMapping> builder = ImmutableList.builder();
+    final List<SearchMapping> mappings = new ArrayList<>();
 
     // put the default mappings in first
     final SearchMappings defaultMappings = searchMappings.get(DEFAULT);
     if (defaultMappings != null) {
-      builder.addAll(defaultMappings.get());
+      defaultMappings.get().forEach(mappings::add);
     }
 
     // add the rest of the mappings
@@ -60,9 +58,9 @@ public class SearchMappingsServiceImpl
         .stream()
         .filter(key -> !DEFAULT.equals(key))
         .sorted()
-        .forEach(key -> builder.addAll(searchMappings.get(key).get()));
+        .forEach(key -> searchMappings.get(key).get().forEach(mappings::add));
 
-    return builder.build();
+    return List.copyOf(mappings);
   }
 
   @Override

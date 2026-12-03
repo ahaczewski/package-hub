@@ -14,8 +14,6 @@ package org.sonatype.nexus.repository.internal.blobstore;
 
 import java.util.Map;
 
-import jakarta.inject.Singleton;
-
 import org.sonatype.nexus.audit.AuditData;
 import org.sonatype.nexus.audit.AuditorSupport;
 import org.sonatype.nexus.blobstore.api.BlobStore;
@@ -38,7 +36,6 @@ import org.springframework.stereotype.Component;
  * @since 3.1
  */
 @Component
-@Singleton
 public class BlobStoreAuditor
     extends AuditorSupport
     implements EventAware
@@ -52,6 +49,8 @@ public class BlobStoreAuditor
     registerType(BlobStoreStartedEvent.class, "started");
     registerType(BlobStoreStoppedEvent.class, "stopped");
   }
+
+  private static final String PRE_SIGNED_URL_ENABLED = "preSignedUrlEnabled";
 
   @Subscribe
   @AllowConcurrentEvents
@@ -69,7 +68,31 @@ public class BlobStoreAuditor
       attributes.put("name", configuration.getName());
       attributes.put("type", configuration.getType());
 
+      Boolean preSignedUrlEnabled = detectPreSignedUrlEnabled(configuration);
+      if (preSignedUrlEnabled != null) {
+        attributes.put(PRE_SIGNED_URL_ENABLED, preSignedUrlEnabled);
+      }
+
       record(data);
     }
+  }
+
+  private static Boolean detectPreSignedUrlEnabled(final BlobStoreConfiguration configuration) {
+    Map<String, Map<String, Object>> outer = configuration.getAttributes();
+    if (outer == null) {
+      return null;
+    }
+    for (Map<String, Object> sub : outer.values()) {
+      if (sub != null && sub.containsKey(PRE_SIGNED_URL_ENABLED)) {
+        Object value = sub.get(PRE_SIGNED_URL_ENABLED);
+        if (value instanceof Boolean bool) {
+          return bool;
+        }
+        if (value != null) {
+          return Boolean.parseBoolean(value.toString());
+        }
+      }
+    }
+    return null;
   }
 }

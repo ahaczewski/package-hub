@@ -12,7 +12,6 @@
  */
 package org.sonatype.nexus.repository.security;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.common.collect.AttributesMap;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.view.Context;
@@ -27,9 +26,11 @@ import static org.mockito.Mockito.atMostOnce;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.junit.runner.RunWith;
+import org.mockito.junit.MockitoJUnitRunner;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class SecurityHandlerTest
-    extends TestSupport
 {
   private SecurityHandler underTest;
 
@@ -60,14 +61,14 @@ public class SecurityHandlerTest
   @Test
   public void testHandle() throws Exception {
     underTest.handle(context);
-    verify(securityFacet).ensurePermitted(any());
+    verify(securityFacet).ensurePermitted(any(), any(SelectorEvaluationCache.class));
   }
 
   @Test
   public void testHandle_alreadyAuthorized() throws Exception {
     attributesMap.set(SecurityHandler.AUTHORIZED_KEY, true);
     underTest.handle(context);
-    verify(securityFacet, never()).ensurePermitted(any());
+    verify(securityFacet, never()).ensurePermitted(any(), any());
   }
 
   @Test

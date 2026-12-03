@@ -18,8 +18,9 @@
 // https://jestjs.io/docs/en/configuration.html
 
 module.exports = {
-  // Fix Memory problems with jest and workers on CircleCI (public) build
-  maxWorkers: 2,
+  // Use 50% of available CPUs for test parallelism.
+  // Previously hard-coded to 2 for CircleCI memory constraints, which no longer applies.
+  maxWorkers: '50%',
 
   // All imported modules in your tests should be mocked automatically
   // automock: false,
@@ -41,8 +42,9 @@ module.exports = {
 
   // An array of glob patterns indicating a set of files for which coverage information should be collected
   collectCoverageFrom: [
-    'src/**/*.{js,jsx}',
-    '!src/**/*.test.{js,jsx}',
+    'src/**/*.{js,jsx,ts,tsx}',
+    '!src/**/*.test.{js,jsx,ts,tsx}',
+    '!src/**/*.spec.{js,jsx,ts,tsx}',
     '!src/**/__tests__/**',
     '!src/__jest__/**',
     '!src/**/__mocks__/**',
@@ -53,7 +55,14 @@ module.exports = {
   coverageDirectory: '../../target/js-coverage',
 
   // An array of regexp pattern strings used to skip coverage collection
-  coveragePathIgnorePatterns: ['/node_modules/', 'interface/ExtJS.js'],
+  // ExtJS files are excluded - they will be deleted during migration
+  coveragePathIgnorePatterns: [
+    '/node_modules/',
+    'interface/ExtJS.js',
+    '/ExtJS/',
+    '\\.extjs\\.',
+    'extjsUtils'
+  ],
 
   // A list of reporter names that Jest uses when writing coverage reports
   coverageReporters: [
@@ -63,8 +72,9 @@ module.exports = {
     "clover"
   ],
 
-  // An object that configures minimum threshold enforcement for coverage results
-  // coverageThreshold: null,
+  // Coverage is collected and reported but not enforced via thresholds.
+  // Arbitrary percentage gates caused more build churn than they prevented
+  // regressions; coverage reports remain available for review.
 
   // A path to a custom dependency extractor
   // dependencyExtractor: null,
@@ -82,7 +92,10 @@ module.exports = {
   // globalTeardown: null,
 
   // A set of global variables that need to be available in all test environments
-  // globals: {},
+  globals: {
+    // Build-time define: always false in tests (Sonatype internal test pages excluded)
+    __SONATYPE_INTERNAL__: false,
+  },
 
   // An array of directory names to be searched recursively up from the requiring module's location
   // moduleDirectories: [
@@ -90,17 +103,30 @@ module.exports = {
   // ],
 
   // An array of file extensions your modules use
+  // TypeScript enabled for new modules (search, preview UI)
   moduleFileExtensions: [
+    'ts',
+    'tsx',
     'js',
-    //   "json",
-    'jsx'
-    //   "ts",
-    //   "tsx",
-    //   "node"
+    'jsx',
+    'json'
   ],
 
   // A map from regular expressions to module names that allow to stub out resources with a single module
   moduleNameMapper: {
+    '^@sonatype/nexus-ui-plugin$': '<rootDir>/../../../nexus-ui-plugin/src/frontend/src/index.js',
+    // Resolve the unsaved-changes dialog singleton to the same source file the
+    // package barrel (and createRouter) use, so a deep import of it in tests
+    // shares one module instance rather than a second copy via node_modules.
+    '^@sonatype/nexus-ui-plugin/src/frontend/src/router/unsavedChangesDialog$': '<rootDir>/../../../nexus-ui-plugin/src/frontend/src/router/unsavedChangesDialog.js',
+    // Resolve the shared CE usage-helper utilities to the same workspace source
+    // the barrel uses, so a deep import shares one transformed module instance
+    // rather than an untransformed copy resolved via node_modules.
+    '^@sonatype/nexus-ui-plugin/src/frontend/src/components/widgets/SystemStatusAlerts/CELimits/usageHelperUtils$': '<rootDir>/../../../nexus-ui-plugin/src/frontend/src/components/widgets/SystemStatusAlerts/CELimits/usageHelperUtils.js',
+    '^@nosc$': '<rootDir>/src/nosc/index.ts',
+    '^@nosc/(.*)$': '<rootDir>/src/nosc/$1',
+    '^@/utils/api$': '<rootDir>/__jest__/mocks/utilsApiMock.js',
+    '^@/(.*)$': '<rootDir>/src/$1',
     '\\.scss$': '<rootDir>/__jest__/styleMock.js',
     '\\.css$': '<rootDir>/__jest__/styleMock.js',
     '\\.(png|svg)$': '<rootDir>/__jest__/imgMock.js'
@@ -188,13 +214,47 @@ module.exports = {
   // timers: "real",
 
   // A map from regular expressions to paths to transformers
+  // SWC handles both TypeScript and JavaScript files
+  // swcrc: false is required to ignore .swcrc (which has env.targets for rspack builds)
+  // and avoid "env and jsc.target cannot be used together" error
   transform: {
-    '\\.[jt]sx?$': ['@swc/jest']
+    '\\.tsx?$': ['@swc/jest', {
+      swcrc: false,
+      jsc: {
+        parser: {
+          syntax: 'typescript',
+          tsx: true,
+          decorators: false,
+          dynamicImport: true
+        },
+        transform: {
+          react: {
+            runtime: 'automatic'
+          }
+        }
+      }
+    }],
+    '\\.jsx?$': ['@swc/jest', {
+      swcrc: false,
+      jsc: {
+        parser: {
+          syntax: 'ecmascript',
+          jsx: true,
+          decorators: false,
+          dynamicImport: true
+        },
+        transform: {
+          react: {
+            runtime: 'automatic'
+          }
+        }
+      }
+    }]
   },
 
   // An array of regexp pattern strings that are matched against all source file paths, matched files will skip transformation
   transformIgnorePatterns: [
-    '/node_modules/(?!@sonatype/react-shared-components|pretty-bytes|@react-hook|d3-.*|internmap|swagger-ui-react)'
+    '/node_modules/(?!@sonatype/react-shared-components|pretty-bytes|@react-hook|d3-.*|internmap|swagger-ui-react|@radix-ui)'
   ],
 
   // An array of regexp pattern strings that are matched against all modules before the module loader will automatically return a mock for them

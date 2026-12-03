@@ -19,6 +19,11 @@
 /**
  * Permissions management controller.
  *
+ * Fires the following events on the controller:
+ * @event loading Fired before the Permission store load begins (NEXUS-52583).
+ * @event changed Fired after permissions are successfully loaded and installed.
+ * @event loaderror Fired when the Permission store load fails; receives the failed operation.
+ *
  * @since 3.0
  */
 Ext.define('NX.controller.Permissions', {
@@ -31,9 +36,6 @@ Ext.define('NX.controller.Permissions', {
   stores: [
     'Permission'
   ],
-
-  loadingTimeout: null,
-  maskShown: false,
 
   /**
    * @override
@@ -87,17 +89,20 @@ Ext.define('NX.controller.Permissions', {
     me.logDebug('Fetching permissions...');
     //</if>
 
-    // Show Loading permissions mask if permissions load takes more than 1 second
-    if (!me.loadingTimeout) {
-      me.loadingTimeout = setTimeout(function() {
-        if (!me.maskShown) {
-          Ext.getBody().mask('Loading permissions...');
-          me.maskShown = true;
-        }
-      }, 1000);
-    }
+    // Fire 'loading' event so UI can show appropriate state (NEXUS-52583)
+    me.fireEvent('loading');
 
-    me.getStore('Permission').load();
+    me.getStore('Permission').load({
+      callback: function(records, operation, success) {
+        if (!success) {
+          //<if debug>
+          me.logError('Failed to load permissions');
+          //</if>
+          me.fireEvent('loaderror', operation);
+        }
+        // Note: 'load' event fires firePermissionsChanged on success automatically
+      }
+    });
   },
 
   /**
@@ -105,16 +110,6 @@ Ext.define('NX.controller.Permissions', {
    */
   firePermissionsChanged: function () {
     var me = this;
-
-    if (me.loadingTimeout) {
-      clearTimeout(me.loadingTimeout);
-      me.loadingTimeout = null;
-    }
-    
-    if (me.maskShown) {
-      Ext.getBody().unmask();
-      me.maskShown = false;
-    }
 
     NX.Permissions.setPermissions(me.getPermissions());
 

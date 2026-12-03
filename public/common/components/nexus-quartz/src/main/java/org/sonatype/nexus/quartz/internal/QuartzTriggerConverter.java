@@ -18,7 +18,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.scheduling.schedule.Cron;
 import org.sonatype.nexus.scheduling.schedule.Daily;
 import org.sonatype.nexus.scheduling.schedule.Hourly;
@@ -38,8 +37,10 @@ import org.quartz.JobDataMap;
 import org.quartz.SimpleScheduleBuilder;
 import org.quartz.Trigger;
 import org.quartz.TriggerBuilder;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.quartz.TriggerBuilder.newTrigger;
 import static org.sonatype.nexus.scheduling.schedule.Schedule.SCHEDULE_DAYS_TO_RUN;
 import static org.sonatype.nexus.scheduling.schedule.Schedule.SCHEDULE_START_AT;
@@ -52,19 +53,20 @@ import static org.sonatype.nexus.scheduling.schedule.Schedule.stringToDate;
  * @since 3.0
  */
 public class QuartzTriggerConverter
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final ScheduleFactory scheduleFactory;
 
   public QuartzTriggerConverter(final ScheduleFactory scheduleFactory) {
-    this.scheduleFactory = checkNotNull(scheduleFactory);
+    this.scheduleFactory = requireNonNull(scheduleFactory);
   }
 
   /**
    * Converts a Nexus {@link Schedule} into a Quartz {@link Trigger}.
    */
   public TriggerBuilder convert(final Schedule schedule) {
-    checkNotNull(schedule);
+    requireNonNull(schedule);
 
     TriggerBuilder triggerBuilder;
 
@@ -175,7 +177,7 @@ public class QuartzTriggerConverter
    * as the {@link Trigger#getJobDataMap()} is used as the source of configuration.
    */
   public Schedule convert(final Trigger trigger) {
-    checkNotNull(trigger);
+    requireNonNull(trigger);
 
     JobDataMap jobData = trigger.getJobDataMap();
     String type = jobData.getString(Schedule.SCHEDULE_TYPE);

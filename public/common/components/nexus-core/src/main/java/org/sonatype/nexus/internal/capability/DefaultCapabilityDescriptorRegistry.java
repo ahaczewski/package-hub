@@ -12,26 +12,23 @@
  */
 package org.sonatype.nexus.internal.capability;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.capability.CapabilityDescriptor;
 import org.sonatype.nexus.capability.CapabilityDescriptorRegistry;
 import org.sonatype.nexus.capability.CapabilityType;
 import org.sonatype.nexus.capability.DefaultCapabilityDescriptorProvider;
 
-import com.google.common.collect.Lists;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 @Primary
 @Component
-@Singleton
 class DefaultCapabilityDescriptorRegistry
     implements CapabilityDescriptorRegistry
 {
@@ -39,21 +36,21 @@ class DefaultCapabilityDescriptorRegistry
 
   private final Set<CapabilityDescriptor> dynamicDescriptors;
 
-  @Inject
+  @Autowired
   DefaultCapabilityDescriptorRegistry(final DefaultCapabilityDescriptorProvider defaultCapabilityDescriptorProvider) {
-    this.defaultCapabilityDescriptorProvider = checkNotNull(defaultCapabilityDescriptorProvider);
+    this.defaultCapabilityDescriptorProvider = requireNonNull(defaultCapabilityDescriptorProvider);
     this.dynamicDescriptors = new CopyOnWriteArraySet<CapabilityDescriptor>();
   }
 
   @Override
   public CapabilityDescriptorRegistry register(final CapabilityDescriptor capabilityDescriptor) {
-    dynamicDescriptors.add(checkNotNull(capabilityDescriptor));
+    dynamicDescriptors.add(requireNonNull(capabilityDescriptor));
     return this;
   }
 
   @Override
   public CapabilityDescriptorRegistry unregister(final CapabilityDescriptor capabilityDescriptor) {
-    dynamicDescriptors.remove(checkNotNull(capabilityDescriptor));
+    dynamicDescriptors.remove(requireNonNull(capabilityDescriptor));
     return this;
   }
 
@@ -68,7 +65,7 @@ class DefaultCapabilityDescriptorRegistry
 
   @Override
   public CapabilityDescriptor[] getAll() {
-    final Collection<CapabilityDescriptor> all = Lists.newArrayList();
+    final Collection<CapabilityDescriptor> all = new ArrayList<>();
     all.addAll(defaultCapabilityDescriptorProvider.get());
     all.addAll(dynamicDescriptors);
 

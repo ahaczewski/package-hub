@@ -15,16 +15,15 @@ package org.sonatype.nexus.webhooks;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.inject.Named;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.event.EventManager;
 
 import com.google.common.collect.ImmutableSet;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Webhook.
@@ -39,15 +38,16 @@ import static com.google.common.base.Preconditions.checkNotNull;
  * @since 3.1
  */
 public abstract class Webhook
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private EventManager eventManager;
 
   protected final Set<SubscriptionImpl> subscriptions = new CopyOnWriteArraySet<>();
 
-  @Inject
+  @Autowired
   public void setEventManager(final EventManager eventManager) {
-    this.eventManager = checkNotNull(eventManager);
+    this.eventManager = requireNonNull(eventManager);
   }
 
   /**
@@ -105,7 +105,7 @@ public abstract class Webhook
    * Subscribe to webhook.
    */
   public WebhookSubscription subscribe(final WebhookConfiguration configuration) {
-    checkNotNull(configuration);
+    requireNonNull(configuration);
 
     synchronized (subscriptions) {
       SubscriptionImpl subscription = new SubscriptionImpl(configuration);
@@ -127,7 +127,7 @@ public abstract class Webhook
    * @see WebhookSubscription#cancel()
    */
   public void unsubscribe(final WebhookSubscription subscription) {
-    checkNotNull(subscription);
+    requireNonNull(subscription);
 
     synchronized (subscriptions) {
       // noinspection SuspiciousMethodCalls

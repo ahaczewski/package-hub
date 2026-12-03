@@ -15,18 +15,17 @@ package org.sonatype.nexus.internal.atlas.customizers;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.internal.support.DbDiagnostics;
 import org.sonatype.nexus.supportzip.GeneratedContentSourceSupport;
 import org.sonatype.nexus.supportzip.SupportBundle;
 import org.sonatype.nexus.supportzip.SupportBundleCustomizer;
 
 import org.apache.commons.io.FileUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.supportzip.SupportBundle.ContentSource.Priority.HIGH;
 import static org.sonatype.nexus.supportzip.SupportBundle.ContentSource.Type.DBINFO;
 import org.springframework.stereotype.Component;
@@ -36,16 +35,16 @@ import org.springframework.stereotype.Component;
  *
  */
 @Component
-@Singleton
 public class DbInfoCustomizer
-    extends ComponentSupport
     implements SupportBundleCustomizer
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final DbDiagnostics dbDiagnostics;
 
-  @Inject
+  @Autowired
   public DbInfoCustomizer(final DbDiagnostics dbDiagnostics) {
-    this.dbDiagnostics = checkNotNull(dbDiagnostics);
+    this.dbDiagnostics = requireNonNull(dbDiagnostics);
   }
 
   @Override

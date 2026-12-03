@@ -20,7 +20,7 @@ import org.sonatype.nexus.repository.content.Asset;
 import org.sonatype.nexus.repository.content.store.AssetStore;
 import org.sonatype.nexus.transaction.Transactional;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 
 import static org.sonatype.nexus.common.app.FeatureFlags.DATASTORE_CLUSTERED_ENABLED_NAMED_VALUE;
@@ -31,7 +31,7 @@ import static org.sonatype.nexus.common.app.FeatureFlags.DATASTORE_CLUSTERED_ENA
 public class AptAssetStore
     extends AssetStore<AptAssetDAO>
 {
-  @Inject
+  @Autowired
   public AptAssetStore(
       final DataSessionSupplier sessionSupplier,
       @Value(DATASTORE_CLUSTERED_ENABLED_NAMED_VALUE) final boolean clustered,
@@ -56,6 +56,6 @@ public class AptAssetStore
       @Nullable final String continuationToken,
       final String pathPattern)
   {
-    return dao().browsePackageIndexAssets(repositoryId, limit, continuationToken, pathPattern);
+    return dao().browsePackageIndexAssets(repositoryId, limit, continuationToken, pathPattern, trashAvailable());
   }
 }

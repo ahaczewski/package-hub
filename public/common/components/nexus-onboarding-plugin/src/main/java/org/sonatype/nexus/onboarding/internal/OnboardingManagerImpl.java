@@ -18,37 +18,36 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.onboarding.OnboardingConfiguration;
 import org.sonatype.nexus.onboarding.OnboardingItem;
 import org.sonatype.nexus.onboarding.OnboardingManager;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
  * @since 3.17
  */
 @Component
-@Singleton
 public class OnboardingManagerImpl
-    extends ComponentSupport
     implements OnboardingManager
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final OnboardingConfiguration onboardingConfiguration;
 
   private final Set<OnboardingItem> onboardingItems;
 
-  @Inject
+  @Autowired
   public OnboardingManagerImpl(
       final Set<OnboardingItem> onboardingItems,
       final OnboardingConfiguration onboardingConfiguration)
   {
-    this.onboardingItems = checkNotNull(onboardingItems);
-    this.onboardingConfiguration = checkNotNull(onboardingConfiguration);
+    this.onboardingItems = requireNonNull(onboardingItems);
+    this.onboardingConfiguration = requireNonNull(onboardingConfiguration);
   }
 
   @Override

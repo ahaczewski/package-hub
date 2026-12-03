@@ -12,13 +12,11 @@
  */
 package org.sonatype.nexus.capability.condition.internal;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.capability.Condition;
 import org.sonatype.nexus.capability.condition.NexusConditions;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -27,15 +25,14 @@ import org.springframework.stereotype.Component;
  * @since capabilities 2.0
  */
 @Component
-@Singleton
 public class NexusConditionsImpl
     implements NexusConditions
 {
   private final NexusIsActiveCondition nexusIsActiveCondition;
 
-  @Inject
+  @Autowired
   public NexusConditionsImpl(final NexusIsActiveCondition nexusIsActiveCondition) {
-    this.nexusIsActiveCondition = checkNotNull(nexusIsActiveCondition);
+    this.nexusIsActiveCondition = requireNonNull(nexusIsActiveCondition);
   }
 
   @Override

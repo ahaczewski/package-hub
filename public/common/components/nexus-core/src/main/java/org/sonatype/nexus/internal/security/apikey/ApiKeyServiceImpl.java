@@ -23,9 +23,7 @@ import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.common.app.ManagedLifecycle;
 import org.sonatype.nexus.common.db.DatabaseCheck;
@@ -37,6 +35,7 @@ import org.sonatype.nexus.kv.GlobalKeyValueStore;
 import org.sonatype.nexus.kv.KeyValueEvent;
 import org.sonatype.nexus.security.UserPrincipalsExpired;
 import org.sonatype.nexus.security.UserPrincipalsHelper;
+import org.sonatype.nexus.security.anonymous.AnonymousHelper;
 import org.sonatype.nexus.security.authc.apikey.ApiKey;
 import org.sonatype.nexus.security.authc.apikey.ApiKeyFactory;
 import org.sonatype.nexus.security.user.UserNotFoundException;
@@ -47,7 +46,7 @@ import com.google.common.eventbus.Subscribe;
 import org.apache.shiro.subject.PrincipalCollection;
 import org.apache.shiro.subject.SimplePrincipalCollection;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.app.ManagedLifecycle.Phase.TASKS;
 import static org.sonatype.nexus.scheduling.CancelableHelper.checkCancellation;
 import org.springframework.stereotype.Component;
@@ -55,7 +54,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 
 @ManagedLifecycle(phase = TASKS)
 @Component
-@Singleton
 public class ApiKeyServiceImpl
     extends StateGuardLifecycleSupport
     implements ApiKeyInternalService, EventAware
@@ -80,7 +78,7 @@ public class ApiKeyServiceImpl
 
   private volatile boolean onVersion = false;
 
-  @Inject
+  @Autowired
   public ApiKeyServiceImpl(
       @Qualifier("v1") final ApiKeyStore apiKeyStoreV1,
       @Qualifier("v2") final ApiKeyStore apiKeyStoreV2,
@@ -90,18 +88,26 @@ public class ApiKeyServiceImpl
       final List<ApiKeyFactory> apiKeyFactoriesList,
       final DefaultApiKeyFactory defaultApiKeyFactory)
   {
-    this.apiKeyStore = checkNotNull(apiKeyStoreV1);
-    this.apiKeyStoreV2 = checkNotNull(apiKeyStoreV2);
-    this.databaseCheck = checkNotNull(check);
-    this.kv = checkNotNull(kv);
-    this.principalsHelper = checkNotNull(principalsHelper);
-    this.apiKeyFactories = QualifierUtil.buildQualifierBeanMap(checkNotNull(apiKeyFactoriesList));
-    this.defaultApiKeyFactory = checkNotNull(defaultApiKeyFactory);
+    this.apiKeyStore = requireNonNull(apiKeyStoreV1);
+    this.apiKeyStoreV2 = requireNonNull(apiKeyStoreV2);
+    this.databaseCheck = requireNonNull(check);
+    this.kv = requireNonNull(kv);
+    this.principalsHelper = requireNonNull(principalsHelper);
+    this.apiKeyFactories = QualifierUtil.buildQualifierBeanMap(requireNonNull(apiKeyFactoriesList));
+    this.defaultApiKeyFactory = requireNonNull(defaultApiKeyFactory);
   }
 
   @Override
   protected void doStart() {
     secretMigrationComplete = kv.getBoolean(MIGRATION_COMPLETE).orElse(false);
+  }
+
+  @Override
+  public Collection<ApiKey> browseAll(final int page, final int pageSize) {
+    return callBrowse(store -> store.browseAll(page, pageSize)
+        .stream()
+        .map(ApiKey.class::cast)
+        .collect(Collectors.toList()));
   }
 
   @Override
@@ -129,17 +135,88 @@ public class ApiKeyServiceImpl
   }
 
   @Override
+  public Collection<ApiKey> browseFiltered(
+      final String domain,
+      final String realm,
+      final String username,
+      final int skip,
+      final int limit)
+  {
+    return callBrowse(store -> store.browseFiltered(domain, realm, username, skip, limit)
+        .stream()
+        .map(ApiKey.class::cast)
+        .collect(Collectors.toList()));
+  }
+
+  @Override
+  public Collection<ApiKey> browseByUserAndDomains(final Collection<String> domains, final String username) {
+    return callBrowse(store -> store.browseByUserAndDomains(domains, username)
+        .stream()
+        .map(ApiKey.class::cast)
+        .collect(Collectors.toList()));
+  }
+
+  @Override
+  public int countFiltered(final String domain, final String realm, final String username) {
+    return callModify(store -> store.countFiltered(domain, realm, username));
+  }
+
+  @Override
   public int count(final String domain) {
     return callModify(store -> store.count(domain));
   }
 
   @Override
   public char[] createApiKey(final String domain, final PrincipalCollection principals) {
-    char[] apiKey = makeApiKey(domain, principals);
+    char[] apiKey = makeApiKey(domain);
+    try {
+      modify(store -> store.persistApiKey(domain, principals, apiKey));
+      return apiKey;
+    }
+    catch (org.sonatype.nexus.datastore.api.DuplicateKeyException e) {
+      return handleConcurrentCreation(domain, principals, e);
+    }
+  }
 
-    modify(store -> store.persistApiKey(domain, principals, apiKey));
+  private char[] handleConcurrentCreation(
+      final String domain,
+      final PrincipalCollection principals,
+      final org.sonatype.nexus.datastore.api.DuplicateKeyException cause)
+  {
+    String migrationStatus = getMigrationStatus();
+    log.debug("Concurrent API key creation for domain={}, principals={}, migrationStatus={}",
+        domain, principals, migrationStatus);
 
-    return apiKey;
+    Optional<ApiKey> existingKey;
+    if (isMigrationComplete()) {
+      existingKey = apiKeyStoreV2.getApiKey(domain, principals).map(ApiKey.class::cast);
+    }
+    else if (!isOnDBVersion()) {
+      existingKey = apiKeyStore.getApiKey(domain, principals).map(ApiKey.class::cast);
+    }
+    else {
+      existingKey = apiKeyStoreV2.getApiKey(domain, principals)
+          .map(ApiKey.class::cast)
+          .or(() -> apiKeyStore.getApiKey(domain, principals).map(ApiKey.class::cast));
+    }
+
+    return existingKey.map(ApiKey::getApiKey)
+        .orElseThrow(() -> new IllegalStateException(
+            "Concurrent API key creation detected but no existing key found for domain=" + domain +
+                ", principals=" + principals + ", migrationStatus=" + migrationStatus,
+            cause));
+  }
+
+  private String getMigrationStatus() {
+    if (isMigrationComplete()) {
+      return "complete";
+    }
+    else if (!isOnDBVersion()) {
+      return "not-started";
+    }
+    else {
+      return "in-progress";
+    }
   }
 
   @Override
@@ -191,6 +268,18 @@ public class ApiKeyServiceImpl
   }
 
   @Override
+  public void persistApiKey(
+      final String domain,
+      final PrincipalCollection principals,
+      final char[] apiKey,
+      final OffsetDateTime created,
+      final String creatorUserId,
+      final String creatorRealm)
+  {
+    modify(store -> store.persistApiKey(domain, principals, apiKey, created, creatorUserId, creatorRealm));
+  }
+
+  @Override
   public int purgeApiKeys() {
     checkCancellation();
 
@@ -222,15 +311,24 @@ public class ApiKeyServiceImpl
     }
   }
 
-  private char[] makeApiKey(final String domain, final PrincipalCollection principals) {
+  private char[] makeApiKey(final String domain) {
     ApiKeyFactory factory = apiKeyFactories.get(domain);
     if (factory != null) {
-      return checkNotNull(factory.makeApiKey(principals));
+      return requireNonNull(factory.makeApiKey());
     }
-    return defaultApiKeyFactory.makeApiKey(principals);
+    return defaultApiKeyFactory.makeApiKey();
   }
 
   private boolean userExists(final PrincipalCollection principals) {
+    if (AnonymousHelper.isAnonymous(principals)) {
+      // AnonymousPrincipalCollection principals are built in-memory by AnonymousManagerImpl and
+      // stored via the MyBatis PrincipalCollectionTypeHandler, whose allow-list preserves the
+      // subtype across the DB roundtrip. No UserManager exposes the anonymous realm as its
+      // authentication realm, so UserPrincipalsHelper.getUserStatus throws UserNotFoundException
+      // and userExists would otherwise report the anonymous user as stale. Purging its key breaks
+      // anonymous bearer auth (e.g. Docker anonymous pulls) until Nexus is restarted.
+      return true;
+    }
     try {
       principalsHelper.getUserStatus(principals);
     }

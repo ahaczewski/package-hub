@@ -24,6 +24,7 @@ import BlobStoresStrings from './pages/admin/repository/BlobStoresStrings';
 import ContentSelectorsStrings from './pages/admin/repository/ContentSelectorsStrings';
 import LoggingStrings from './pages/admin/support/LoggingStrings';
 import LogsStrings from './pages/admin/support/LogsStrings';
+import RecoveryModeStrings from './pages/admin/support/RecoveryModeStrings';
 import RepositoriesStrings from './pages/admin/repository/RepositoriesStrings';
 import RoutingRulesStrings from './pages/admin/repository/RoutingRulesStrings';
 import Log4jVisualizerStrings from './pages/browse/Log4jVisualizerStrings';
@@ -37,12 +38,12 @@ import IqServerStrings from './pages/admin/IqServerStrings';
 import ApiStrings from './pages/admin/system/ApiStrings';
 import ProprietaryRepositoriesStrings from './pages/admin/repository/ProprietaryRepositoriesStrings';
 import HttpStrings from './pages/admin/system/HttpStrings';
-import TasksStrings from './pages/admin/system/TasksStrings';
 import AtlassianCrowdStrings from './pages/admin/security/AtlassianCrowdStrings';
 import SamlStrings from './pages/admin/security/SamlStrings';
 import DataStoreStrings from './pages/admin/repository/DataStoreStrings';
 import ReplicationStrings from './pages/admin/repository/ReplicationStrings';
 import UserTokenConfigurationStrings from './pages/admin/security/UserTokenStrings';
+import ServiceAccountTokensStrings from './pages/admin/security/ServiceAccountTokensStrings';
 import UserTokenStrings from './pages/user/UserTokenStrings';
 import WelcomeStrings from './pages/user/WelcomeStrings';
 import TagsStrings from './pages/browse/tags/TagsStrings';
@@ -52,15 +53,18 @@ import BrowseStrings from './pages/browse/browse/BrowseStrings';
 import UpgradeAlertStrings from './UpgradeAlertStrings';
 import UpgradeTriggerModalStrings from './UpgradeTriggerModalStrings';
 import ZDUMarketingModalStrings from './ZDUMarketingModalStrings';
-import MaliciousRiskStrings  from "./pages/maliciousrisk/MaliciousRiskStrings";
+import RecoveryModeAlertStrings from './RecoveryModeAlertStrings';
+import MaliciousRiskStrings from '../../../../../nexus-ui-plugin/src/frontend/src/components/preview/constants/pages/maliciousrisk/MaliciousRiskStrings';
 import SearchStrings from './pages/browse/search/SearchStrings';
-import UpgradeStrings from "./pages/admin/system/UpgradeStrings";
+import PreviewUiStrings from "./pages/admin/system/PreviewUiStrings";
+import TrashStrings from "./pages/admin/system/TrashStrings";
 import RepositoryDirectoryStrings from './pages/admin/repository/RepositoryDirectoryStrings';
 import AdminSecurityDirectoryStrings from './pages/admin/repository/AdminSecurityDirectoryStrings';
 import AdminSystemDirectoryStrings from './pages/admin/system/AdminSystemDirectoryStrings';
 import AdminSupportDirectoryStrings from './pages/admin/system/AdminSupportDirectoryStrings';
 import AdminDirectoryStrings from './pages/admin/system/AdminDirectoryStrings';
 import OAuth2Strings from "./pages/admin/security/OAuth2Strings";
+import TelemetryStrings from './pages/telemetry/TelemetryStrings';
 
 export default {
   ...UIStrings,
@@ -96,13 +100,16 @@ export default {
   ...RealmsStrings,
   ...RolesStrings,
   ...SamlStrings,
+  ...ServiceAccountTokensStrings,
   ...SslCertificatesStrings,
   ...UsersStrings,
   ...UserTokenConfigurationStrings,
+  ...ServiceAccountTokensStrings,
 
   // admin/support
   ...LoggingStrings,
   ...LogsStrings,
+  ...RecoveryModeStrings,
   ...StatusStrings,
   ...SupportRequestStrings,
   ...SupportZipStrings,
@@ -111,13 +118,16 @@ export default {
   ...ApiStrings,
   ...EmailServerStrings,
   ...HttpStrings,
-  ...TasksStrings,
   ...LicensingStrings,
   ...NodesStrings,
+  ...PreviewUiStrings,
   ...SystemInformationStrings,
 
   // admin/riskvisualizer
   ...MaliciousRiskStrings,
+
+  // telemetry
+  ...TelemetryStrings,
 
   // user
   ...AccountStrings,
@@ -126,9 +136,9 @@ export default {
   ...UpgradeAlertStrings,
   ...UpgradeTriggerModalStrings,
   ...ZDUMarketingModalStrings,
+  ...RecoveryModeAlertStrings,
 
-  // system/upgrade
-  ...UpgradeStrings,
+  ...TrashStrings,
   ...RepositoryDirectoryStrings,
   ...AdminSecurityDirectoryStrings,
   ...AdminSystemDirectoryStrings,

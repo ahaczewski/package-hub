@@ -13,6 +13,7 @@
 package org.sonatype.nexus.repository.search.sql.query;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -24,15 +25,12 @@ import java.util.Map.Entry;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import javax.annotation.Nullable;
-import javax.ws.rs.BadRequestException;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.QualifierUtil;
-import org.sonatype.nexus.rest.ValidationErrorsException;
-import org.sonatype.nexus.common.time.DateHelper;
 import org.sonatype.nexus.repository.content.Asset;
 import org.sonatype.nexus.repository.content.security.AssetPermissionChecker;
 import org.sonatype.nexus.repository.content.store.AssetStore;
@@ -47,32 +45,35 @@ import org.sonatype.nexus.repository.search.SortDirection;
 import org.sonatype.nexus.repository.search.sql.SearchResult;
 import org.sonatype.nexus.repository.search.sql.SqlSearchResultDecorator;
 import org.sonatype.nexus.repository.search.sql.index.SqlSearchEventHandler;
+import org.sonatype.nexus.repository.search.sql.internal.AssetSearchResultImpl;
 import org.sonatype.nexus.repository.search.sql.query.security.SqlSearchPermissionException;
 import org.sonatype.nexus.repository.search.sql.query.security.UnknownRepositoriesException;
 import org.sonatype.nexus.repository.search.sql.store.SearchStore;
+import org.sonatype.nexus.rest.ValidationErrorsException;
 
 import com.google.common.annotations.VisibleForTesting;
-import com.google.common.collect.Lists;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import jakarta.ws.rs.BadRequestException;
+import org.apache.shiro.authz.UnauthorizedException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.util.Optional.ofNullable;
 import static java.util.stream.Collectors.groupingBy;
 import static org.sonatype.nexus.datastore.api.DataStoreManager.DEFAULT_DATASTORE_NAME;
-import static org.sonatype.nexus.repository.search.index.SearchConstants.CHECKSUM;
 import static org.sonatype.nexus.security.BreadActions.BROWSE;
 
 /**
  * {@link SearchService} implementation that uses a single search table.
  */
 @Component
-@Singleton
 public class SqlSearchService
-    extends ComponentSupport
     implements SearchService
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final SearchStore searchStore;
 
   private final ExpressionBuilder expressionBuilder;
@@ -82,6 +83,9 @@ public class SqlSearchService
   private final SearchConditionFactory queryFactory;
 
   private final Map<String, FormatStoreManager> formatStoreManagersByFormat;
+
+  // Tracks formats already warned about to suppress repeated log spam for unregistered formats (e.g. swift, oci)
+  private final Set<String> warnedFormats = Collections.newSetFromMap(new ConcurrentHashMap<>());
 
   private final SqlSearchSortUtil sqlSearchSortUtil;
 
@@ -95,7 +99,7 @@ public class SqlSearchService
 
   private static final long CALM_POLL_INTERVAL_MS = 100;
 
-  @Inject
+  @Autowired
   public SqlSearchService(
       final SearchStore searchStore,
       final SqlSearchSortUtil sqlSearchSortUtil,
@@ -107,16 +111,16 @@ public class SqlSearchService
       final SqlSearchEventHandler sqlSearchEventHandler,
       final AssetPermissionChecker assetPermissionChecker)
   {
-    this.searchStore = checkNotNull(searchStore);
-    this.expressionBuilder = checkNotNull(expressionBuilder);
-    this.requestModifier = checkNotNull(requestModifier);
-    this.queryFactory = checkNotNull(queryFactory);
+    this.searchStore = requireNonNull(searchStore);
+    this.expressionBuilder = requireNonNull(expressionBuilder);
+    this.requestModifier = requireNonNull(requestModifier);
+    this.queryFactory = requireNonNull(queryFactory);
     this.formatStoreManagersByFormat =
-        QualifierUtil.buildQualifierBeanMap(checkNotNull(formatStoreManagersByFormatList));
-    this.sqlSearchSortUtil = checkNotNull(sqlSearchSortUtil);
-    this.decorators = checkNotNull(decorators);
-    this.sqlSearchEventHandler = checkNotNull(sqlSearchEventHandler);
-    this.assetPermissionChecker = checkNotNull(assetPermissionChecker);
+        QualifierUtil.buildQualifierBeanMap(requireNonNull(formatStoreManagersByFormatList));
+    this.sqlSearchSortUtil = requireNonNull(sqlSearchSortUtil);
+    this.decorators = requireNonNull(decorators);
+    this.sqlSearchEventHandler = requireNonNull(sqlSearchEventHandler);
+    this.assetPermissionChecker = requireNonNull(assetPermissionChecker);
   }
 
   @Override
@@ -179,7 +183,7 @@ public class SqlSearchService
 
       currentBatchIterator = results.iterator();
       currentOffset += results.size();
-      hasMoreResults = results.iterator().hasNext();
+      hasMoreResults = currentBatchIterator.hasNext();
     }
 
     @Override
@@ -192,18 +196,31 @@ public class SqlSearchService
   }
 
   @Override
+  public void flushPendingIndex(final String repositoryName) {
+    sqlSearchEventHandler.flushPendingForRepository(repositoryName);
+  }
+
+  @Override
   public void waitForCalm() {
     log.debug("Waiting for calm period to allow SQL search indexing to complete");
     try {
       long startTime = System.currentTimeMillis();
       long endTime = startTime + CALM_TIMEOUT_MS;
 
+      // Minimum wait time: at least one flush interval to ensure the periodic flush runs
+      // This prevents returning immediately when pendingRequests is empty before events are queued
+      long minEndTime = startTime + sqlSearchEventHandler.getMinimumWaitTimeMs();
+
       while (System.currentTimeMillis() < endTime) {
-        if (sqlSearchEventHandler.isCalmPeriod()) {
+        boolean isCalm = sqlSearchEventHandler.isCalmPeriod();
+        boolean minWaitComplete = System.currentTimeMillis() >= minEndTime;
+
+        if (isCalm && minWaitComplete) {
           long elapsed = System.currentTimeMillis() - startTime;
           log.debug("Search indexing completed after {}ms", elapsed);
           return;
         }
+
         Thread.sleep(CALM_POLL_INTERVAL_MS);
       }
 
@@ -218,26 +235,42 @@ public class SqlSearchService
   @Override
   public long count(final SearchRequest searchRequest) {
     try {
-      SqlSearchQueryConditionGroup queryCondition = getSqlSearchQueryCondition(searchRequest);
+      // Apply request modifications (e.g. format-specific filter rewriting) before building the predicate so
+      // that {@link SqlSearchQueryContribution#modifyRequest} hooks can affect the generated SQL.
+      SearchRequest modifiedSearchRequest = getModifiedSearchRequest(searchRequest);
+      SqlSearchQueryConditionGroup queryCondition = getSqlSearchQueryCondition(modifiedSearchRequest);
       return searchStore.count(queryCondition);
     }
-    catch (SqlSearchPermissionException | UnknownRepositoriesException e) {
-      log.error(e.getMessage());
+    catch (SqlSearchPermissionException e) {
+      log.debug("Search skipped due to permission condition: {}", e.getMessage(), e);
+      throw new UnauthorizedException("User lacks permission to specified repository", e);
+
     }
-    return 0L;
+    catch (UnknownRepositoriesException e) {
+      log.debug("Search skipped due to unknown-repo condition: {}", e.getMessage(), e);
+      throw new BadRequestException("Unknown repository", e);
+    }
   }
 
   private SqlSearchService.ComponentSearchResultPage searchComponents(final SearchRequest searchRequest) {
     try {
-      SqlSearchQueryConditionGroup queryCondition = getSqlSearchQueryCondition(searchRequest);
+      // Apply request modifications (e.g. format-specific filter rewriting) before building the predicate so
+      // that {@link SqlSearchQueryContribution#modifyRequest} hooks can affect the generated SQL, not just
+      // sort/limit/offset.
       SearchRequest modifiedSearchRequest = getModifiedSearchRequest(searchRequest);
+      SqlSearchQueryConditionGroup queryCondition = getSqlSearchQueryCondition(modifiedSearchRequest);
       log.debug("Query: {}", queryCondition);
       return doSearch(modifiedSearchRequest, queryCondition);
     }
-    catch (SqlSearchPermissionException | UnknownRepositoriesException e) {
-      log.error(e.getMessage());
+    catch (SqlSearchPermissionException e) {
+      log.debug("Search skipped due to permission condition: {}", e.getMessage(), e);
+      throw new UnauthorizedException("User lacks permission to specified repository", e);
+
     }
-    return SqlSearchService.ComponentSearchResultPage.empty();
+    catch (UnknownRepositoriesException e) {
+      log.debug("Search skipped due to unknown-repo condition: {}", e.getMessage(), e);
+      throw new BadRequestException("Unknown repository", e);
+    }
   }
 
   @Nullable
@@ -251,8 +284,15 @@ public class SqlSearchService
     return requestModifier.modify(searchRequest);
   }
 
+  @Nullable
   private AssetStore<?> getAssetStore(final String format) {
     FormatStoreManager formatStoreManager = formatStoreManagersByFormat.get(format);
+    if (formatStoreManager == null) {
+      if (warnedFormats.add(format)) {
+        log.warn("No FormatStoreManager registered for format: {}", format);
+      }
+      return null;
+    }
     return formatStoreManager.assetStore(DEFAULT_DATASTORE_NAME);
   }
 
@@ -341,6 +381,15 @@ public class SqlSearchService
       sortDirection = sqlSearchSortUtil.getSortDirection(sortField).orElse(null);
     }
 
+    if (searchRequest.isDistinctNameAndNamespace()) {
+      String column = sortColumnName.orElse(null);
+      if ("cs.namespace".equals(column) || "cs.search_component_name".equals(column)) {
+        // Ordering is already applied via DISTINCT ON columns, no need to duplicate in ORDER BY.
+        // isDistinctNameAndNamespace is only used on npm search which not accept custom sortDirection
+        return new OrderBy(null, null);
+      }
+    }
+
     return new OrderBy(sortColumnName.orElse(null), sortDirection);
   }
 
@@ -378,19 +427,24 @@ public class SqlSearchService
         componentIdsByFormat.get(searchResult.format()).add(searchResult.componentId());
       }
       else {
-        List<Integer> componentIds = Lists.newArrayList(searchResult.componentId());
+        List<Integer> componentIds = new ArrayList<>(Arrays.asList(searchResult.componentId()));
         componentIdsByFormat.put(searchResult.format(), componentIds);
       }
     }
     // for each format, get the asset store and fetch all the assets for the components
     for (Entry<String, List<Integer>> formatComponentIds : componentIdsByFormat.entrySet()) {
       AssetStore<?> assetStore = getAssetStore(formatComponentIds.getKey());
+      if (assetStore == null) {
+        continue;
+      }
       Set<Integer> componentIds = new HashSet<>(formatComponentIds.getValue());
       final Optional<SqlSearchQueryCondition> assetCondition = Optional.ofNullable(queryCondition)
           .flatMap(SqlSearchQueryConditionGroup::getAssetCondition);
+
       componentIdToAsset.putAll(assetStore.findByComponentIds(componentIds,
-          assetCondition.map(SqlSearchQueryCondition::getSqlConditionFormat).orElse(null),
-          assetCondition.map(SqlSearchQueryCondition::getValues).orElse(null))
+          assetCondition.map(SqlSearchQueryCondition::getSqlFilter).orElse(null),
+          assetCondition.map(SqlSearchQueryCondition::getParameters).orElse(null),
+          shouldIncludeNullBlobs(formatComponentIds.getKey()))
           .stream()
           .collect(
               groupingBy(asset -> getFormatComponentKey(formatComponentIds.getKey(),
@@ -398,6 +452,14 @@ public class SqlSearchService
     }
 
     return componentIdToAsset;
+  }
+
+  /**
+   * Auto-enable includeNullBlobs for NuGet format to handle V2 metadata-only assets
+   * NuGet V2 proxy creates asset records without associated blobs when caching metadata from remote feeds
+   */
+  private boolean shouldIncludeNullBlobs(final String format) {
+    return "nuget".equalsIgnoreCase(format);
   }
 
   private ComponentSearchResult buildComponentSearchResult(final SearchResult searchResult) {
@@ -420,29 +482,7 @@ public class SqlSearchService
       final String repositoryName,
       final SearchResult componentInfo)
   {
-    AssetSearchResult searchResult = new AssetSearchResult();
-
-    searchResult.setId(InternalIds.toExternalId(InternalIds.internalAssetId(asset)).getValue());
-    searchResult.setPath(asset.path());
-    searchResult.setRepository(repositoryName);
-    searchResult.setFormat(componentInfo.format());
-    searchResult.setAttributes(asset.attributes().backing());
-    searchResult.setBlobCreated(DateHelper.toDate(asset.created()));
-
-    asset.blob().ifPresent(blob -> {
-      searchResult.setLastModified(DateHelper.toDate(blob.blobCreated()));
-      searchResult.getAttributes().put(CHECKSUM, blob.checksums());
-      searchResult.setContentType(blob.contentType());
-      searchResult.setChecksum(blob.checksums());
-      searchResult.setFileSize(blob.blobSize());
-      blob.createdBy().ifPresent(searchResult::setUploader);
-      blob.createdByIp().ifPresent(searchResult::setUploaderIp);
-    });
-    asset.lastDownloaded()
-        .map(DateHelper::toDate)
-        .ifPresent(searchResult::setLastDownloaded);
-
-    return searchResult;
+    return new AssetSearchResultImpl(asset, asset.blob(), componentInfo.format(), repositoryName);
   }
 
   private static class ComponentSearchResultPage
@@ -456,7 +496,7 @@ public class SqlSearchService
         final List<ComponentSearchResult> componentSearchResults)
     {
       this.nextOffset = nextOffset;
-      this.componentSearchResults = checkNotNull(componentSearchResults);
+      this.componentSearchResults = requireNonNull(componentSearchResults);
     }
 
     private static SqlSearchService.ComponentSearchResultPage empty() {

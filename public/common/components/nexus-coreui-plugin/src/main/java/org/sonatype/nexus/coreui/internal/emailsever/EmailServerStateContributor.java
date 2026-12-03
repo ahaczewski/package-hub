@@ -14,25 +14,24 @@ package org.sonatype.nexus.coreui.internal.emailsever;
 
 import java.util.Map;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.rapture.StateContributor;
 
 import com.google.common.collect.ImmutableMap;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Component
-@Singleton
 public class EmailServerStateContributor
-    extends ComponentSupport
     implements StateContributor
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final Map<String, Object> state;
 
-  @Inject
+  @Autowired
   public EmailServerStateContributor(
       @Value("${nexus.react.emailServer:true}") final Boolean featureFlag)
   {

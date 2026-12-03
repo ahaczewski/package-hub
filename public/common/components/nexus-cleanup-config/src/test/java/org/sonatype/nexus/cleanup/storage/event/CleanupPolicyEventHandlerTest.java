@@ -12,159 +12,266 @@
  */
 package org.sonatype.nexus.cleanup.storage.event;
 
-import org.sonatype.goodies.testsupport.TestSupport;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
 
+import org.sonatype.nexus.cleanup.storage.CleanupPolicy;
+import org.sonatype.nexus.repository.Repository;
+import org.sonatype.nexus.repository.config.Configuration;
+import org.sonatype.nexus.repository.manager.RepositoryManager;
+
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.mockito.Mock;
+import org.mockito.junit.MockitoJUnitRunner;
+
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.instanceOf;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.sameInstance;
+import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.sonatype.nexus.cleanup.config.CleanupPolicyConstants.CLEANUP_ATTRIBUTES_KEY;
+import static org.sonatype.nexus.cleanup.config.CleanupPolicyConstants.CLEANUP_NAME_KEY;
+
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class CleanupPolicyEventHandlerTest
-    extends TestSupport
 {
-  // TODO ORIENT rewrite
-  // private static final String CLEANUP_ATTRIBUTES_KEY = "cleanup";
-  //
-  // private static final String CLEANUP_NAME_KEY = "policyName";
-  //
-  // @Mock
-  // private OrientCleanupPolicy cleanupPolicy1, cleanupPolicy2, cleanupPolicy3;
-  //
-  // @Mock
-  // private EntityMetadata entityMetadata1, entityMetadata2, entityMetadata3;
-  //
-  // @Mock
-  // private RepositoryManager repositoryManager;
-  //
-  // @Mock
-  // private Repository repository1, repository2;
-  //
-  // @Mock
-  // private Configuration configuration1, configuration2;
-  //
-  // private Map<String, Map<String, Object>> attributes1, attributes2;
-  //
-  // private String name1, name2, name3;
-  //
-  // private CleanupPolicyEventHandler underTest;
-  //
-  // @Before
-  // public void setup() throws Exception {
-  // underTest = new CleanupPolicyEventHandler(repositoryManager);
-  //
-  // name1 = generateValidName();
-  // name2 = generateValidName();
-  // name3 = generateValidName();
-  //
-  // Map<String, Object> cleanupAttributes1 = newHashMap();
-  // cleanupAttributes1.put(CLEANUP_NAME_KEY, newLinkedHashSet(singletonList(name1)));
-  //
-  // Map<String, Object> cleanupAttributes2 = newHashMap();
-  // cleanupAttributes2.put(CLEANUP_NAME_KEY, newLinkedHashSet(asList(name2, name3)));
-  //
-  // attributes1 = newHashMap();
-  // attributes1.put(CLEANUP_ATTRIBUTES_KEY, cleanupAttributes1);
-  //
-  // attributes2 = newHashMap();
-  // attributes2.put(CLEANUP_ATTRIBUTES_KEY, cleanupAttributes2);
-  //
-  // when(cleanupPolicy1.getName()).thenReturn(name1);
-  // when(cleanupPolicy2.getName()).thenReturn(name2);
-  // when(cleanupPolicy3.getName()).thenReturn(name3);
-  // when(cleanupPolicy1.getFormat()).thenReturn(ALL_CLEANUP_POLICY_FORMAT);
-  // when(cleanupPolicy2.getFormat()).thenReturn(ALL_CLEANUP_POLICY_FORMAT);
-  // when(cleanupPolicy3.getFormat()).thenReturn(ALL_CLEANUP_POLICY_FORMAT);
-  // when(entityMetadata1.getEntity()).thenReturn(Optional.of(cleanupPolicy1));
-  // when(entityMetadata2.getEntity()).thenReturn(Optional.of(cleanupPolicy2));
-  // when(entityMetadata3.getEntity()).thenReturn(Optional.of(cleanupPolicy3));
-  // when(configuration1.copy()).thenReturn(configuration1);
-  // when(configuration2.copy()).thenReturn(configuration2);
-  // when(configuration1.getAttributes()).thenReturn(attributes1);
-  // when(configuration2.getAttributes()).thenReturn(attributes2);
-  // when(repository1.getConfiguration()).thenReturn(configuration1);
-  // when(repository2.getConfiguration()).thenReturn(configuration2);
-  // when(repositoryManager.browseForCleanupPolicy(name1)).thenReturn(Stream.of(repository1));
-  // when(repositoryManager.browseForCleanupPolicy(name2)).thenReturn(Stream.of(repository2));
-  // when(repositoryManager.browseForCleanupPolicy(name3)).thenReturn(Stream.of(repository2));
-  // }
-  //
-  // @Test
-  // public void removedCleanupAttributeFromRepository() throws Exception {
-  // underTest.on(new OrientCleanupPolicyDeletedEvent(entityMetadata1));
-  // underTest.on(new OrientCleanupPolicyDeletedEvent(entityMetadata2));
-  // underTest.on(new OrientCleanupPolicyDeletedEvent(entityMetadata3));
-  //
-  // assertThat(attributes1.get(CLEANUP_ATTRIBUTES_KEY), nullValue());
-  // assertThat(attributes2.get(CLEANUP_ATTRIBUTES_KEY), nullValue());
-  //
-  // verifyConfigurationUpdatedWithoutCleanupPolicyAttribute(3);
-  // }
-  //
-  // @Test
-  // public void removedOneCleanupPolicyFromRepositoryWithMultiPolicy() throws Exception {
-  // underTest.on(new OrientCleanupPolicyDeletedEvent(entityMetadata3));
-  //
-  // verifyConfigurationUpdated(1);
-  // verifyContainsCleanupPolicies(attributes2, cleanupPolicy2.getName());
-  // }
-  //
-  // @Test
-  // public void onlyRepositoryWithMatchingCleanupPolicyGetsAttributesRemoved() throws Exception {
-  // underTest.on(new OrientCleanupPolicyDeletedEvent(entityMetadata1));
-  //
-  // assertThat(attributes1.get(CLEANUP_ATTRIBUTES_KEY), nullValue());
-  // assertThat(attributes2.get(CLEANUP_ATTRIBUTES_KEY), notNullValue());
-  //
-  // verifyConfigurationUpdatedWithoutCleanupPolicyAttribute(1);
-  // verifyContainsCleanupPolicies(attributes2, cleanupPolicy2.getName(), cleanupPolicy3.getName());
-  // }
-  //
-  // @Test
-  // public void multipleRepositoriesWithSameMatchingCleanupPolicyGetTheirAttributesRemoved() throws Exception {
-  // // we make the second configuration return the same attributes as the first
-  // when(repositoryManager.browseForCleanupPolicy(name1)).thenReturn(Stream.of(repository1, repository2));
-  // when(configuration2.getAttributes()).thenReturn(attributes1);
-  //
-  // underTest.on(new OrientCleanupPolicyDeletedEvent(entityMetadata1));
-  //
-  // assertThat(attributes1.get(CLEANUP_ATTRIBUTES_KEY), nullValue());
-  // assertThat(attributes2.get(CLEANUP_ATTRIBUTES_KEY), notNullValue());
-  //
-  // verifyConfigurationUpdatedWithoutCleanupPolicyAttribute(2);
-  // verifyContainsCleanupPolicies(attributes2, cleanupPolicy2.getName(), cleanupPolicy3.getName());
-  // }
-  //
-  // @Test
-  // public void configurationWithoutRepositoryDoesNotGetUpdated() throws Exception {
-  // when(repositoryManager.browseForCleanupPolicy(any())).thenReturn(empty());
-  //
-  // underTest.on(new OrientCleanupPolicyDeletedEvent(entityMetadata1));
-  //
-  // when(repositoryManager.browseForCleanupPolicy(any())).thenReturn(empty());
-  // underTest.on(new OrientCleanupPolicyDeletedEvent(entityMetadata2));
-  //
-  // verifyConfigurationNeverUpdated();
-  // }
-  //
-  // private void verifyConfigurationUpdatedWithoutCleanupPolicyAttribute(final int count) throws Exception {
-  // ArgumentCaptor<Configuration> argument = ArgumentCaptor.forClass(Configuration.class);
-  // verify(repositoryManager, times(count)).update(argument.capture());
-  // }
-  //
-  // private void verifyConfigurationUpdated(final int count) throws Exception {
-  // ArgumentCaptor<Configuration> argument = ArgumentCaptor.forClass(Configuration.class);
-  // verify(repositoryManager, times(count)).update(argument.capture());
-  // }
-  //
-  // @SuppressWarnings("unchecked")
-  // private void verifyContainsCleanupPolicies(final Map<String, Map<String, Object>> attributes,
-  // final String... cleanupNames)
-  // {
-  // Set<String> names = (Set<String>) attributes.get(CLEANUP_ATTRIBUTES_KEY).get(CLEANUP_NAME_KEY);
-  // assertThat(names, hasSize(cleanupNames.length));
-  // assertThat(names, contains(cleanupNames));
-  // }
-  //
-  // private void verifyConfigurationNeverUpdated() throws Exception {
-  // verify(repositoryManager, times(0)).update(any());
-  // }
-  //
-  // private String generateValidName() {
-  // return randomUUID().toString().replace("-", "");
-  // }
+  private static final String POLICY_NAME = "policy-to-delete";
+
+  private static final String OTHER_POLICY = "other-policy";
+
+  private static final String REPOSITORY_NAME = "test-repo";
+
+  @Mock
+  private RepositoryManager repositoryManager;
+
+  @Mock
+  private CleanupPolicyDeletedEvent event;
+
+  @Mock
+  private CleanupPolicy cleanupPolicy;
+
+  private CleanupPolicyEventHandler underTest;
+
+  @Before
+  public void setup() {
+    underTest = new CleanupPolicyEventHandler(repositoryManager);
+
+    when(event.getCleanupPolicy()).thenReturn(cleanupPolicy);
+    when(cleanupPolicy.getName()).thenReturn(POLICY_NAME);
+  }
+
+  @Test(expected = NullPointerException.class)
+  public void constructorRejectsNullRepositoryManager() {
+    new CleanupPolicyEventHandler(null);
+  }
+
+  @Test(expected = NullPointerException.class)
+  public void nullEventThrowsNullPointerException() {
+    underTest.on(null);
+  }
+
+  @Test
+  public void doesNotProcessNonLocalEvent() throws Exception {
+    when(event.isLocal()).thenReturn(false);
+
+    underTest.on(event);
+
+    verify(repositoryManager, never()).browseForCleanupPolicy(any());
+    verify(repositoryManager, never()).update(any());
+  }
+
+  @Test
+  public void removesPolicyNameWhenOthersRemain() throws Exception {
+    Map<String, Map<String, Object>> attributes = attributesWithPolicies(POLICY_NAME, OTHER_POLICY);
+    Configuration configuration = mockConfiguration(attributes);
+    stubBrowse(configuration);
+    when(event.isLocal()).thenReturn(true);
+
+    underTest.on(event);
+
+    verify(repositoryManager).browseForCleanupPolicy(POLICY_NAME);
+    verify(repositoryManager).update(configuration);
+
+    Map<String, Object> cleanup = attributes.get(CLEANUP_ATTRIBUTES_KEY);
+    assertThat(cleanup, is(notNullValue()));
+    @SuppressWarnings("unchecked")
+    Set<String> remaining = (Set<String>) cleanup.get(CLEANUP_NAME_KEY);
+    assertThat(remaining, hasItem(OTHER_POLICY));
+    assertThat(remaining, not(hasItem(POLICY_NAME)));
+  }
+
+  @Test
+  public void removesCleanupAttributeWhenLastPolicy() throws Exception {
+    Map<String, Map<String, Object>> attributes = attributesWithPolicies(POLICY_NAME);
+    Configuration configuration = mockConfiguration(attributes);
+    stubBrowse(configuration);
+    when(event.isLocal()).thenReturn(true);
+
+    underTest.on(event);
+
+    verify(repositoryManager).update(configuration);
+    assertThat(attributes.get(CLEANUP_ATTRIBUTES_KEY), is(nullValue()));
+  }
+
+  @Test
+  public void handlesNullAttributes() throws Exception {
+    Configuration configuration = mockConfiguration(null);
+    stubBrowse(configuration);
+    when(event.isLocal()).thenReturn(true);
+
+    underTest.on(event);
+
+    verify(repositoryManager).update(configuration);
+  }
+
+  @Test
+  public void doesNotModifyWhenNoCleanupAttribute() throws Exception {
+    Map<String, Map<String, Object>> attributes = new HashMap<>();
+    Configuration configuration = mockConfiguration(attributes);
+    stubBrowse(configuration);
+    when(event.isLocal()).thenReturn(true);
+
+    underTest.on(event);
+
+    verify(repositoryManager).update(configuration);
+    assertThat(attributes.containsKey(CLEANUP_ATTRIBUTES_KEY), is(false));
+  }
+
+  @Test
+  public void doesNotModifyWhenPolicyNameAbsent() throws Exception {
+    Map<String, Map<String, Object>> attributes = attributesWithPolicies(OTHER_POLICY);
+    Configuration configuration = mockConfiguration(attributes);
+    stubBrowse(configuration);
+    when(event.isLocal()).thenReturn(true);
+
+    underTest.on(event);
+
+    verify(repositoryManager).update(configuration);
+
+    Map<String, Object> cleanup = attributes.get(CLEANUP_ATTRIBUTES_KEY);
+    assertThat(cleanup, is(notNullValue()));
+    @SuppressWarnings("unchecked")
+    Set<String> remaining = (Set<String>) cleanup.get(CLEANUP_NAME_KEY);
+    assertThat(remaining, hasItem(OTHER_POLICY));
+    assertThat(remaining, not(hasItem(POLICY_NAME)));
+  }
+
+  @Test
+  public void throwsRuntimeExceptionWhenUpdateFails() throws Exception {
+    Configuration configuration = mockConfiguration(null);
+    stubBrowse(configuration);
+    when(event.isLocal()).thenReturn(true);
+    Exception failure = new Exception("boom");
+    when(repositoryManager.update(any())).thenThrow(failure);
+
+    try {
+      underTest.on(event);
+      fail("Expected RuntimeException to be thrown");
+    }
+    catch (RuntimeException e) {
+      // update() declares a checked Exception; remove() catches it and rethrows wrapped, preserving the cause
+      assertThat(e.getCause(), is(sameInstance(failure)));
+    }
+  }
+
+  @Test
+  public void rethrowsRuntimeExceptionWhenCleanupNameKeyMissing() throws Exception {
+    // cleanup attribute present but missing the policyName key -> new HashSet<>((Collection) null) throws NPE,
+    // which remove() catches and rethrows wrapped in a RuntimeException
+    Map<String, Object> cleanup = new HashMap<>();
+    Map<String, Map<String, Object>> attributes = new HashMap<>();
+    attributes.put(CLEANUP_ATTRIBUTES_KEY, cleanup);
+    Configuration configuration = mockConfiguration(attributes);
+    stubBrowse(configuration);
+    when(event.isLocal()).thenReturn(true);
+
+    try {
+      underTest.on(event);
+      fail("Expected RuntimeException to be thrown");
+    }
+    catch (RuntimeException e) {
+      assertThat(e.getCause(), is(instanceOf(NullPointerException.class)));
+    }
+
+    verify(repositoryManager, never()).update(any());
+  }
+
+  @Test
+  public void updatesCopyOfConfigurationNotOriginal() throws Exception {
+    Configuration original = mock(Configuration.class);
+    Configuration copy = mockConfiguration(null);
+    when(original.copy()).thenReturn(copy);
+    Repository repository = mock(Repository.class);
+    when(repository.getConfiguration()).thenReturn(original);
+    when(repositoryManager.browseForCleanupPolicy(POLICY_NAME)).thenReturn(Stream.of(repository));
+    when(event.isLocal()).thenReturn(true);
+
+    underTest.on(event);
+
+    verify(repositoryManager).update(copy);
+    verify(repositoryManager, never()).update(original);
+  }
+
+  @Test
+  public void removesPolicyFromAllBrowsedRepositories() throws Exception {
+    Map<String, Map<String, Object>> attributesWithOthers = attributesWithPolicies(POLICY_NAME, OTHER_POLICY);
+    Map<String, Map<String, Object>> attributesWithOnlyPolicy = attributesWithPolicies(POLICY_NAME);
+    Configuration configurationOne = mockConfiguration(attributesWithOthers);
+    Configuration configurationTwo = mockConfiguration(attributesWithOnlyPolicy);
+    Repository repositoryOne = mock(Repository.class);
+    Repository repositoryTwo = mock(Repository.class);
+    when(repositoryOne.getConfiguration()).thenReturn(configurationOne);
+    when(repositoryTwo.getConfiguration()).thenReturn(configurationTwo);
+    when(repositoryManager.browseForCleanupPolicy(POLICY_NAME))
+        .thenReturn(Stream.of(repositoryOne, repositoryTwo));
+    when(event.isLocal()).thenReturn(true);
+
+    underTest.on(event);
+
+    verify(repositoryManager).update(configurationOne);
+    verify(repositoryManager).update(configurationTwo);
+    assertThat(attributesWithOthers.get(CLEANUP_ATTRIBUTES_KEY), is(notNullValue()));
+    assertThat(attributesWithOnlyPolicy.get(CLEANUP_ATTRIBUTES_KEY), is(nullValue()));
+  }
+
+  private static Map<String, Map<String, Object>> attributesWithPolicies(final String... policyNames) {
+    Set<String> names = new HashSet<>(Arrays.asList(policyNames));
+    Map<String, Object> cleanup = new HashMap<>();
+    cleanup.put(CLEANUP_NAME_KEY, names);
+    Map<String, Map<String, Object>> attributes = new HashMap<>();
+    attributes.put(CLEANUP_ATTRIBUTES_KEY, cleanup);
+    return attributes;
+  }
+
+  private static Configuration mockConfiguration(final Map<String, Map<String, Object>> attributes) {
+    Configuration configuration = mock(Configuration.class);
+    // copy() returns the mock itself by default so tests that don't care about the copy/original
+    // distinction (e.g. attributes == null cases) operate on a single configuration. Tests that DO
+    // care (updatesCopyOfConfigurationNotOriginal) override this with when(original.copy()).thenReturn(copy).
+    when(configuration.copy()).thenReturn(configuration);
+    when(configuration.getAttributes()).thenReturn(attributes);
+    when(configuration.getRepositoryName()).thenReturn(REPOSITORY_NAME);
+    return configuration;
+  }
+
+  private void stubBrowse(final Configuration configuration) {
+    Repository repository = mock(Repository.class);
+    when(repository.getConfiguration()).thenReturn(configuration);
+    when(repositoryManager.browseForCleanupPolicy(POLICY_NAME)).thenReturn(Stream.of(repository));
+  }
 }

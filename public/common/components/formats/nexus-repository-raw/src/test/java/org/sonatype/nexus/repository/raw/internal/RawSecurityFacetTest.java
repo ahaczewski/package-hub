@@ -12,7 +12,6 @@
  */
 package org.sonatype.nexus.repository.raw.internal;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.repository.Format;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.http.HttpMethods;
@@ -23,7 +22,9 @@ import org.sonatype.nexus.repository.view.Request;
 import org.apache.shiro.authz.AuthorizationException;
 import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 import org.mockito.Mock;
+import org.mockito.junit.MockitoJUnitRunner;
 
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -32,8 +33,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.sonatype.nexus.security.BreadActions.READ;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class RawSecurityFacetTest
-    extends TestSupport
+
 {
   @Mock
   Request request;
@@ -57,7 +59,9 @@ public class RawSecurityFacetTest
     when(request.getPath()).thenReturn("/some/path.txt");
     when(request.getAction()).thenReturn(HttpMethods.GET);
 
-    when(repository.getFormat()).thenReturn(new Format("raw") { });
+    when(repository.getFormat()).thenReturn(new Format("raw")
+    {
+    });
     when(repository.getName()).thenReturn("RawSecurityFacetTest");
 
     rawSecurityFacet = new RawSecurityFacet(securityContributor,
@@ -68,7 +72,7 @@ public class RawSecurityFacetTest
 
   @Test
   public void testEnsurePermitted_permitted() throws Exception {
-    when(contentPermissionChecker.isPermitted(eq("RawSecurityFacetTest"), eq("raw"), eq(READ), any()))
+    when(contentPermissionChecker.isPermitted(eq("RawSecurityFacetTest"), eq("raw"), eq(READ), any(), any()))
         .thenReturn(true);
 
     try {
@@ -81,16 +85,16 @@ public class RawSecurityFacetTest
 
   @Test
   public void testEnsurePermitted_notPermitted() throws Exception {
-    when(contentPermissionChecker.isPermitted(eq("RawSecurityFacetTest"), eq("raw"), eq(READ), any()))
+    when(contentPermissionChecker.isPermitted(eq("RawSecurityFacetTest"), eq("raw"), eq(READ), any(), any()))
         .thenReturn(false);
     try {
       rawSecurityFacet.ensurePermitted(request);
       fail("AuthorizationException should have been thrown");
     }
     catch (AuthorizationException e) {
-      //expected
+      // expected
     }
 
-    verify(contentPermissionChecker).isPermitted(eq("RawSecurityFacetTest"), eq("raw"), eq(READ), any());
+    verify(contentPermissionChecker).isPermitted(eq("RawSecurityFacetTest"), eq("raw"), eq(READ), any(), any());
   }
 }

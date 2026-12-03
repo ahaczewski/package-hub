@@ -16,20 +16,20 @@ import java.lang.annotation.Documented;
 import java.lang.annotation.Retention;
 import java.lang.annotation.Target;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.inject.Provider;
-import jakarta.inject.Singleton;
-import javax.validation.Constraint;
-import javax.validation.ConstraintValidatorContext;
-import javax.validation.ConstraintValidatorContext.ConstraintViolationBuilder;
-import javax.validation.ConstraintValidatorContext.ConstraintViolationBuilder.NodeBuilderCustomizableContext;
-import javax.validation.ConstraintViolation;
-import javax.validation.Payload;
-import javax.validation.Validator;
+import jakarta.validation.Constraint;
+import jakarta.validation.ConstraintValidatorContext;
+import jakarta.validation.ConstraintValidatorContext.ConstraintViolationBuilder;
+import jakarta.validation.ConstraintValidatorContext.ConstraintViolationBuilder.NodeBuilderCustomizableContext;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Payload;
+import jakarta.validation.Validator;
 
-import org.sonatype.goodies.common.ComponentSupport;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static java.lang.annotation.ElementType.TYPE;
 import static java.lang.annotation.RetentionPolicy.RUNTIME;
 import org.springframework.stereotype.Component;
@@ -40,15 +40,15 @@ import org.springframework.stereotype.Component;
  * @since 3.0
  */
 @Component
-@Singleton
 public class ConstraintViolationFactory
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final Provider<Validator> validatorProvider;
 
-  @Inject
+  @Autowired
   public ConstraintViolationFactory(final Provider<Validator> validatorProvider) {
-    this.validatorProvider = checkNotNull(validatorProvider);
+    this.validatorProvider = requireNonNull(validatorProvider);
   }
 
   /**
@@ -59,8 +59,8 @@ public class ConstraintViolationFactory
    * @return created violation
    */
   public ConstraintViolation<?> createViolation(final String path, final String message) {
-    checkNotNull(path);
-    checkNotNull(message);
+    requireNonNull(path);
+    requireNonNull(message);
     return validatorProvider.get().validate(new HelperBean(path, message)).iterator().next();
   }
 

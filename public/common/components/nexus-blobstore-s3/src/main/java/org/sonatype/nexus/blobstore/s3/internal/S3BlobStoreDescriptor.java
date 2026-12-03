@@ -13,17 +13,21 @@
 package org.sonatype.nexus.blobstore.s3.internal;
 
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.inject.Provider;
-import javax.validation.ValidationException;
 
-import org.sonatype.goodies.i18n.I18N;
-import org.sonatype.goodies.i18n.MessageBundle;
+import org.sonatype.nexus.rest.ValidationErrorsException;
+
+import org.sonatype.nexus.common.i18n.I18N;
+import org.sonatype.nexus.common.i18n.MessageBundle;
 import org.sonatype.nexus.blobstore.BlobStoreDescriptor;
 import org.sonatype.nexus.blobstore.BlobStoreDescriptorSupport;
 import org.sonatype.nexus.blobstore.SelectOption;
@@ -42,27 +46,25 @@ import org.sonatype.nexus.capability.CapabilityRegistry;
 import org.sonatype.nexus.capability.CapabilityType;
 import org.sonatype.nexus.common.upgrade.AvailabilityVersion;
 import org.sonatype.nexus.formfields.FormField;
-import org.sonatype.nexus.validation.ssrf.AntiSsrfHelper;
-import org.sonatype.nexus.validation.ssrf.AntiSsrfHelper.SsrfValidationResult;
+import org.sonatype.nexus.validation.ssrf.AntiSsrfService;
 
 import software.amazon.awssdk.regions.Region;
-import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableList.Builder;
 import com.google.common.collect.ImmutableMap;
 import org.apache.commons.lang3.StringUtils;
 
-import static com.google.common.base.Preconditions.checkNotNull;
 import static java.lang.String.format;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.blobstore.s3.S3BlobStoreConfigurationHelper.BUCKET_KEY;
 import static org.sonatype.nexus.blobstore.s3.S3BlobStoreConfigurationHelper.BUCKET_PREFIX_KEY;
+import static org.sonatype.nexus.blobstore.s3.S3BlobStoreConfigurationHelper.CLOUDFRONT_KEY;
+import static org.sonatype.nexus.blobstore.s3.S3BlobStoreConfigurationHelper.CLOUDFRONT_PRIVATE_KEY_KEY;
 import static org.sonatype.nexus.blobstore.s3.S3BlobStoreConfigurationHelper.CONFIG_KEY;
 import static org.sonatype.nexus.blobstore.s3.internal.S3BlobStore.ENDPOINT_KEY;
+import static org.sonatype.nexus.blobstore.s3.internal.S3BlobStore.REGION_KEY;
 import static org.sonatype.nexus.blobstore.s3.internal.S3BlobStore.SECRET_ACCESS_KEY_KEY;
 import static org.sonatype.nexus.blobstore.s3.internal.S3BlobStore.SESSION_TOKEN_KEY;
 
 import org.springframework.context.annotation.Lazy;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Qualifier;
 
@@ -74,7 +76,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 @AvailabilityVersion(from = "1.0")
 @Component
 @Qualifier(S3BlobStoreDescriptor.TYPE)
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class S3BlobStoreDescriptor
     extends BlobStoreDescriptorSupport
 {
@@ -82,9 +83,16 @@ public class S3BlobStoreDescriptor
 
   public static final String TYPE = "S3";
 
+  // Region.regions() is SDK-static; new AWS regions require an SDK bump.
+  // Users on newer AWS regions should enable the CustomS3RegionCapability as a workaround.
+  private static final Set<String> VALID_AWS_REGIONS = Region.regions()
+      .stream()
+      .map(Region::id)
+      .collect(Collectors.toUnmodifiableSet());
+
   private final Provider<CapabilityRegistry> capabilityRegistryProvider;
 
-  private final AntiSsrfHelper antiSsrfHelper;
+  private final AntiSsrfService antiSsrfService;
 
   private interface Messages
       extends MessageBundle
@@ -97,17 +105,17 @@ public class S3BlobStoreDescriptor
 
   private final BlobStoreManager blobStoreManager;
 
-  @Inject
+  @Autowired
   public S3BlobStoreDescriptor(
       final BlobStoreQuotaService quotaService,
       @Lazy final BlobStoreManager blobStoreManager,
       final Provider<CapabilityRegistry> capabilityRegistryProvider,
-      final AntiSsrfHelper antiSsrfHelper)
+      final AntiSsrfService antiSsrfService)
   {
     super(quotaService);
-    this.blobStoreManager = checkNotNull(blobStoreManager);
-    this.capabilityRegistryProvider = checkNotNull(capabilityRegistryProvider);
-    this.antiSsrfHelper = checkNotNull(antiSsrfHelper);
+    this.blobStoreManager = requireNonNull(blobStoreManager);
+    this.capabilityRegistryProvider = requireNonNull(capabilityRegistryProvider);
+    this.antiSsrfService = requireNonNull(antiSsrfService);
   }
 
   @Override
@@ -134,6 +142,7 @@ public class S3BlobStoreDescriptor
   public void validateConfig(final BlobStoreConfiguration config) {
     super.validateConfig(config);
     validateEndpoint(config);
+    validateRegion(config);
     for (BlobStore existingBlobStore : blobStoreManager.browse()) {
       validateOverlappingBucketWithConfiguration(config, existingBlobStore.getBlobStoreConfiguration());
     }
@@ -152,7 +161,7 @@ public class S3BlobStoreDescriptor
 
   @Override
   public List<String> getSensitiveConfigurationFields() {
-    return List.of(SECRET_ACCESS_KEY_KEY, SESSION_TOKEN_KEY);
+    return List.of(SECRET_ACCESS_KEY_KEY, SESSION_TOKEN_KEY, CLOUDFRONT_KEY + "." + CLOUDFRONT_PRIVATE_KEY_KEY);
   }
 
   private Map<String, List<SelectOption>> initializeSelectOptions() {
@@ -169,7 +178,7 @@ public class S3BlobStoreDescriptor
         .concat(Stream.of(new SelectOption(AmazonS3Factory.DEFAULT, DEFAULT_LABEL)), Region.regions()
             .stream()
             .map(region -> new SelectOption(region.id(), region.id())))
-        .collect(ImmutableList.toImmutableList());
+        .collect(Collectors.toUnmodifiableList());
   }
 
   protected boolean isCustomS3RegionCapabilityEnabled() {
@@ -193,10 +202,10 @@ public class S3BlobStoreDescriptor
   }
 
   private List<SelectOption> getEncryptionTypes() {
-    return new Builder<SelectOption>().add(new SelectOption(NoEncrypter.ID, NoEncrypter.NAME))
-        .add(new SelectOption(S3ManagedEncrypter.ID, S3ManagedEncrypter.NAME))
-        .add(new SelectOption(KMSEncrypter.ID, KMSEncrypter.NAME))
-        .build();
+    return List.of(
+        new SelectOption(NoEncrypter.ID, NoEncrypter.NAME),
+        new SelectOption(S3ManagedEncrypter.ID, S3ManagedEncrypter.NAME),
+        new SelectOption(KMSEncrypter.ID, KMSEncrypter.NAME));
   }
 
   private String trimAndCollapseSlashes(final String prefix) {
@@ -231,8 +240,26 @@ public class S3BlobStoreDescriptor
         if (!newEndpoint.isEmpty() || !existingEndpoint.isEmpty()) {
           message = message + format(" on endpoint '%s'", existingEndpoint);
         }
-        throw new ValidationException(message);
+        throw new ValidationErrorsException(message);
       }
+    }
+  }
+
+  private void validateRegion(final BlobStoreConfiguration config) {
+    if (isCustomS3RegionCapabilityEnabled()) {
+      return;
+    }
+    String endpoint = config.attributes(CONFIG_KEY).get(ENDPOINT_KEY, String.class);
+    if (!StringUtils.isBlank(endpoint)) {
+      return;
+    }
+    String region = config.attributes(CONFIG_KEY).get(REGION_KEY, String.class);
+    if (StringUtils.isBlank(region) || AmazonS3Factory.DEFAULT.equals(region)) {
+      return;
+    }
+    if (!VALID_AWS_REGIONS.contains(region)) {
+      throw new ValidationErrorsException(
+          "Invalid S3 region: " + region + ". For non-AWS S3 deployments, set an endpoint URL instead.");
     }
   }
 
@@ -246,20 +273,11 @@ public class S3BlobStoreDescriptor
       URI endpointUri = new URI(endpoint);
       String host = endpointUri.getHost();
       if (host != null) {
-        SsrfValidationResult result = antiSsrfHelper.validateHostForConfiguration(host);
-        if (!result.isValid()) {
-          throw new ValidationException(
-              "S3 endpoint blocked: " + result.getErrorMessage() + ". To allow connections, set " +
-                  "nexus.proxy.allowPrivateNetworks=true to allow all private networks, or configure specific " +
-                  "hosts using nexus.proxy.privateNetworks.allowedIPs or nexus.proxy.privateNetworks.allowedDomains.");
-        }
+        antiSsrfService.validateHostWithoutCache(host);
       }
     }
-    catch (Exception e) {
-      if (e instanceof ValidationException ve) {
-        throw ve;
-      }
-      throw new ValidationException("Invalid S3 endpoint URL format: " + endpoint);
+    catch (URISyntaxException e) {
+      throw new ValidationErrorsException("Invalid S3 endpoint URL format: " + endpoint);
     }
   }
 

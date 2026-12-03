@@ -22,17 +22,16 @@ import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.crypto.CryptoHelper;
 import org.sonatype.nexus.crypto.LegacyCipherFactory;
 import org.sonatype.nexus.crypto.internal.error.CipherException;
 
 import com.google.common.base.Throwables;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -42,24 +41,24 @@ import org.springframework.stereotype.Component;
  * @deprecated
  */
 @Component
-@Singleton
 @Deprecated
 public class LegacyCipherFactoryImpl
-    extends ComponentSupport
     implements LegacyCipherFactory
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final CryptoHelper cryptoHelper;
 
-  @Inject
+  @Autowired
   public LegacyCipherFactoryImpl(final CryptoHelper cryptoHelper) {
-    this.cryptoHelper = checkNotNull(cryptoHelper);
+    this.cryptoHelper = requireNonNull(cryptoHelper);
   }
 
   @Override
   public PbeCipher create(final String password, final String salt, final String iv) throws CipherException {
-    checkNotNull(password);
-    checkNotNull(salt);
-    checkNotNull(iv);
+    requireNonNull(password);
+    requireNonNull(salt);
+    requireNonNull(iv);
     return new PbeCipherImpl(cryptoHelper, password, salt, iv);
   }
 

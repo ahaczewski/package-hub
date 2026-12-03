@@ -13,9 +13,7 @@
 package org.sonatype.nexus.api.extdirect.selfhosted.atlas;
 
 import java.util.Map;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.common.atlas.SystemInformationGenerator;
 import org.sonatype.nexus.extdirect.DirectComponent;
 import org.sonatype.nexus.extdirect.DirectComponentSupport;
@@ -26,23 +24,22 @@ import com.softwarementors.extjs.djn.config.annotations.DirectAction;
 import com.softwarementors.extjs.djn.config.annotations.DirectMethod;
 import org.apache.shiro.authz.annotation.RequiresPermissions;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import org.springframework.stereotype.Component;
 
 /**
  * System Information {@link DirectComponent}.
  */
 @Component
-@Singleton
 @DirectAction(action = "atlas_SystemInformation")
 public class SystemInformationComponent
     extends DirectComponentSupport
 {
   private final SystemInformationGenerator systemInformationGenerator;
 
-  @Inject
+  @Autowired
   public SystemInformationComponent(final SystemInformationGenerator systemInformationGenerator) {
-    this.systemInformationGenerator = checkNotNull(systemInformationGenerator);
+    this.systemInformationGenerator = requireNonNull(systemInformationGenerator);
   }
 
   /**

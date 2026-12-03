@@ -14,7 +14,6 @@ package org.sonatype.nexus.repository.content.rest.internal.resources;
 
 import java.util.List;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.common.entity.Continuation;
 import org.sonatype.nexus.repository.Format;
 import org.sonatype.nexus.repository.Repository;
@@ -24,7 +23,7 @@ import org.sonatype.nexus.repository.content.fluent.FluentComponent;
 import org.sonatype.nexus.repository.content.fluent.FluentComponents;
 import org.sonatype.nexus.repository.content.fluent.FluentContinuation;
 import org.sonatype.nexus.repository.content.fluent.internal.FluentComponentImpl;
-import org.sonatype.nexus.repository.content.maintenance.MaintenanceService;
+import org.sonatype.nexus.repository.content.maintenance.ContentDeletionService;
 import org.sonatype.nexus.repository.content.rest.ComponentsResourceExtension;
 import org.sonatype.nexus.repository.content.store.ComponentData;
 import org.sonatype.nexus.repository.rest.api.ComponentXO;
@@ -37,8 +36,10 @@ import org.sonatype.nexus.repository.upload.UploadManager;
 import com.google.common.collect.ImmutableSet;
 import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 import org.mockito.Mock;
 import org.mockito.Spy;
+import org.mockito.junit.MockitoJUnitRunner;
 
 import static java.util.stream.Collectors.toList;
 import static java.util.stream.IntStream.range;
@@ -51,8 +52,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.sonatype.nexus.repository.content.rest.internal.resources.AssetsResourceSupport.PAGE_SIZE_LIMIT;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class ComponentsResourceSupportTest
-    extends TestSupport
 {
   private static final String A_FORMAT = "A_Format";
 
@@ -85,7 +86,7 @@ public class ComponentsResourceSupportTest
   private RepositoryManagerRESTAdapter repositoryManagerRESTAdapter;
 
   @Mock
-  private MaintenanceService maintenanceService;
+  private ContentDeletionService contentDeletionService;
 
   @Mock
   private UploadManager uploadManager;
@@ -113,7 +114,7 @@ public class ComponentsResourceSupportTest
     mockContentFacet();
     mockFluentComponents();
 
-    underTest = new ComponentsResource(repositoryManagerRESTAdapter, maintenanceService, uploadManager,
+    underTest = new ComponentsResource(repositoryManagerRESTAdapter, contentDeletionService, uploadManager,
         componentXOFactory, contentAuthHelper, ImmutableSet.of(componentsResourceExtension), null);
   }
 

@@ -36,6 +36,8 @@ export default {
       FILTER_PLACEHOLDER: 'Filter by name',
       EMPTY_LIST: 'There are no repositories available',
       COPY_URL_TITLE: 'Copy URL to Clipboard',
+      URL_COPIED_MESSAGE: 'URL Copied to Clipboard',
+      URL_COPY_ERROR_MESSAGE: 'Failed to copy URL to clipboard',
       HELP: {
         TITLE: 'What is a repository?',
         TEXT: <>
@@ -91,6 +93,8 @@ export default {
       STORAGE_CAPTION: 'Storage',
       BLOB_STORE_LABEL: 'Blob Store',
       CONTENT_VALIDATION_LABEL: 'Strict Content Type Validation',
+      GLOBAL_DISTRIBUTION_LABEL: 'Global Distribution',
+      GLOBAL_DISTRIBUTION_DESCR: 'Distribute this repository through the global content delivery network',
       GROUP_CAPTION: 'Group',
       MEMBERS_LABEL: 'Member Repositories',
       SELECT_FORMAT_OPTION: 'Select a format...',
@@ -133,10 +137,18 @@ export default {
       BLOCKING_LABEL: 'Blocking',
       BLOCK_DESCR: 'Block outbound connections to the repository',
       AUTO_BLOCK_DESCR: 'Auto-block outbound connections to the repository if remote peer is detected as unreachable/unresponsive',
+      AUTO_BLOCK_STATUS_CODES_LABEL: 'Auto-block HTTP Status Codes',
+      AUTO_BLOCK_STATUS_CODES_DESCR: 'Comma-separated list of remote HTTP status codes (100-599). Only the codes listed here trigger auto-blocking; any code not listed will not auto-block, e.g. "500, 502, 429". Only applies when auto-block is enabled. Leave blank to use the format default',
+      AUTO_BLOCK_STATUS_CODES_PLACEHOLDER: 'e.g. 500, 502, 429',
+      AUTO_BLOCK_STATUS_CODES_VALIDATION_ERROR: 'Each status code must be a whole number between 100 and 599',
+      AUTO_BLOCK_STATUS_CODES_DUPLICATE_ERROR: 'Status codes must not contain duplicates',
+      SWIFT_REMOTE_URL_VALIDATION_ERROR: 'Remote storage URL for Swift repositories must be https://github.com/',
       MAX_COMP_AGE_LABEL: 'Maximum Component Age',
       MAX_COMP_AGE_SUBLABEL: 'How long (in minutes) to cache artifacts before re-checking the remote repository. Release repositories should use -1',
       MAX_META_AGE_LABEL: 'Maximum Metadata Age',
       MAX_META_AGE_SUBLABEL: 'How long (in minutes) to cache metadata before rechecking the remote repository',
+      PRESERVE_ENCODED_CHARS_LABEL: 'Preserve Encoded Characters',
+      PRESERVE_ENCODED_CHARS_SUBLABEL: 'When checked, keeps encoded characters like %2B (plus), %23 (hash), and %20 (space) in their encoded form when proxying to the remote repository. Enable when proxying to AWS S3, Cloudflare CDN, or Azure Blob Storage.',
       OPTIONS_CAPTION: 'Options',
       ROUTING_RULE_LABEL: 'Routing Rule',
       NEGATIVE_CACHE_LABEL: 'Negative Cache',
@@ -178,6 +190,10 @@ export default {
           LABEL: 'Distribution',
           SUBLABEL: 'Distribution to fetch (e.g., bionic)'
         },
+        ENFORCE_DISTRIBUTION: {
+          LABEL: 'Enforce Distribution',
+          DESCR: 'Only allow requests for the specified distribution'
+        },
         FLAT: {
           LABEL: 'Flat',
           DESCR: 'Is this repository flat?'
@@ -208,6 +224,21 @@ export default {
                 }
             }
         },
+        ALPINE: {
+            CAPTION: 'Alpine Settings',
+            SIGNING: {
+                CAPTION: 'RSA Signing',
+                KEY: {
+                    LABEL: 'Signing Key',
+                    SUBLABEL: 'RSA private key for APKINDEX signing (PEM format)',
+                    PLACEHOLDER: '-----BEGIN RSA PRIVATE KEY-----\n...\n-----END RSA PRIVATE KEY-----'
+                },
+                PASSPHRASE: {
+                    LABEL: 'Passphrase',
+                    SUBLABEL: 'Passphrase to access RSA signing key (leave empty if key has no passphrase)'
+                }
+            }
+        },
       NPM: {
         REMOVE_QUARANTINED: {
           LABEL: 'Remove Quarantined Versions',
@@ -216,11 +247,68 @@ export default {
           WARNING: 'This feature requires IQ Server Release 134 or higher'
         },
       },
+      RAW: {
+        QUERY_PARAMS: {
+          CAPTION: 'Query Parameter Forwarding',
+          SUBLABEL: 'Control how query parameters are forwarded to the upstream repository.',
+          CHECKBOX: 'Forward query parameters to upstream',
+          DESCRIPTION: 'Query parameter forwarding is disabled. All query parameters will be stripped from upstream requests.',
+          DESCRIPTION_ENABLED: 'Query parameters from client requests will be forwarded to the upstream repository. You can exclude specific parameters below.',
+          CACHING_WARNING_TITLE: 'Caching Behavior',
+          CACHING_WARNING_CONTENT: 'When query parameter forwarding is enabled, each unique combination of query parameters is cached as a separate asset. This may increase storage usage.',
+          EXAMPLES_TITLE: 'Example query parameters:',
+          EXAMPLES: [
+            'Versioning: ?version=1.2.3',
+            'Pagination: ?page=1&limit=10',
+            'Cache busting: ?v=20260313',
+            'API filters: ?format=json&include_metadata=true'
+          ],
+          USE_CASES_TITLE: 'Common use cases:',
+          USE_CASES: [
+            'Proxying REST APIs that use query parameters for filtering',
+            'VS Code extension marketplace with version parameters',
+            'CDN resources with cache-busting query strings',
+            'GitHub/GitLab release downloads with filter parameters'
+          ],
+          EXCLUSION_LABEL: 'Excluded Parameters',
+          EXCLUSION_SUBLABEL: 'Query parameters to exclude from forwarding (case-insensitive)',
+          EXCLUSION_PLACEHOLDER: 'Enter parameter name (e.g., api_key)',
+          ADD_EXCLUSION: 'Add excluded parameter',
+          REMOVE_EXCLUSION: 'Remove excluded parameter'
+        }
+      },
+      FIREWALL: {
+        CAPTION: 'Sonatype Nexus Firewall',
+        LABEL: 'Sonatype Nexus Firewall',
+        SUBLABEL: 'Requires IQ Server connection configured in Capabilities',
+        WARNING: 'Requires IQ Server connection configured in Capabilities',
+        MODE_LABEL: 'Firewall Mode',
+        MODE_DISABLED: 'Disabled',
+        MODE_AUDIT: 'Audit Only - allow components that violate policy',
+        MODE_QUARANTINE: 'Quarantine - block components that violate policy',
+        MODE_PCCS: 'PCCS - Quarantine, plus metadata filtering to help clients select a policy compliant version',
+        LAYER_DOWNLOAD_TIMEOUT_LABEL: 'Layer Download Timeout (minutes)',
+        LAYER_DOWNLOAD_TIMEOUT_SUBLABEL: 'Maximum time to wait for each container image layer to download during Firewall scanning.',
+        LAYER_DOWNLOAD_TIMEOUT_HELP: 'Default is 10 minutes. Increase this value if your network has slow proxies or antivirus scanning. Minimum: 1 minute, Maximum: 1440 minutes (24 hours).',
+        XET_DISABLED_WARNING: 'Firewall is disabled while XET is enabled. This applies to all content in the repository, including existing non-XET content. To re-enable Firewall, disable XET first, then configure Firewall manually.'
+      },
+      HUGGING_FACE_XET: {
+        XET_DISABLES_FIREWALL_WARNING: 'Enabling XET disables Firewall for this repository, including existing non-XET content. If XET is disabled later, Firewall must be re-enabled manually.'
+      },
       LEARN_MORE: 'Learn more',
       REGISTRY_API_SUPPORT_CAPTION: 'Docker Registry API Support',
       REGISTRY_API_SUPPORT_LABEL: 'Enable Docker V1 API',
       REGISTRY_API_SUPPORT_DESCR: 'Allow clients to use the V1 API to interact with this repository',
       DOCKER: {
+        ECR: {
+          CAPTION: 'AWS ECR Authentication',
+          SESSION_TOKEN: {
+            LABEL: 'AWS Session Token',
+            SUBLABEL: 'Optional. Provide only when using short-lived (STS) credentials whose Access Key ID starts with "ASIA". Leave blank for long-lived IAM access keys ("AKIA").',
+            PLACEHOLDER: 'Enter an AWS session token'
+          },
+          EXPIRY_WARNING: 'Short-lived AWS session tokens expire (typically within 12 hours) and cannot be refreshed automatically. When the token expires, ECR pulls will fail until you re-enter a fresh session token here.'
+        },
         INDEX: {
           LABEL: 'Docker Index',
           OPTIONS: {
@@ -294,14 +382,78 @@ export default {
         ADD: 'Add URL pattern',
         REMOVE: 'Remove',
       },
+      OCI: {
+        CONNECTORS: {
+          CAPTION: 'OCI Repository Connectors',
+          HELP: 'Configure how OCI clients reach this repository: path-based routing, HTTP/HTTPS connector ports, optional subdomain routing, and force-basic-auth toggle.',
+          PATH_ENABLED: {
+            LABEL: 'Path-Based Routing',
+            DESCR: 'Expose this OCI repository under /repository/<name>. Required when no dedicated connector port is configured.',
+          },
+          HTTP: {
+            LABEL: 'HTTP Connector Port',
+            SUBLABEL: 'Create an HTTP connector at the specified port. Useful behind a TLS-terminating proxy.',
+            PLACEHOLDER: 'Enter a port number',
+          },
+          HTTPS: {
+            LABEL: 'HTTPS Connector Port',
+            SUBLABEL: 'Create an HTTPS connector at the specified port. Recommended for direct OCI client connections.',
+            PLACEHOLDER: 'Enter a port number',
+          },
+          SUBDOMAIN: {
+            LABEL: 'Subdomain',
+            SUBLABEL: 'Optional subdomain prefix for this OCI repository',
+            PLACEHOLDER: 'Enter a subdomain',
+          },
+          FORCE_BASIC_AUTH: {
+            LABEL: 'Force Basic Authentication',
+            DESCR: 'Require clients to authenticate with username/password instead of an anonymous Bearer token.',
+            // NEXUS-53064 B2: surfaced as a warning banner under the checkbox so
+            // admins do not silently leave a registry open to anonymous pulls.
+            WARNING: 'Disabling Force Basic Authentication allows clients to pull images without authentication. Anonymous OCI pulls require both Global Anonymous Access and the Docker Bearer Token Realm to be enabled. Confirm this is intended before saving.',
+          },
+        },
+        COSIGN: {
+          CAPTION: 'Cosign Keyless Policy',
+          HELP: 'Reject manifests whose Sigstore Fulcio identity or issuer does not match the configured regexes. Default mode is Off (no enforcement).',
+          // NEXUS-53064 / UX P0-1: the keyless verifier is currently a no-op at
+          // both upload AND pull time, so the legacy stub message would mislead
+          // admins into believing partial enforcement was in effect.
+          // The KEYLESS option is hidden in the dropdown (see OciConnectorSettings.jsx)
+          // until a real verifier ships; this string is retained so the field
+          // can be re-enabled without copy churn.
+          KEYLESS_STUB_WARNING: 'Cosign keyless verification is not yet enforced. The configured identity and issuer regexes are recorded for future use, but signatures are not validated at upload OR pull time. Do not rely on this setting for supply-chain enforcement.',
+          ENFORCEMENT: {
+            LABEL: 'Enforcement Mode',
+            SUBLABEL: 'Off (no cosign enforcement) | Keyless (require cosign signature)',
+            OPTIONS: {
+              NONE: 'Off (no cosign enforcement)',
+              KEYLESS: 'Keyless (require cosign signature)',
+            },
+          },
+          IDENTITY_REGEX: {
+            LABEL: 'Identity Regex',
+            SUBLABEL: 'Regex matched against the cosign signing identity (e.g. mailto: subject on the Fulcio certificate)',
+            PLACEHOLDER: '^mailto:.*@example\\.com$',
+          },
+          ISSUER_REGEX: {
+            LABEL: 'Issuer Regex',
+            SUBLABEL: 'Regex matched against the OIDC issuer extension on the Fulcio certificate',
+            PLACEHOLDER: '^https://accounts\\.example\\.com$',
+          },
+        },
+      },
       REMOTE_URL_EXAMPLES: {
+        pub: ' (e.g., https://pub.dev)',
+        openvsx: ' (e.g., https://open-vsx.org)',
         docker: ' (e.g., https://registry-1.docker.io)',
         maven2: ' (e.g., https://repo1.maven.org/maven2/)',
         npm: ' (e.g., https://registry.npmjs.org)',
-        nuget: ' (e.g., https://api.nuget.org/v3/index.json)',
+        nuget: ' (e.g., https://api.nuget.org/v3/index.json (NuGet v3), https://community.chocolatey.org/api/v2/ (Chocolatey), or https://www.nuget.org/api/v2/ (NuGet v2))',
+        r: ' (e.g., https://cran.r-project.org/)',
         pypi: ' (e.g., https://pypi.org)',
         rubygems: ' (e.g., https://rubygems.org)',
-        yum: ' (e.g., http://mirror.centos.org/centos/)',
+        yum: ' (e.g., https://mirror.stream.centos.org/)',
         default: ' (e.g., https://example.com)'
       },
       NUGET: {
@@ -314,10 +466,20 @@ export default {
           LABEL: 'Metadata Query Cache Age',
           SUBLABEL: 'How long to cache query results from the proxied repository (in seconds)'
         },
-        GROUP_VERSION: {
-          LABEL: 'NuGet Type',
-          SUBLABEL: 'Restrict proxy repositories to one NuGet version',
-        }
+        SYMBOL_SERVER_URL: {
+          LABEL: 'Symbol Server URL',
+          SUBLABEL: 'Optional upstream symbol server URL for proxying symbol downloads (e.g. https://symbols.nuget.org/download/symbols).'
+        },
+        SYMSRV_ENDPOINT: {
+          LABEL: 'SymSrv Endpoint URL',
+          SUBLABEL: 'Configure your debugger to use this URL for symbol resolution.'
+        },
+        ALLOW_ANONYMOUS_SYMBOL_ACCESS: {
+          LABEL: 'Allow Anonymous Symbol Access',
+          SUBLABEL: 'Allow unauthenticated access to the symbol server (required for debugger integration)'
+        },
+        MIXED_VERSION_WARNING: (conflictingName, conflictingVersion, firstMemberName, firstMemberVersion) =>
+          `Group repositories cannot include a mix of NuGet v2 and v3 members. You cannot add ${conflictingName} (${conflictingVersion}) because the group contains ${firstMemberName} (${firstMemberVersion}).`
       },
       WRITABLE: {
         LABEL: 'Writable Repository',

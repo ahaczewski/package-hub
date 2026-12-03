@@ -12,10 +12,8 @@
  */
 package org.sonatype.nexus.repository.apt.datastore.internal.hosted;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.inject.Provider;
-import jakarta.inject.Singleton;
-
 import org.sonatype.nexus.common.upgrade.AvailabilityVersion;
 import org.sonatype.nexus.repository.Format;
 import org.sonatype.nexus.repository.RecipeSupport;
@@ -25,7 +23,7 @@ import org.sonatype.nexus.repository.apt.AptFormat;
 import org.sonatype.nexus.repository.apt.datastore.AptContentFacet;
 import org.sonatype.nexus.repository.apt.datastore.internal.data.AptKeyValueFacet;
 import org.sonatype.nexus.repository.apt.datastore.internal.hosted.metadata.AptHostedMetadataFacet;
-import org.sonatype.nexus.repository.apt.datastore.internal.hosted.metadata.AptMetadataRebuildSchedulerFacet;
+import org.sonatype.nexus.repository.apt.datastore.internal.metadata.AptMetadataRebuildSchedulerFacet;
 import org.sonatype.nexus.repository.apt.internal.AptSecurityFacet;
 import org.sonatype.nexus.repository.apt.internal.gpg.AptSigningFacet;
 import org.sonatype.nexus.repository.apt.internal.snapshot.AptSnapshotHandler;
@@ -59,84 +57,105 @@ import org.springframework.stereotype.Component;
 @AvailabilityVersion(from = "1.0")
 @Component
 @Qualifier(AptHostedRecipe.NAME)
-@Singleton
 public class AptHostedRecipe
     extends RecipeSupport
 {
   public static final String NAME = "apt-hosted";
 
-  @Inject
-  Provider<AptSecurityFacet> securityFacet;
+  private final Provider<AptSecurityFacet> securityFacet;
 
-  @Inject
-  Provider<AptSigningFacet> aptSigningFacet;
+  private final Provider<AptSigningFacet> aptSigningFacet;
 
-  @Inject
-  Provider<ConfigurableViewFacet> viewFacet;
+  private final Provider<ConfigurableViewFacet> viewFacet;
 
-  @Inject
-  Provider<AptContentFacet> aptContentFacet;
+  private final Provider<AptContentFacet> aptContentFacet;
 
-  @Inject
-  Provider<AptHostedFacet> aptHostedFacet;
+  private final Provider<AptHostedFacet> aptHostedFacet;
 
-  @Inject
-  Provider<BrowseFacet> browseFacet;
+  private final Provider<BrowseFacet> browseFacet;
 
-  @Inject
-  Provider<AptLastAssetMaintenanceFacet> maintenanceFacet;
+  private final Provider<AptLastAssetMaintenanceFacet> maintenanceFacet;
 
-  @Inject
-  Provider<AptHostedSnapshotFacet> hostedSnapshotFacet;
+  private final Provider<AptHostedSnapshotFacet> hostedSnapshotFacet;
 
-  @Inject
-  Provider<AptKeyValueFacet> aptKeyValueFacet;
+  private final Provider<AptKeyValueFacet> aptKeyValueFacet;
 
-  @Inject
-  Provider<AptHostedMetadataFacet> aptHostedMetadataFacet;
+  private final Provider<AptHostedMetadataFacet> aptHostedMetadataFacet;
 
-  @Inject
-  Provider<AptMetadataRebuildSchedulerFacet> aptMetadataRebuildSchedulerFacet;
+  private final Provider<AptMetadataRebuildSchedulerFacet> aptMetadataRebuildSchedulerFacet;
 
-  @Inject
-  TimingHandler timingHandler;
+  private final TimingHandler timingHandler;
 
-  @Inject
-  SecurityHandler securityHandler;
+  private final SecurityHandler securityHandler;
 
-  @Inject
-  ExceptionHandler exceptionHandler;
+  private final ExceptionHandler exceptionHandler;
 
-  @Inject
-  HandlerContributor handlerContributor;
+  private final HandlerContributor handlerContributor;
 
-  @Inject
-  ConditionalRequestHandler conditionalRequestHandler;
+  private final ConditionalRequestHandler conditionalRequestHandler;
 
-  @Inject
-  PartialFetchHandler partialFetchHandler;
+  private final PartialFetchHandler partialFetchHandler;
 
-  @Inject
-  ContentHeadersHandler contentHeadersHandler;
+  private final ContentHeadersHandler contentHeadersHandler;
 
-  @Inject
-  LastDownloadedHandler lastDownloadedHandler;
+  private final LastDownloadedHandler lastDownloadedHandler;
 
-  @Inject
-  AptSnapshotHandler snapshotHandler;
+  private final AptSnapshotHandler snapshotHandler;
 
-  @Inject
-  AptHostedHandler hostedHandler;
+  private final AptHostedHandler hostedHandler;
 
-  @Inject
-  Provider<SearchFacet> searchFacet;
+  private final Provider<SearchFacet> searchFacet;
 
-  @Inject
+  @Autowired
   public AptHostedRecipe(
       @Qualifier(HostedType.NAME) final Type type,
-      @Qualifier(AptFormat.NAME) final Format format)
+      @Qualifier(AptFormat.NAME) final Format format,
+      final Provider<AptSecurityFacet> securityFacet,
+      final Provider<AptSigningFacet> aptSigningFacet,
+      final Provider<ConfigurableViewFacet> viewFacet,
+      final Provider<AptContentFacet> aptContentFacet,
+      final Provider<AptHostedFacet> aptHostedFacet,
+      final Provider<BrowseFacet> browseFacet,
+      final Provider<AptLastAssetMaintenanceFacet> maintenanceFacet,
+      final Provider<AptHostedSnapshotFacet> hostedSnapshotFacet,
+      final Provider<AptKeyValueFacet> aptKeyValueFacet,
+      final Provider<AptHostedMetadataFacet> aptHostedMetadataFacet,
+      final Provider<AptMetadataRebuildSchedulerFacet> aptMetadataRebuildSchedulerFacet,
+      final TimingHandler timingHandler,
+      final SecurityHandler securityHandler,
+      final ExceptionHandler exceptionHandler,
+      final HandlerContributor handlerContributor,
+      final ConditionalRequestHandler conditionalRequestHandler,
+      final PartialFetchHandler partialFetchHandler,
+      final ContentHeadersHandler contentHeadersHandler,
+      final LastDownloadedHandler lastDownloadedHandler,
+      final AptSnapshotHandler snapshotHandler,
+      final AptHostedHandler hostedHandler,
+      final Provider<SearchFacet> searchFacet)
   {
     super(type, format);
+    this.securityFacet = securityFacet;
+    this.aptSigningFacet = aptSigningFacet;
+    this.viewFacet = viewFacet;
+    this.aptContentFacet = aptContentFacet;
+    this.aptHostedFacet = aptHostedFacet;
+    this.browseFacet = browseFacet;
+    this.maintenanceFacet = maintenanceFacet;
+    this.hostedSnapshotFacet = hostedSnapshotFacet;
+    this.aptKeyValueFacet = aptKeyValueFacet;
+    this.aptHostedMetadataFacet = aptHostedMetadataFacet;
+    this.aptMetadataRebuildSchedulerFacet = aptMetadataRebuildSchedulerFacet;
+    this.timingHandler = timingHandler;
+    this.securityHandler = securityHandler;
+    this.exceptionHandler = exceptionHandler;
+    this.handlerContributor = handlerContributor;
+    this.conditionalRequestHandler = conditionalRequestHandler;
+    this.partialFetchHandler = partialFetchHandler;
+    this.contentHeadersHandler = contentHeadersHandler;
+    this.lastDownloadedHandler = lastDownloadedHandler;
+    this.snapshotHandler = snapshotHandler;
+    this.hostedHandler = hostedHandler;
+    this.searchFacet = searchFacet;
   }
 
   @Override

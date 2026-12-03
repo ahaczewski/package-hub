@@ -13,23 +13,28 @@
 package org.sonatype.nexus.capability;
 
 import java.net.URL;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import javax.annotation.Nullable;
-import jakarta.inject.Inject;
 
-import org.sonatype.goodies.common.ComponentSupport;
-import org.sonatype.goodies.i18n.I18N;
-import org.sonatype.goodies.i18n.MessageBundle;
+import javax.annotation.Nullable;
+
+import org.sonatype.nexus.common.i18n.I18N;
+import org.sonatype.nexus.common.i18n.MessageBundle;
 import org.sonatype.nexus.capability.condition.Conditions;
+import org.sonatype.nexus.common.template.EscapeHelper;
 import org.sonatype.nexus.common.template.TemplateHelper;
 import org.sonatype.nexus.common.template.TemplateParameters;
 import org.sonatype.nexus.common.template.TemplateThrowableAdapter;
-import org.sonatype.nexus.common.text.Strings2;
 import org.sonatype.nexus.crypto.secrets.SecretsService;
-import org.sonatype.nexus.crypto.secrets.SecretsStore;
+import org.sonatype.nexus.formfields.Encrypted;
+import org.sonatype.nexus.formfields.FormField;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import static java.util.Objects.requireNonNull;
 import static com.google.common.base.Preconditions.checkState;
 
 /**
@@ -38,9 +43,10 @@ import static com.google.common.base.Preconditions.checkState;
  * @since 2.7
  */
 public abstract class CapabilitySupport<ConfigT>
-    extends ComponentSupport
     implements Capability
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private interface Messages
       extends MessageBundle
   {
@@ -54,19 +60,15 @@ public abstract class CapabilitySupport<ConfigT>
 
   private SecretsService secretsService;
 
-  private SecretsStore secretsStore;
-
   private ConfigT config;
 
   @Override
   public void init(
       final CapabilityContext context,
-      final SecretsService secretsService,
-      final SecretsStore secretsStore)
+      final SecretsService secretsService)
   {
-    this.context = checkNotNull(context);
+    this.context = requireNonNull(context);
     this.secretsService = secretsService;
-    this.secretsStore = secretsStore;
   }
 
   protected CapabilityContext context() {
@@ -76,11 +78,6 @@ public abstract class CapabilitySupport<ConfigT>
   protected SecretsService secretsService() {
     checkState(secretsService != null, "SecretsService not available");
     return secretsService;
-  }
-
-  protected SecretsStore secretsStore() {
-    checkState(secretsStore != null, "SecretsStore not available");
-    return secretsStore;
   }
 
   @Override
@@ -250,10 +247,10 @@ public abstract class CapabilitySupport<ConfigT>
 
   private Conditions conditions;
 
-  @Inject
+  @Autowired
   public void installConditionComponents(final Conditions conditions) {
     checkState(this.conditions == null);
-    this.conditions = checkNotNull(conditions);
+    this.conditions = requireNonNull(conditions);
   }
 
   protected Conditions conditions() {
@@ -267,9 +264,9 @@ public abstract class CapabilitySupport<ConfigT>
 
   private TemplateHelper templateHelper;
 
-  @Inject
+  @Autowired
   public void setTemplateHelper(final TemplateHelper templateHelper) {
-    this.templateHelper = checkNotNull(templateHelper);
+    this.templateHelper = requireNonNull(templateHelper);
   }
 
   protected String render(final String template, final TemplateParameters params) {
@@ -280,6 +277,7 @@ public abstract class CapabilitySupport<ConfigT>
       log.warn("Template not found: {}. Could not render.", template);
       return null;
     }
+    params.set("esc", new EscapeHelper());
     return templateHelper.render(url, params);
   }
 
@@ -299,8 +297,24 @@ public abstract class CapabilitySupport<ConfigT>
         .set("cause", new TemplateThrowableAdapter(cause)));
   }
 
+  /**
+   * Determines whether the named property should be masked in API responses by checking the type of the
+   * corresponding {@link FormField} declared by the capability's descriptor, rather than pattern-matching the
+   * property name. A property is considered a password if its form field implements {@link Encrypted} (e.g.
+   * {@link org.sonatype.nexus.formfields.PasswordFormField}). Fields not declared by the descriptor are treated
+   * as non-sensitive.
+   */
   @Override
   public boolean isPasswordProperty(final String propertyName) {
-    return Strings2.lower(propertyName).contains("password");
+    List<FormField> formFields = context().descriptor().formFields();
+    if (formFields == null) {
+      return false;
+    }
+    for (FormField field : formFields) {
+      if (field.getId().equals(propertyName)) {
+        return field instanceof Encrypted;
+      }
+    }
+    return false;
   }
 }

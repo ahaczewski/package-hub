@@ -21,9 +21,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.blobstore.api.Blob;
 import org.sonatype.nexus.mime.MimeSupport;
 import org.sonatype.nexus.repository.Repository;
@@ -32,7 +30,7 @@ import org.sonatype.nexus.repository.content.fluent.FluentBlobs;
 
 import com.google.common.hash.HashCode;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.blobstore.api.BlobStore.BLOB_NAME_HEADER;
 import static org.sonatype.nexus.blobstore.api.BlobStore.CONTENT_TYPE_HEADER;
 import org.springframework.stereotype.Component;
@@ -43,14 +41,13 @@ import org.springframework.stereotype.Component;
  */
 @Deprecated
 @Component
-@Singleton
 public class HardLinkHelper
 {
   private final MimeSupport mimeSupport;
 
-  @Inject
+  @Autowired
   public HardLinkHelper(final MimeSupport mimeSupport) {
-    this.mimeSupport = checkNotNull(mimeSupport);
+    this.mimeSupport = requireNonNull(mimeSupport);
   }
 
   /**
@@ -61,9 +58,9 @@ public class HardLinkHelper
       final File content,
       final HashCode hashCodeSha1) throws IOException
   {
-    checkNotNull(repository);
-    checkNotNull(content);
-    checkNotNull(hashCodeSha1);
+    requireNonNull(repository);
+    requireNonNull(content);
+    requireNonNull(hashCodeSha1);
 
     Map<String, String> headers = new HashMap<>();
     String path = content.getPath();
@@ -87,10 +84,10 @@ public class HardLinkHelper
       final HashCode hashCodeSha1,
       final String contentType) throws IOException
   {
-    checkNotNull(repository);
-    checkNotNull(content);
-    checkNotNull(hashCodeSha1);
-    checkNotNull(contentType);
+    requireNonNull(repository);
+    requireNonNull(content);
+    requireNonNull(hashCodeSha1);
+    requireNonNull(contentType);
 
     Map<String, String> headers = new HashMap<>();
     String path = content.getPath();

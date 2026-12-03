@@ -13,6 +13,7 @@
 package org.sonatype.nexus.repository.rest.api;
 
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -21,8 +22,7 @@ import java.util.function.Function;
 
 import javax.annotation.Nullable;
 
-import org.sonatype.goodies.common.Time;
-import org.sonatype.goodies.testsupport.TestSupport;
+import org.sonatype.nexus.common.time.Time;
 import org.sonatype.nexus.common.app.BaseUrlHolder;
 import org.sonatype.nexus.common.collect.NestedAttributesMap;
 import org.sonatype.nexus.common.db.DatabaseCheck;
@@ -47,12 +47,11 @@ import org.sonatype.nexus.repository.types.GroupType;
 import org.sonatype.nexus.repository.types.HostedType;
 import org.sonatype.nexus.repository.types.ProxyType;
 
-import com.google.common.collect.Maps;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.Mock;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
@@ -62,9 +61,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.sonatype.nexus.repository.config.ConfigurationConstants.COMPONENT;
 import static org.sonatype.nexus.repository.config.ConfigurationConstants.PROPRIETARY_COMPONENTS;
+import org.junit.runner.RunWith;
+import org.mockito.junit.MockitoJUnitRunner;
 
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class SimpleApiRepositoryAdapterTest
-    extends TestSupport
 {
   private static final String ROUTING_RULE_NAME = "block-the-things";
 
@@ -451,15 +452,15 @@ public class SimpleApiRepositoryAdapterTest
 
     @Override
     public NestedAttributesMap attributes(final String key) {
-      checkNotNull(key);
+      requireNonNull(key);
 
       if (attributes == null) {
-        attributes = Maps.newHashMap();
+        attributes = new HashMap<>();
       }
 
       Map<String, Object> map = attributes.get(key);
       if (map == null) {
-        map = Maps.newHashMap();
+        map = new HashMap<>();
         attributes.put(key, map);
       }
 

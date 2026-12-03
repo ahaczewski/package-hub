@@ -12,17 +12,20 @@
  */
 package org.sonatype.nexus.rapture.internal.security;
 
-import javax.servlet.ServletRequest;
-import javax.servlet.ServletResponse;
-import javax.servlet.annotation.WebFilter;
-import javax.servlet.http.Cookie;
-import javax.servlet.http.HttpServletResponse;
+import javax.annotation.Nullable;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
+import jakarta.servlet.annotation.WebFilter;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.sonatype.nexus.common.app.WebFilterPriority;
+import org.sonatype.nexus.common.event.EventManager;
 import org.sonatype.nexus.security.JwtHelper;
+import org.sonatype.nexus.security.authc.AuthRateLimiterService;
+import org.sonatype.nexus.security.authc.SsoDetector;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.apache.shiro.authc.AuthenticationToken;
 import org.apache.shiro.subject.Subject;
 import org.slf4j.Logger;
@@ -31,7 +34,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.app.FeatureFlags.JWT_ENABLED;
 
 /**
@@ -42,7 +45,6 @@ import static org.sonatype.nexus.common.app.FeatureFlags.JWT_ENABLED;
 @WebFilter(filterName = JwtAuthenticationFilter.NAME)
 @Order(WebFilterPriority.AUTHENTICATION)
 @Component
-@Singleton
 @ConditionalOnProperty(name = JWT_ENABLED, havingValue = "true")
 public class JwtAuthenticationFilter
     extends SessionAuthenticationFilter
@@ -53,9 +55,15 @@ public class JwtAuthenticationFilter
 
   private final JwtHelper jwtHelper;
 
-  @Inject
-  public JwtAuthenticationFilter(final JwtHelper jwtHelper) {
-    this.jwtHelper = checkNotNull(jwtHelper);
+  @Autowired
+  public JwtAuthenticationFilter(
+      @Nullable final AuthRateLimiterService rateLimiterService,
+      @Nullable final SsoDetector ssoDetector,
+      @Nullable final EventManager eventManager,
+      final JwtHelper jwtHelper)
+  {
+    super(rateLimiterService, ssoDetector, eventManager);
+    this.jwtHelper = requireNonNull(jwtHelper);
   }
 
   @Override

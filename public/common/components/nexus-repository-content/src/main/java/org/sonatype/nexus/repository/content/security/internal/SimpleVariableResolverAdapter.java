@@ -14,8 +14,6 @@ package org.sonatype.nexus.repository.content.security.internal;
 
 import java.util.Map;
 
-import jakarta.inject.Singleton;
-
 import org.sonatype.nexus.repository.content.fluent.FluentAsset;
 import org.sonatype.nexus.repository.content.security.AssetVariableResolverSupport;
 import org.sonatype.nexus.repository.search.AssetSearchResult;
@@ -26,13 +24,22 @@ import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Qualifier;
 
 /**
- * Simple implementation that will expose the path/format variable resolvers.
+ * Provides only 'path' and 'format' variables for content selector evaluation.
+ * This is the correct approach for all repository formats.
  *
- * @since 3.24
+ * <p>
+ * <b>Important:</b> Do NOT create format-specific VariableResolverAdapters that parse coordinates.
+ * CSEL only supports path and format variables. Coordinate-based selectors were removed in NEXUS-27129.
+ *
+ * <p>
+ * <b>Usage:</b> New formats should inject this using {@code @Qualifier("simple")}.
+ *
+ * <p>
+ * <b>Maven/NuGet Exception:</b> MavenVariableResolverAdapter and NugetVariableResolverAdapter exist
+ * only for backward compatibility with pre-2021 JEXL selectors. Do not copy this pattern.
  */
 @Component
 @Qualifier("simple")
-@Singleton
 public class SimpleVariableResolverAdapter
     extends AssetVariableResolverSupport
 {

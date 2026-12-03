@@ -14,7 +14,7 @@ package org.sonatype.nexus.rapture.internal.settings;
 
 import java.util.Map;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import org.sonatype.nexus.capability.CapabilitySupport;
 import org.sonatype.nexus.capability.Condition;
@@ -24,7 +24,7 @@ import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Rapture Settings capability.
@@ -39,9 +39,15 @@ public class SettingsCapability
 
   private final UiSettingsManager rapture;
 
-  @Inject
-  public SettingsCapability(final UiSettingsManager rapture) {
-    this.rapture = checkNotNull(rapture);
+  private final SessionTimeoutManager sessionTimeoutManager;
+
+  @Autowired
+  public SettingsCapability(
+      final UiSettingsManager rapture,
+      final SessionTimeoutManager sessionTimeoutManager)
+  {
+    this.rapture = requireNonNull(rapture);
+    this.sessionTimeoutManager = requireNonNull(sessionTimeoutManager);
   }
 
   @Override
@@ -52,6 +58,13 @@ public class SettingsCapability
   @Override
   protected void onActivate(final SettingsCapabilityConfiguration config) throws Exception {
     rapture.setSettings(config);
+    sessionTimeoutManager.updateTimeout(config.getSessionTimeout());
+  }
+
+  @Override
+  protected void onUpdate(final SettingsCapabilityConfiguration config) throws Exception {
+    super.onUpdate(config);
+    sessionTimeoutManager.updateTimeout(config.getSessionTimeout());
   }
 
   @Override

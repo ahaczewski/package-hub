@@ -17,14 +17,12 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import org.sonatype.nexus.repository.Format;
 import org.sonatype.nexus.upgrade.datastore.DatabaseMigrationStep;
 
 import static java.util.Objects.requireNonNull;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
 /**
@@ -41,13 +39,12 @@ import org.springframework.stereotype.Component;
  * @since 3.87
  */
 @Component
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class AssetBlobAddedToRepositoryMigrationStep_2_27
     implements DatabaseMigrationStep
 {
   private final List<Format> formats;
 
-  @Inject
+  @Autowired
   public AssetBlobAddedToRepositoryMigrationStep_2_27(final List<Format> formats) {
     this.formats = requireNonNull(formats);
   }
@@ -104,7 +101,7 @@ public class AssetBlobAddedToRepositoryMigrationStep_2_27
   {
     String indexName = "idx_" + format + "_asset_blob_added_to_repository";
 
-    if (!indexExists(connection, indexName)) {
+    if (!indexExists(connection, tableName, indexName)) {
       runStatement(connection, String.format(
           "CREATE INDEX IF NOT EXISTS %s ON %s (added_to_repository)",
           indexName, tableName));
@@ -118,7 +115,7 @@ public class AssetBlobAddedToRepositoryMigrationStep_2_27
   {
     String indexName = "idx_" + format + "_asset_blob_created";
 
-    if (!indexExists(connection, indexName)) {
+    if (!indexExists(connection, tableName, indexName)) {
       runStatement(connection, String.format(
           "CREATE INDEX IF NOT EXISTS %s ON %s (blob_created)",
           indexName, tableName));

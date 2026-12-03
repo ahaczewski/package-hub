@@ -20,7 +20,9 @@ import java.util.Optional;
 
 import org.sonatype.nexus.common.collect.AttributesMap;
 import org.sonatype.nexus.repository.Facet;
+import org.sonatype.nexus.repository.MissingBlobException;
 import org.sonatype.nexus.repository.apt.datastore.AptContentFacet;
+import org.sonatype.nexus.repository.apt.datastore.internal.proxy.metadata.AptProxyMetadataFacet;
 import org.sonatype.nexus.repository.apt.internal.snapshot.AptSnapshotHandler;
 import org.sonatype.nexus.repository.apt.internal.snapshot.SnapshotItem;
 import org.sonatype.nexus.repository.apt.internal.snapshot.SnapshotItem.ContentSpecifier;
@@ -28,6 +30,7 @@ import org.sonatype.nexus.repository.cache.CacheController;
 import org.sonatype.nexus.repository.cache.CacheInfo;
 import org.sonatype.nexus.repository.content.Asset;
 import org.sonatype.nexus.repository.content.facet.ContentProxyFacetSupport;
+import org.sonatype.nexus.repository.content.fluent.FluentAsset;
 import org.sonatype.nexus.repository.httpclient.HttpClientFacet;
 import org.sonatype.nexus.repository.proxy.ProxyFacet;
 import org.sonatype.nexus.repository.proxy.ProxyServiceException;
@@ -53,6 +56,7 @@ import org.springframework.stereotype.Component;
 
 import static com.google.common.base.Preconditions.checkState;
 import static org.sonatype.nexus.repository.apt.debian.Utils.isDebPackageContentType;
+import static org.sonatype.nexus.repository.apt.internal.ReleaseName.INRELEASE;
 import static org.sonatype.nexus.repository.apt.internal.ReleaseName.RELEASE;
 
 /**
@@ -72,19 +76,31 @@ public class AptProxyFacet
 
   @Override
   protected Content getCachedContent(final Context context) {
-    return facet(AptContentFacet.class).get(assetPath(context)).orElse(null);
+    return content().get(assetPath(context)).orElse(null);
   }
 
   @Override
   protected Content store(final Context context, final Content content) throws IOException {
-    if (assetPath(context).endsWith(RELEASE)) {
-      // Whenever we fetch a new release file, make sure we get the signature
-      // and package files that go along with it.
-      cacheControllerHolder.getMetadataCacheController().invalidateCache();
-      postCacheTokenEvent(getRepository(),
-          cacheControllerHolder.getMetadataCacheController().current().getCacheToken());
+    String path = assetPath(context);
+
+    // Whenever we fetch a new release file mark related metadata as stale to ensure checksums match
+    if (path.endsWith("/" + RELEASE) || path.endsWith("/" + INRELEASE)) {
+      // invalidate before storing to avoid invalidating the content we just retrieved
+      invalidateMetadataCache();
     }
-    return facet(AptContentFacet.class).put(assetPath(context), content).markAsCached(content).download();
+
+    FluentAsset asset = content().put(path, content);
+
+    // Store package metadata in KV store for .deb packages (enables O(1) metadata rebuilds)
+    if (isDebPackageContentType(path)) {
+      metadata().addPackageMetadata(asset);
+    }
+
+    return asset.download();
+  }
+
+  private AptProxyMetadataFacet metadata() {
+    return facet(AptProxyMetadataFacet.class);
   }
 
   @Override
@@ -93,10 +109,26 @@ public class AptProxyFacet
   }
 
   @Override
-  protected CacheController getCacheController(final Context context) {
+  protected String encodeUrl(final String url) {
+    // Only encode when EncodingHelper is not active (legacy mode)
+    if (getEncodingHelper() == null) {
+      return getEscapeHelper().uriSegments(url);
+    }
+    return url;
+  }
+
+  @Override
+  public CacheController getCacheController(final Context context) {
     if (isDebPackageContentType(assetPath(context))) {
       return cacheControllerHolder.getContentCacheController();
     }
+    return cacheControllerHolder.getMetadataCacheController();
+  }
+
+  /**
+   * Gets the metadata cache controller directly (for generated metadata staleness checks).
+   */
+  public CacheController getMetadataCacheController() {
     return cacheControllerHolder.getMetadataCacheController();
   }
 
@@ -121,27 +153,35 @@ public class AptProxyFacet
     HttpClient httpClient = httpClientFacet.getHttpClient();
     CacheController cacheController = cacheControllerHolder.getMetadataCacheController();
     CacheInfo cacheInfo = cacheController.current();
-    Content oldVersion = facet(AptContentFacet.class).get(spec.path).orElse(null);
+    Content oldVersion;
+    try {
+      oldVersion = content().get(spec.path).orElse(null);
+    }
+    catch (MissingBlobException e) {
+      // Treat a missing blob as a cache miss so we fetch fresh from upstream
+      log.debug("Cached blob missing for {}, fetching fresh from upstream", spec.path);
+      oldVersion = null;
+    }
 
-    URI fetchUri = proxyFacet.getRemoteUrl().resolve(spec.path);
+    String encodedPath = getEscapeHelper().uriSegments(spec.path);
+    URI fetchUri = proxyFacet.getRemoteUrl().resolve(encodedPath);
     HttpGet getRequest = buildFetchRequest(oldVersion, fetchUri);
 
     HttpResponse response = httpClient.execute(getRequest);
-    StatusLine status = response.getStatusLine();
-
-    if (status.getStatusCode() == HttpStatus.SC_OK) {
-      HttpEntity entity = response.getEntity();
-      Content fetchedContent = new Content(new HttpEntityPayload(response, entity));
-      AttributesMap contentAttrs = fetchedContent.getAttributes();
-      contentAttrs.set(Content.CONTENT_LAST_MODIFIED, getDateHeader(response, HttpHeaders.LAST_MODIFIED));
-      contentAttrs.set(Content.CONTENT_ETAG, getQuotedStringHeader(response, HttpHeaders.ETAG));
-      contentAttrs.set(CacheInfo.class, cacheInfo);
-      Content storedContent =
-          facet(AptContentFacet.class).put(spec.path, fetchedContent).markAsCached(fetchedContent).download();
-      return Optional.of(new SnapshotItem(spec, storedContent));
-    }
-
     try {
+      StatusLine status = response.getStatusLine();
+
+      if (status.getStatusCode() == HttpStatus.SC_OK) {
+        HttpEntity entity = response.getEntity();
+        Content fetchedContent = new Content(new HttpEntityPayload(response, entity));
+        AttributesMap contentAttrs = fetchedContent.getAttributes();
+        contentAttrs.set(Content.CONTENT_LAST_MODIFIED, getDateHeader(response, HttpHeaders.LAST_MODIFIED));
+        contentAttrs.set(Content.CONTENT_ETAG, getQuotedStringHeader(response, HttpHeaders.ETAG));
+        contentAttrs.set(CacheInfo.class, cacheInfo);
+        Content storedContent = content().put(spec.path, fetchedContent).download();
+        return Optional.of(new SnapshotItem(spec, storedContent));
+      }
+
       if (status.getStatusCode() == HttpStatus.SC_NOT_MODIFIED) {
         checkState(oldVersion != null, "Received 304 without conditional GET (bad server?) from %s", fetchUri);
         doIndicateVerified(oldVersion, cacheInfo, spec.path);
@@ -201,14 +241,14 @@ public class AptProxyFacet
   }
 
   protected void doIndicateVerified(final Content content, final CacheInfo cacheInfo, final String assetPath) {
-    AptContentFacet contentFacet = facet(AptContentFacet.class);
+    AptContentFacet contentFacet = content();
 
     Asset asset = content.getAttributes().get(Asset.class);
     if (asset != null) {
       contentFacet.assets().with(asset).markAsCached(cacheInfo);
       return;
     }
-    facet(AptContentFacet.class).getAsset(assetPath)
+    content().getAsset(assetPath)
         .ifPresent(a -> contentFacet.assets().with(a).markAsCached(cacheInfo));
   }
 
@@ -220,5 +260,14 @@ public class AptProxyFacet
         || HttpStatus.SC_INTERNAL_SERVER_ERROR <= status.getStatusCode()) {
       throw new ProxyServiceException(httpResponse);
     }
+  }
+
+  private AptContentFacet content() {
+    return facet(AptContentFacet.class);
+  }
+
+  @Override
+  public void invalidateMetadataCache() {
+    super.invalidateMetadataCache();
   }
 }

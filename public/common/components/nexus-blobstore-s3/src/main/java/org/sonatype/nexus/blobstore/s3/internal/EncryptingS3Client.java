@@ -33,6 +33,7 @@ import org.sonatype.nexus.common.collect.NestedAttributesMap;
 import com.codahale.metrics.MetricRegistry;
 import com.codahale.metrics.SharedMetricRegistries;
 import com.codahale.metrics.Timer;
+import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -86,11 +87,13 @@ import software.amazon.awssdk.transfer.s3.S3TransferManager;
 import software.amazon.awssdk.transfer.s3.model.CompletedUpload;
 import software.amazon.awssdk.transfer.s3.model.UploadRequest;
 
+import static java.util.Objects.requireNonNull;
 import static java.util.Optional.ofNullable;
 import static org.sonatype.nexus.blobstore.s3.S3BlobStoreConfigurationHelper.CONFIG_KEY;
 import static org.sonatype.nexus.blobstore.s3.internal.S3BlobStore.ENCRYPTION_KEY;
 import static org.sonatype.nexus.blobstore.s3.internal.S3BlobStore.ENCRYPTION_TYPE;
 import static org.sonatype.nexus.blobstore.s3.internal.S3BlobStore.FORCE_PATH_STYLE_KEY;
+import static org.sonatype.nexus.common.metrics.MetricsConstants.NEXUS_METRICS_REGISTRY_NAME;
 
 public class EncryptingS3Client
     implements AutoCloseable
@@ -117,17 +120,21 @@ public class EncryptingS3Client
 
   private final S3Presigner presigner;
 
+  private final AwsCredentialsProvider credentialsProvider;
+
   public EncryptingS3Client(
       final S3Client delegate,
-      final BlobStoreConfiguration blobStoreConfig)
+      final BlobStoreConfiguration blobStoreConfig,
+      final AwsCredentialsProvider presignerCredentialsProvider)
   {
     this.delegate = delegate;
     this.blobStoreConfig = blobStoreConfig;
-    this.presigner = createPresigner(delegate, blobStoreConfig);
+    this.credentialsProvider = requireNonNull(presignerCredentialsProvider);
+    this.presigner = createPresigner(delegate, blobStoreConfig, presignerCredentialsProvider);
 
     encrypter = getEncrypter(blobStoreConfig);
 
-    MetricRegistry registry = SharedMetricRegistries.getOrCreate("nexus");
+    MetricRegistry registry = SharedMetricRegistries.getOrCreate(NEXUS_METRICS_REGISTRY_NAME);
     getTimer = registry.timer(MetricRegistry.name(S3BlobStore.class, METRIC_NAME, "get"));
     putTimer = registry.timer(MetricRegistry.name(S3BlobStore.class, METRIC_NAME, "put"));
     copyTimer = registry.timer(MetricRegistry.name(S3BlobStore.class, METRIC_NAME, "copy"));
@@ -278,12 +285,23 @@ public class EncryptingS3Client
       final String responseHeaderFileName,
       final String contentType)
   {
+    return generatePresignedUrl(presigner, bucketName, key, preSignedUrlDuration, responseHeaderFileName, contentType);
+  }
+
+  protected static URL generatePresignedUrl(
+      final S3Presigner presigner,
+      final String bucketName,
+      final String key,
+      final Duration preSignedUrlDuration,
+      final String responseHeaderFileName,
+      final String contentType)
+  {
     GetObjectRequest.Builder requestBuilder = GetObjectRequest.builder()
-        .bucket(bucketName) // or getConfiguredBucket() if you prefer
+        .bucket(bucketName)
         .key(key);
 
     if (responseHeaderFileName != null) {
-      requestBuilder.responseContentDisposition("attachment; filename=\"%s\"".formatted(responseHeaderFileName));
+      requestBuilder.responseContentDisposition(contentDispositionAttachment(responseHeaderFileName));
     }
     if (contentType != null) {
       requestBuilder.responseContentType(contentType);
@@ -401,47 +419,131 @@ public class EncryptingS3Client
       final String key,
       final InputStream contents)
   {
+    // Properly close async resources to prevent resource leaks
+    // Both S3AsyncClient and S3TransferManager implement AutoCloseable and must be closed.
+    // credentialsProvider is a SharedS3CredentialsProvider — close() is a no-op, so closing
+    // this async client does not shut down the underlying STS client.
     final S3AsyncClient asyncClient = S3AsyncClient.builder()
-        .credentialsProvider(delegate.serviceClientConfiguration().credentialsProvider())
+        .credentialsProvider(credentialsProvider)
         .region(delegate.serviceClientConfiguration().region())
         .build();
 
-    final S3TransferManager transferManager = S3TransferManager.builder()
-        .s3Client(asyncClient)
-        .build();
+    try (asyncClient) {
+      final S3TransferManager transferManager = S3TransferManager.builder()
+          .s3Client(asyncClient)
+          .build();
 
-    final PutObjectRequest putRequest = PutObjectRequest.builder()
-        .bucket(bucket)
-        .key(key)
-        .build();
+      try (transferManager) {
+        final PutObjectRequest putRequest = PutObjectRequest.builder()
+            .bucket(bucket)
+            .key(key)
+            .build();
 
-    // https://docs.aws.amazon.com/sdk-for-java/latest/developer-guide/best-practices-s3-uploads.html
-    // Using the asynchronous API: null can be used when contentLength is not known, adding this comment
-    // because this is not stated in the JavaDocs, was a bit hard to find and the Claude Code seemed to get
-    // tripped up over this method, trying instead to pass -1L which throws an exception
-    final UploadRequest uploadRequest = UploadRequest.builder()
-        .putObjectRequest(putRequest)
-        .requestBody(AsyncRequestBody.fromInputStream(
-            contents,
-            null,
-            Executors.newSingleThreadExecutor()))
-        .build();
+        // https://docs.aws.amazon.com/sdk-for-java/latest/developer-guide/best-practices-s3-uploads.html
+        // Using the asynchronous API: null can be used when contentLength is not known, adding this comment
+        // because this is not stated in the JavaDocs, was a bit hard to find and the Claude Code seemed to get
+        // tripped up over this method, trying instead to pass -1L which throws an exception
+        final UploadRequest uploadRequest = UploadRequest.builder()
+            .putObjectRequest(putRequest)
+            .requestBody(AsyncRequestBody.fromInputStream(
+                contents,
+                null,
+                Executors.newSingleThreadExecutor()))
+            .build();
 
-    return transferManager.upload(uploadRequest)
-        .completionFuture()
-        .join();
+        return transferManager.upload(uploadRequest)
+            .completionFuture()
+            .join();
+      }
+    }
+  }
+
+  /**
+   * Builds the {@code Content-Disposition} value for pre-signed URLs.
+   *
+   * @param filename the unsanitized filename
+   * @return an {@code attachment} disposition naming the sanitized filename
+   */
+  public static String contentDispositionAttachment(final String filename) {
+    return "attachment; filename=\"%s\"".formatted(sanitizeContentDispositionFilename(filename));
+  }
+
+  /**
+   * Sanitizes a filename for safe use in the Content-Disposition header's filename parameter.
+   *
+   * Per RFC 6266 §4.3, characters that can break out of the quoted-string context must be escaped
+   * or stripped. This prevents injection of additional header parameters (e.g., a malicious filename
+   * like {@code report.pdf"; filename*=UTF-8''setup.exe} that could cause browsers to suggest
+   * a different filename than intended).
+   *
+   * AWS S3 rejects response-content-disposition values containing CRLF ({@code %0d/%0a}), so
+   * header splitting is already mitigated upstream. The residual risk is parameter injection.
+   *
+   * This implementation strips the problematic characters rather than percent-encoding because
+   * the filename parameter is a quoted-string, not a token or raw value.
+   *
+   * @param filename the unsanitized filename
+   * @return a filename safe for inclusion in a Content-Disposition quoted-string
+   */
+  private static String sanitizeContentDispositionFilename(final String filename) {
+    // Strip characters that break quoted-string parsing per RFC 2616 / RFC 6266:
+    // - " (quote) closes the quoted-string early
+    // - \ (backslash) is the escape character in quoted-strings
+    // - ; separates Content-Disposition parameters
+    // - CR/LF are stripped as defense-in-depth (though S3 already rejects them)
+    // We use replacement rather than escape for simplicity and to avoid double-encoding issues.
+    return filename.replaceAll("[\"\\\\;\r\n]", "_");
   }
 
   /*
-   * Constructing the S3Presigner involves classpath scanning by the AWS SDK to identify interceptors
+   * Constructing the S3Presigner involves classpath scanning by the AWS SDK to identify interceptors.
+   *
+   * IMPORTANT: the credentials provider passed to the presigner MUST tolerate being closed without
+   * destroying shared state. AWS SDK bug #4386 causes S3Presigner.close() to call close() on its
+   * credentials provider, which can destroy a shared STS client and cause "Connection pool shut down"
+   * errors on subsequent credential refreshes. The caller (AmazonS3Factory) is responsible for
+   * ensuring the supplied provider is safe to close — see inline comments below.
+   *
+   * See: https://github.com/aws/aws-sdk-java-v2/issues/4386
+   * "The StsClient should not be shut down as long as the credentials provider is in use"
    */
-  private static S3Presigner createPresigner(final S3Client delegate, final BlobStoreConfiguration blobStoreConfig) {
+  private static S3Presigner createPresigner(
+      final S3Client delegate,
+      final BlobStoreConfiguration blobStoreConfig,
+      final AwsCredentialsProvider credentialsProvider)
+  {
     // Create S3Presigner with the same configuration as the main S3 client
     S3Presigner.Builder presignerBuilder = S3Presigner.builder();
 
     // Copy the same configuration from the delegate S3Client
     presignerBuilder.region(delegate.serviceClientConfiguration().region());
-    presignerBuilder.credentialsProvider(delegate.serviceClientConfiguration().credentialsProvider());
+
+    // Use the supplied credentials provider for the presigner.
+    //
+    // AWS SDK bug #4386: S3Presigner.close() calls close() on its credentials provider.
+    // If that provider owns an STS client (e.g. StsAssumeRoleCredentialsProvider), closing it
+    // destroys the STS client and causes "Connection pool shut down" errors on any subsequent
+    // credential refresh — including on the S3Client if it shares the same provider instance.
+    //
+    // AmazonS3Factory ensures the provider passed here is always safe to close:
+    //
+    // 1. Explicit static keys → SharedS3CredentialsProvider(StaticCredentialsProvider)
+    // The no-op-close wrapper prevents the SDK bug from propagating. The underlying
+    // StaticCredentialsProvider is stateless so this is belt-and-braces.
+    //
+    // 2. Explicit keys + assume-role → SharedS3CredentialsProvider(StsAssumeRoleCredentialsProvider)
+    // The no-op-close wrapper prevents the SDK bug from closing the STS client that the
+    // S3Client's StsAssumeRoleCredentialsProvider (the unwrapped instance) still relies on
+    // for credential refresh. The S3Client holds the unwrapped provider directly; only the
+    // presigner sees the wrapper. Both resolve credentials through the same underlying chain.
+    //
+    // 3. No explicit keys → SharedS3CredentialsProvider singleton
+    // close() is a deliberate no-op on this singleton wrapper (see SharedS3CredentialsProvider
+    // JavaDoc). The underlying DefaultCredentialsProvider is only closed by Spring at
+    // application shutdown via destroy(). Safe for all deployments (cloud and self-hosted).
+    //
+    // See NEXUS-50503.
+    presignerBuilder.credentialsProvider(credentialsProvider);
 
     // Copy endpoint override if present
     Optional<URI> endpointOverride = delegate.serviceClientConfiguration().endpointOverride();

@@ -12,16 +12,26 @@
  */
 package org.sonatype.nexus.repository.content.store;
 
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import org.sonatype.nexus.common.event.EventManager;
 import org.sonatype.nexus.datastore.api.DataSession;
+import org.sonatype.nexus.repository.capability.GlobalRepositorySettings;
 import org.sonatype.nexus.repository.content.AssetInfo;
 import org.sonatype.nexus.repository.content.Component;
+import org.sonatype.nexus.repository.content.event.asset.AssetRestoredEvent;
 import org.sonatype.nexus.repository.content.facet.ContentFacetFinder;
 import org.sonatype.nexus.repository.content.store.example.TestAssetBlobDAO;
 import org.sonatype.nexus.repository.content.store.example.TestAssetDAO;
@@ -30,12 +40,14 @@ import org.sonatype.nexus.repository.content.store.example.TestContentRepository
 import org.sonatype.nexus.transaction.Transactional;
 import org.sonatype.nexus.transaction.UnitOfWork;
 
-import com.google.common.collect.ImmutableList;
 import org.hamcrest.Matchers;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import static java.util.Arrays.asList;
 import static java.util.Arrays.stream;
+import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.contains;
@@ -43,10 +55,14 @@ import static org.hamcrest.Matchers.emptyIterable;
 import static org.hamcrest.collection.IsEmptyCollection.empty;
 import static org.hamcrest.core.Is.is;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.sonatype.nexus.datastore.api.DataStoreManager.DEFAULT_DATASTORE_NAME;
 import static org.sonatype.nexus.repository.content.store.VersionedAssetDAOTest.browseAssets;
 import static org.sonatype.nexus.repository.content.store.VersionedAssetDAOTest.countAssets;
 
+@ExtendWith(MockitoExtension.class)
 public abstract class AssetStoreTestSupport
     extends ExampleContentTestSupport
 {
@@ -64,7 +80,9 @@ public abstract class AssetStoreTestSupport
 
   protected ComponentStore<TestComponentDAO> componentStore;
 
-  private boolean entityVersioningEnabled;
+  protected GlobalRepositorySettings globalRepositorySettings = new GlobalRepositorySettings();
+
+  protected boolean entityVersioningEnabled;
 
   protected void initialiseStores(final boolean entityVersioningEnabled) {
     this.entityVersioningEnabled = entityVersioningEnabled;
@@ -77,6 +95,7 @@ public abstract class AssetStoreTestSupport
     generateVersions(4);
 
     underTest = new AssetStore<>(sessionRule, entityVersioningEnabled, "test", TestAssetDAO.class);
+    underTest.setGlobalRepositorySettings(globalRepositorySettings);
     componentStore = new ComponentStore<>(sessionRule, entityVersioningEnabled, "test", TestComponentDAO.class);
     underTest.setDependencies(contentFacetFinder, eventManager);
     componentStore.setDependencies(contentFacetFinder, eventManager);
@@ -177,6 +196,20 @@ public abstract class AssetStoreTestSupport
     });
   }
 
+  protected void testUndoTrashAsset_liveAsset_returnsZeroAndFiresNoRestoredEvent() {
+    // NEXUS-55233: undoTrashAsset only clears rows whose deleted_on IS NOT NULL. A never-trashed (live) asset --
+    // the shape a lost restore/purge race leaves behind once the purge won -- updates 0 rows, so the guarded
+    // restore must return 0 and must NOT post an AssetRestoredEvent for a row it never actually restored.
+    AssetData asset = generateAsset(repositoryId, "/live.jar");
+    inTx(() -> {
+      underTest.createAsset(asset);
+      int restored = underTest.undoTrashAsset(asset);
+      assertThat(restored, Matchers.is(0));
+    });
+
+    verify(eventManager, never()).post(any(AssetRestoredEvent.class));
+  }
+
   protected void testBrowseUpdatedAssetsDifferentDates() {
     OffsetDateTime time = OffsetDateTime.now();
     AssetData asset1 = generateAsset(repositoryId, "/asset1/asset1.jar");
@@ -201,13 +234,13 @@ public abstract class AssetStoreTestSupport
     assetBlob6.setAddedToRepository(time.plusSeconds(5));
 
     inTx(() -> {
-      Collection<AssetInfo> assets = underTest.findUpdatedAssets(repositoryId, null, ImmutableList.of(), null, null, 2);
+      Collection<AssetInfo> assets = underTest.findUpdatedAssets(repositoryId, null, List.of(), null, null, 2);
       assertThat(assets, is(empty()));
 
       assetBlobStore.createAssetBlob(assetBlob1);
       asset1.setAssetBlob(assetBlob1);
       underTest.createAsset(asset1);
-      assets = underTest.findUpdatedAssets(repositoryId, null, ImmutableList.of(), null, null, 2);
+      assets = underTest.findUpdatedAssets(repositoryId, null, List.of(), null, null, 2);
       assertThat(assets.size(), is(1));
 
       assetBlobStore.createAssetBlob(assetBlob2);
@@ -218,7 +251,7 @@ public abstract class AssetStoreTestSupport
       asset3.setAssetBlob(assetBlob3);
       underTest.createAsset(asset3);
 
-      assets = underTest.findUpdatedAssets(repositoryId, null, ImmutableList.of(), null, null, 2);
+      assets = underTest.findUpdatedAssets(repositoryId, null, List.of(), null, null, 2);
       assertThat(assets.size(), is(2));
 
       assetBlobStore.createAssetBlob(assetBlob4);
@@ -233,13 +266,13 @@ public abstract class AssetStoreTestSupport
       asset6.setAssetBlob(assetBlob6);
       underTest.createAsset(asset6);
 
-      assets = underTest.findUpdatedAssets(repositoryId, null, ImmutableList.of("asset5"), null, null, 100);
+      assets = underTest.findUpdatedAssets(repositoryId, null, List.of("asset5"), null, null, 100);
       assertThat(assets.size(), is(1));
 
-      assets = underTest.findUpdatedAssets(repositoryId, null, ImmutableList.of("asset4", "asset5"), null, null, 100);
+      assets = underTest.findUpdatedAssets(repositoryId, null, List.of("asset4", "asset5"), null, null, 100);
       assertThat(assets.size(), is(2));
 
-      assets = underTest.findUpdatedAssets(repositoryId, null, ImmutableList.of("/asset.?/a.*.jar"), null, null, 100);
+      assets = underTest.findUpdatedAssets(repositoryId, null, List.of("/asset.?/a.*.jar"), null, null, 100);
       assertThat(assets.size(), is(6));
     });
   }
@@ -273,19 +306,19 @@ public abstract class AssetStoreTestSupport
       assetBlobStore.createAssetBlob(assetBlob2);
       asset2.setAssetBlob(assetBlob2);
       underTest.createAsset(asset2);
-      Collection<AssetInfo> assets = underTest.findUpdatedAssets(repositoryId, null, ImmutableList.of(), null, null, 2);
+      Collection<AssetInfo> assets = underTest.findUpdatedAssets(repositoryId, null, List.of(), null, null, 2);
       assertThat(assets.size(), is(2));
 
       assetBlobStore.createAssetBlob(assetBlob3);
       asset3.setAssetBlob(assetBlob3);
       underTest.createAsset(asset3);
-      assets = underTest.findUpdatedAssets(repositoryId, null, ImmutableList.of(), null, null, 2);
+      assets = underTest.findUpdatedAssets(repositoryId, null, List.of(), null, null, 2);
       assertThat(assets.size(), is(3));
 
       assetBlobStore.createAssetBlob(assetBlob4);
       asset4.setAssetBlob(assetBlob4);
       underTest.createAsset(asset4);
-      assets = underTest.findUpdatedAssets(repositoryId, null, ImmutableList.of(), null, null, 2);
+      assets = underTest.findUpdatedAssets(repositoryId, null, List.of(), null, null, 2);
       assertThat(assets.size(), is(4));
     });
   }
@@ -324,17 +357,17 @@ public abstract class AssetStoreTestSupport
         ComponentDAO componentDao = session.access(TestComponentDAO.class);
         AssetDAO assetDao = session.access(TestAssetDAO.class);
 
-        assertTrue(assetDao.readPath(repositoryId, asset1.path()).isPresent());
-        assertTrue(assetDao.readPath(repositoryId, asset2.path()).isPresent());
-        assertTrue(assetDao.readPath(repositoryId, asset3.path()).isPresent());
+        assertTrue(assetDao.readPath(repositoryId, asset1.path(), true).isPresent());
+        assertTrue(assetDao.readPath(repositoryId, asset2.path(), true).isPresent());
+        assertTrue(assetDao.readPath(repositoryId, asset3.path(), true).isPresent());
 
         Optional<Component> component = componentDao.readCoordinate(repositoryId,
-            component1.namespace(), component1.name(), component1.version());
+            component1.namespace(), component1.name(), component1.version(), true);
         assertTrue(component.isPresent());
         assertEntityVersion(component.get(), entityVersioningEnabled ? 2 : null);
 
         component = componentDao.readCoordinate(repositoryId,
-            component2.namespace(), component2.name(), component2.version());
+            component2.namespace(), component2.name(), component2.version(), true);
         assertTrue(component.isPresent());
         assertEntityVersion(component.get(), entityVersioningEnabled ? 3 : null);
 
@@ -347,12 +380,12 @@ public abstract class AssetStoreTestSupport
       try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
         ComponentDAO componentDao = session.access(TestComponentDAO.class);
         Optional<Component> component = componentDao.readCoordinate(repositoryId,
-            component2.namespace(), component2.name(), component2.version());
+            component2.namespace(), component2.name(), component2.version(), true);
         assertTrue(component.isPresent());
         assertEntityVersion(component.get(), entityVersioningEnabled ? 4 : null);
 
         component = componentDao.readCoordinate(repositoryId,
-            component1.namespace(), component1.name(), component1.version());
+            component1.namespace(), component1.name(), component1.version(), true);
         assertTrue(component.isPresent());
         assertEntityVersion(component.get(), entityVersioningEnabled ? 2 : null);
       }
@@ -374,12 +407,96 @@ public abstract class AssetStoreTestSupport
   }
 
   private void assertEntityVersion(final Integer componentId, final Integer entityVersion) {
-    Optional<Component> dbComponent = componentStore.dao().readComponent(componentId);
+    Optional<Component> dbComponent = componentStore.dao().readComponent(componentId, true);
     assertThat(dbComponent.isPresent(), Matchers.is(true));
     assertThat(dbComponent.get().entityVersion(), is(entityVersion));
   }
 
   private static void assertEntityVersion(final Component component, final Integer expectedEntityVersion) {
     assertThat(component.entityVersion(), Matchers.is(expectedEntityVersion));
+  }
+
+  protected void testMarkAsDownloadedReturnsTrueWhenRowUpdated() {
+    // GIVEN — fresh asset, never downloaded
+    AssetData asset = generateAsset(repositoryId, "/store-throttle-1");
+    globalRepositorySettings.setLastDownloadedInterval(Duration.ofHours(12));
+
+    inTx(() -> {
+      TestAssetDAO dao = underTest.dao();
+      dao.createAsset(asset, entityVersioningEnabled);
+
+      // WHEN
+      boolean updated = underTest.markAsDownloaded(asset);
+
+      // THEN
+      assertThat(updated, is(true));
+    });
+  }
+
+  protected void testMarkAsDownloadedReturnsFalseWhenThrottled() {
+    // GIVEN — asset just downloaded
+    AssetData asset = generateAsset(repositoryId, "/store-throttle-2");
+    globalRepositorySettings.setLastDownloadedInterval(Duration.ofHours(12));
+
+    inTx(() -> {
+      TestAssetDAO dao = underTest.dao();
+      dao.createAsset(asset, entityVersioningEnabled);
+
+      underTest.markAsDownloaded(asset); // first call — sets last_downloaded
+
+      // WHEN — second call within the interval
+      boolean updated = underTest.markAsDownloaded(asset);
+
+      // THEN
+      assertThat(updated, is(false));
+    });
+  }
+
+  protected void testConcurrentMarkAsDownloadedOnlyOneSucceeds() throws Exception {
+    // GIVEN — fresh asset, never downloaded; 12h interval
+    AssetData asset = generateAsset(repositoryId, "/concurrency-test");
+    try (DataSession<?> session = sessionRule.openSession(DEFAULT_DATASTORE_NAME)) {
+      TestAssetDAO dao = session.access(TestAssetDAO.class);
+      dao.createAsset(asset, entityVersioningEnabled);
+      session.getTransaction().commit();
+    }
+    globalRepositorySettings.setLastDownloadedInterval(Duration.ofHours(12));
+
+    // WHEN — 10 threads race to mark the same asset
+    int threads = 10;
+    ExecutorService executor = Executors.newFixedThreadPool(threads);
+    CountDownLatch ready = new CountDownLatch(threads);
+    CountDownLatch start = new CountDownLatch(1);
+    AtomicInteger successCount = new AtomicInteger();
+    List<Future<?>> futures = new ArrayList<>();
+
+    for (int i = 0; i < threads; i++) {
+      futures.add(executor.submit(() -> {
+        ready.countDown();
+        start.await();
+        UnitOfWork.begin(() -> sessionRule.openSession(DEFAULT_DATASTORE_NAME));
+        try {
+          Transactional.operation.run(() -> {
+            if (underTest.markAsDownloaded(asset)) {
+              successCount.incrementAndGet();
+            }
+          });
+        }
+        finally {
+          UnitOfWork.end();
+        }
+        return null;
+      }));
+    }
+
+    ready.await();
+    start.countDown();
+    for (Future<?> f : futures) {
+      f.get(30, SECONDS);
+    }
+    executor.shutdown();
+
+    // THEN — exactly one winner
+    assertThat(successCount.get(), is(1));
   }
 }

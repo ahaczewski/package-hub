@@ -18,7 +18,6 @@ import java.util.HashMap;
 import java.util.Map;
 import javax.sql.DataSource;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.common.stateguard.InvalidStateException;
 import org.sonatype.nexus.datastore.api.DataAccess;
 import org.sonatype.nexus.datastore.api.DataSession;
@@ -45,7 +44,6 @@ import static org.mockito.Mockito.verify;
  * {@link DataStoreSupport} tests.
  */
 public class DataStoreSupportTest
-    extends TestSupport
 {
   @Rule
   public final RestoreSystemProperties restoreSystemProperties = new RestoreSystemProperties();
@@ -81,21 +79,6 @@ public class DataStoreSupportTest
     @Override
     protected void doStart(final String storeName, final Map<String, String> attributes) throws Exception {
       // do nothing
-    }
-
-    @Override
-    public void freeze() {
-      // do nothing
-    }
-
-    @Override
-    public void unfreeze() {
-      // do nothing
-    }
-
-    @Override
-    public boolean isFrozen() {
-      return false;
     }
 
     @Override

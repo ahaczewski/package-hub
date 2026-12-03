@@ -12,7 +12,8 @@
  */
 package org.sonatype.nexus.repository.config;
 
-import org.sonatype.goodies.testsupport.TestSupport;
+import jakarta.validation.ConstraintValidatorContext;
+
 import org.sonatype.nexus.repository.manager.RepositoryManager;
 
 import org.junit.Test;
@@ -21,18 +22,28 @@ import org.mockito.Mock;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
+import org.junit.runner.RunWith;
+import org.mockito.junit.MockitoJUnitRunner;
 
 /**
  * Tests validity of Repository "foo"s validated by {@link UniqueRepositoryNameValidator}
- *
- * @since 3.0
  */
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class UniqueRepositoryNameValidatorTest
-    extends TestSupport
 {
   @Mock
   private RepositoryManager repositoryManager;
+
+  @Mock
+  private ConfigurationStore configurationStore;
+
+  @Mock
+  private ConstraintValidatorContext context;
+
+  @Mock
+  private ConstraintValidatorContext.ConstraintViolationBuilder violationBuilder;
 
   @InjectMocks
   private UniqueRepositoryNameValidator validator;
@@ -46,5 +57,37 @@ public class UniqueRepositoryNameValidatorTest
 
     assertFalse(validator.isValid("foo", null));
     assertTrue(validator.isValid("foo", null));
+  }
+
+  /*
+   * Name is invalid when a trashed repository exists whose name matches ignoring case, because
+   * repository names are unique case-insensitively and the trashed repository could still be restored.
+   */
+  @Test
+  public void testInvalidWhenTrashedRepositoryExistsIgnoringCase() {
+    when(repositoryManager.exists("Foo")).thenReturn(false);
+    when(configurationStore.existsDeletedByNameCaseInsensitive("Foo")).thenReturn(true);
+    when(context.buildConstraintViolationWithTemplate(anyString())).thenReturn(violationBuilder);
+
+    assertFalse(validator.isValid("Foo", context));
+  }
+
+  /*
+   * Name is valid when neither a live repository nor a trashed repository (ignoring case) exists.
+   */
+  @Test
+  public void testValidWhenNoLiveOrTrashedRepositoryExists() {
+    when(repositoryManager.exists("Foo")).thenReturn(false);
+    when(configurationStore.existsDeletedByNameCaseInsensitive("Foo")).thenReturn(false);
+
+    assertTrue(validator.isValid("Foo", null));
+  }
+
+  /*
+   * Null name is considered valid (other constraints such as @NotEmpty handle the null/empty case)
+   */
+  @Test
+  public void testIsValid_nullName() {
+    assertTrue(validator.isValid(null, null));
   }
 }

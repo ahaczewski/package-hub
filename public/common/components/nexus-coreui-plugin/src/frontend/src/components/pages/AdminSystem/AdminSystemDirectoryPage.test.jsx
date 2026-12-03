@@ -17,7 +17,7 @@ import givenExtJSState from '../../../testUtils/givenExtJSState';
 import givenPermissions from '../../../testUtils/givenPermissions';
 import { Permissions } from '@sonatype/nexus-ui-plugin';
 import UIStrings from '../../../constants/UIStrings';
-import { runLinkNotVisibleTest, runLinkVisiblityTest } from '../../../testUtils/directoryPageTestUtils';
+import { runLinkNotVisibleTest, runLinkVisiblityTest, runDirectoryPage404Test } from '../../../testUtils/directoryPageTestUtils';
 import { ROUTE_NAMES } from '../../../routerConfig/routeNames/routeNames';
 import {screen} from "@testing-library/react";
 import {renderComponentRoute} from "../../../testUtils/renderUtils";
@@ -33,6 +33,12 @@ describe('AdminSystemDirectoryPage', () => {
     givenExtJSState(defaultExtState());
   });
 
+  it('redirects to 404 when user has no permissions for any child routes', async () => {
+    givenPermissions({});
+
+    await runDirectoryPage404Test(ROUTE_NAMES.ADMIN.SYSTEM.DIRECTORY);
+  });
+
   describe('API Link', () => {
     it('shows given permissions', async () => {
       givenPermissions({ [Permissions.SETTINGS.READ]: true });
@@ -40,7 +46,10 @@ describe('AdminSystemDirectoryPage', () => {
     });
 
     it('does not show without permissions', async () => {
-      givenPermissions({ [Permissions.SETTINGS.READ]: false });
+      givenPermissions({
+        [Permissions.SETTINGS.READ]: false,
+        [Permissions.TASKS.READ]: true  // Grant at least one permission so page renders
+      });
       await runLinkNotVisibleTestForSystemPage(UIStrings.API.MENU);
     });
   });
@@ -51,17 +60,20 @@ describe('AdminSystemDirectoryPage', () => {
 
       await renderComponentRoute(ROUTE_NAMES.ADMIN.SYSTEM.DIRECTORY);
 
-      const extJsLink = screen.getAllByRole('link', { name: 'Capabilities' })[0];
+      const extJsLink = screen.getAllByRole('link', { name: /^Capabilities\b/ })[0];
       expect(extJsLink).toBeVisible();
       expect(extJsLink.href).toContain('/#admin/system/capabilities-extjs');
 
-      const reactLink = screen.getAllByRole('link', { name: 'Capabilities' })[1];
+      const reactLink = screen.getAllByRole('link', { name: /^Capabilities\b/ })[1];
       expect(reactLink).toBeVisible();
       expect(reactLink.href).toContain('/#admin/system/capabilities');
     });
 
     it('does not render any link when user does not have permissions', async () => {
-      givenPermissions({ ['nexus:capabilities:read']: false });
+      givenPermissions({
+        ['nexus:capabilities:read']: false,
+        [Permissions.TASKS.READ]: true  // Grant at least one permission so page renders
+      });
       await runLinkNotVisibleTestForSystemPage(UIStrings.CAPABILITIES.MENU);
     })
 
@@ -75,12 +87,13 @@ describe('AdminSystemDirectoryPage', () => {
 
       await renderComponentRoute(ROUTE_NAMES.ADMIN.SYSTEM.DIRECTORY);
 
-      const links = screen.getAllByRole('link', { name: 'Capabilities' });
-      expect(links).toHaveLength(1);
-
-      const extJsLink = links[0];
-      expect(extJsLink).toBeVisible();
-      expect(extJsLink.href).toContain('/#admin/system/capabilities-extjs');
+      const links = screen.getAllByRole('link', { name: /^Capabilities\b/ });
+      // Expect nav sidebar link + content list link (both extjs since react is disabled)
+      expect(links).toHaveLength(2);
+      links.forEach(link => {
+        expect(link).toBeVisible();
+        expect(link.href).toContain('/#admin/system/capabilities-extjs');
+      });
     });
 
     it('does not render ExtJs link when ExtJs feature flag is disabled', async () => {
@@ -93,16 +106,21 @@ describe('AdminSystemDirectoryPage', () => {
 
       await renderComponentRoute(ROUTE_NAMES.ADMIN.SYSTEM.DIRECTORY);
 
-      const links = screen.getAllByRole('link', { name: 'Capabilities' });
-      expect(links).toHaveLength(1);
-
-      const reactLink = links[0];
-      expect(reactLink).toBeVisible();
-      expect(reactLink.href).toContain('/#admin/system/capabilities');
+      const links = screen.getAllByRole('link', { name: /^Capabilities\b/ });
+      // Expect nav sidebar link + content list link (both react since extjs is disabled)
+      expect(links).toHaveLength(2);
+      links.forEach(link => {
+        expect(link).toBeVisible();
+        expect(link.href).toContain('/#admin/system/capabilities');
+        expect(link.href).not.toContain('capabilities-extjs');
+      });
     });
 
     it('does not render any link when both ExtJs and React feature flag is disabled', async () => {
-      givenPermissions({ ['nexus:capabilities:read']: true });
+      givenPermissions({
+        ['nexus:capabilities:read']: true,
+        [Permissions.TASKS.READ]: true  // Grant at least one permission so page renders
+      });
       givenExtJSState({
         ...defaultExtState(),
         'nexus.extjs.capabilities.enabled': false,
@@ -119,7 +137,10 @@ describe('AdminSystemDirectoryPage', () => {
     });
 
     it('does not show without permissions', async () => {
-      givenPermissions({ [Permissions.SETTINGS.READ]: false });
+      givenPermissions({
+        [Permissions.SETTINGS.READ]: false,
+        [Permissions.TASKS.READ]: true  // Grant at least one permission so page renders
+      });
       await runLinkNotVisibleTestForSystemPage(UIStrings.EMAIL_SERVER.MENU);
     });
   });
@@ -131,7 +152,10 @@ describe('AdminSystemDirectoryPage', () => {
     });
 
     it('does not show without permissions', async () => {
-      givenPermissions({ [Permissions.SETTINGS.READ]: false });
+      givenPermissions({
+        [Permissions.SETTINGS.READ]: false,
+        [Permissions.TASKS.READ]: true  // Grant at least one permission so page renders
+      });
       await runLinkNotVisibleTestForSystemPage(UIStrings.HTTP.MENU);
     });
   });
@@ -143,7 +167,10 @@ describe('AdminSystemDirectoryPage', () => {
     });
 
     it('does not show without permissions', async () => {
-      givenPermissions({ [Permissions.LICENSING.READ]: false });
+      givenPermissions({
+        [Permissions.LICENSING.READ]: false,
+        [Permissions.TASKS.READ]: true  // Grant at least one permission so page renders
+      });
       await runLinkNotVisibleTestForSystemPage(UIStrings.LICENSING.MENU);
     });
   });
@@ -155,7 +182,10 @@ describe('AdminSystemDirectoryPage', () => {
     });
 
     it('does not show without permissions', async () => {
-      givenPermissions({ [Permissions.ADMIN]: false });
+      givenPermissions({
+        [Permissions.ADMIN]: false,
+        [Permissions.TASKS.READ]: true  // Grant at least one permission so page renders
+      });
       await runLinkNotVisibleTestForSystemPage(UIStrings.NODES.MENU);
     });
   });
@@ -167,28 +197,11 @@ describe('AdminSystemDirectoryPage', () => {
     });
 
     it('does not show without permissions', async () => {
-      givenPermissions({ [Permissions.TASKS.READ]: false });
+      givenPermissions({
+        [Permissions.TASKS.READ]: false,
+        [Permissions.SETTINGS.READ]: true  // Grant at least one permission so page renders
+      });
       await runLinkNotVisibleTestForSystemPage(UIStrings.TASKS.MENU);
-    });
-  });
-
-  describe('Upgrade Link', () => {
-    beforeEach(() => {
-      givenExtJSState({
-        ...defaultExtState(),
-        capabilityActiveTypes: ['migration'],
-        capabilityCreatedTypes: ['migration']
-      })
-    });
-
-    it('shows given permissions', async () => {
-      givenPermissions({ [Permissions.MIGRATION.READ]: true });
-      await runLinkVisiblityTestForSystemPage(UIStrings.UPGRADE.MENU);
-    });
-
-    it('does not show without permissions', async () => {
-      givenPermissions({ [Permissions.MIGRATION.READ]: false });
-      await runLinkNotVisibleTestForSystemPage(UIStrings.UPGRADE.MENU);
     });
   });
 

@@ -12,15 +12,13 @@
  */
 package org.sonatype.nexus.api.rest.selfhosted.lifecycle;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import javax.ws.rs.Consumes;
-import javax.ws.rs.GET;
-import javax.ws.rs.PUT;
-import javax.ws.rs.Path;
-import javax.ws.rs.Produces;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.PUT;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.common.app.ManagedLifecycle.Phase;
 import org.sonatype.nexus.common.app.ManagedLifecycleManager;
 import org.sonatype.nexus.rest.Resource;
@@ -28,10 +26,12 @@ import org.sonatype.nexus.rest.WebApplicationMessageException;
 
 import org.apache.shiro.authz.annotation.RequiresAuthentication;
 import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
-import static javax.ws.rs.core.MediaType.TEXT_PLAIN;
-import static javax.ws.rs.core.Response.Status.INTERNAL_SERVER_ERROR;
+import static java.util.Objects.requireNonNull;
+import static jakarta.ws.rs.core.MediaType.TEXT_PLAIN;
+import static jakarta.ws.rs.core.Response.Status.INTERNAL_SERVER_ERROR;
 import static org.sonatype.nexus.rest.APIConstants.V1_API_PREFIX;
 import org.springframework.stereotype.Component;
 
@@ -42,18 +42,18 @@ import org.springframework.stereotype.Component;
  */
 @Path(ManagedLifecycleResource.RESOURCE_URI)
 @Component
-@Singleton
 public class ManagedLifecycleResource
-    extends ComponentSupport
     implements Resource, ManagedLifecycleResourceDoc
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   public static final String RESOURCE_URI = V1_API_PREFIX + "/lifecycle";
 
   private final ManagedLifecycleManager lifecycleManager;
 
-  @Inject
+  @Autowired
   public ManagedLifecycleResource(final ManagedLifecycleManager lifecycleManager) {
-    this.lifecycleManager = checkNotNull(lifecycleManager);
+    this.lifecycleManager = requireNonNull(lifecycleManager);
   }
 
   @GET

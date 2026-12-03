@@ -14,19 +14,18 @@ package org.sonatype.nexus.blobstore.metrics.reconcile;
 
 import java.sql.Connection;
 
-import org.sonatype.goodies.testsupport.Test5Support;
 import org.sonatype.nexus.blobstore.api.metrics.BlobStoreMetricsEntity;
 import org.sonatype.nexus.repository.content.blobstore.metrics.BlobStoreMetricsDAO;
 import org.sonatype.nexus.scheduling.TaskConfiguration;
 import org.sonatype.nexus.scheduling.UpgradeTaskScheduler;
 import org.sonatype.nexus.testdb.DataSessionConfiguration;
-import org.sonatype.nexus.testdb.DatabaseExtension;
+import org.sonatype.nexus.testdb.DatabaseTest;
 import org.sonatype.nexus.testdb.TestDataSessionSupplier;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -36,9 +35,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.sonatype.nexus.datastore.api.DataStoreManager.DEFAULT_DATASTORE_NAME;
 
-@ExtendWith(DatabaseExtension.class)
+@ExtendWith(MockitoExtension.class)
 class ScheduleRecalculateForNegativeMetricsMigrationStepTest
-    extends Test5Support
+
 {
   @DataSessionConfiguration(daos = {})
   TestDataSessionSupplier dataSessionSupplier;
@@ -49,7 +48,7 @@ class ScheduleRecalculateForNegativeMetricsMigrationStepTest
   @InjectMocks
   private ScheduleRecalculateForNegativeMetricsMigrationStep underTest;
 
-  @Test
+  @DatabaseTest
   void testMigrate_withMultipleNegativeMetrics() throws Exception {
     createTable();
     createMetricsRecord("blob-store-1", -1000L, 100L);
@@ -77,7 +76,7 @@ class ScheduleRecalculateForNegativeMetricsMigrationStepTest
     verify(upgradeTaskScheduler).schedule(taskConfiguration3);
   }
 
-  @Test
+  @DatabaseTest
   void testMigrate_noTable() throws Exception {
     try (Connection connection = dataSessionSupplier.openConnection(DEFAULT_DATASTORE_NAME)) {
       underTest.migrate(connection);
@@ -85,7 +84,7 @@ class ScheduleRecalculateForNegativeMetricsMigrationStepTest
     verifyNoInteractions(upgradeTaskScheduler);
   }
 
-  @Test
+  @DatabaseTest
   void testMigrate_emptyTable() throws Exception {
     createTable();
 

@@ -13,15 +13,17 @@
 import React from 'react';
 import { NxH3, NxPageSidebar } from '@sonatype/react-shared-components';
 import {
+  ExtJS,
   LeftNavigationMenuItem,
   LeftNavigationMenuCollapsibleItem,
-  LeftNavigationMenuCollapsibleChildItem
+  LeftNavigationMenuCollapsibleChildItem,
+  isExtjsCapabilitiesEnabled,
+  isReactCapabilitiesEnabled
 } from '@sonatype/nexus-ui-plugin';
 
 import './SettingsPageLayout.scss';
 import { ROUTE_NAMES } from '../../../routerConfig/routeNames/routeNames';
 import UIStrings from '../../../constants/UIStrings';
-import { isExtjsCapabilitiesEnabled, isReactCapabilitiesEnabled } from '@sonatype/nexus-ui-plugin';
 
 export default function SettingsSidebar() {
   const ADMIN = ROUTE_NAMES.ADMIN;
@@ -77,6 +79,11 @@ export default function SettingsSidebar() {
           text={UIStrings.ROUTING_RULES.MENU.text}
           params={{ itemId: null }}
           data-analytics-id="nxrm-global-secondary-navbar-repository-routingrules"
+        />
+        <LeftNavigationMenuCollapsibleChildItem
+          name={ADMIN.REPOSITORY.GLOBAL_DISTRIBUTION.ROOT}
+          text="Global Distribution"
+          data-analytics-id="nxrm-global-secondary-navbar-repository-global-distribution"
         />
       </LeftNavigationMenuCollapsibleItem>
 
@@ -149,6 +156,11 @@ export default function SettingsSidebar() {
           text={UIStrings.USER_TOKEN_CONFIGURATION.MENU.text}
           data-analytics-id="nxrm-global-secondary-navbar-security-usertoken"
         />
+        <LeftNavigationMenuCollapsibleChildItem
+          name={ADMIN.SECURITY.SERVICE_ACCOUNT_TOKENS.ROOT}
+          text={UIStrings.SERVICE_ACCOUNT_TOKENS.MENU.text}
+          data-analytics-id="nxrm-global-secondary-navbar-security-serviceaccounttokens"
+        />
       </LeftNavigationMenuCollapsibleItem>
 
       {/* === Support -- Collapsible Menu === */}
@@ -169,6 +181,12 @@ export default function SettingsSidebar() {
           text={UIStrings.LOGS.MENU.text}
           params={{ itemId: null }}
           data-analytics-id="nxrm-global-secondary-navbar-support-logs"
+        />
+        <LeftNavigationMenuCollapsibleChildItem
+          name={ADMIN.SUPPORT.RECOVERY.ROOT}
+          text={UIStrings.RECOVERY_MODE.MENU.text}
+          params={{ itemId: null }}
+          data-analytics-id="nxrm-global-secondary-navbar-support-recovery"
         />
         <LeftNavigationMenuCollapsibleChildItem
           name={ADMIN.SUPPORT.STATUS.ROOT}
@@ -199,11 +217,6 @@ export default function SettingsSidebar() {
         text={UIStrings.ADMIN_SYSTEM_DIRECTORY.MENU.text}
         data-analytics-id="nxrm-global-secondary-navbar-system"
       >
-        <LeftNavigationMenuCollapsibleChildItem
-          name={ADMIN.SYSTEM.API.ROOT}
-          text={UIStrings.API.MENU.text}
-          data-analytics-id="nxrm-global-secondary-navbar-system-api"
-        />
         {isExtjsCapabilitiesEnabled() &&
           <LeftNavigationMenuCollapsibleChildItem
             name={ADMIN.SYSTEM.CAPABILITIES_EXTJS.ROOT}
@@ -218,6 +231,18 @@ export default function SettingsSidebar() {
             text={UIStrings.CAPABILITIES.MENU.text}
             selectedState={ADMIN.SYSTEM.CAPABILITIES.ROOT}
             data-analytics-id='nxrm-global-secondary-navbar-system-capabilities'
+          />
+        }
+        <LeftNavigationMenuCollapsibleChildItem
+          name={ADMIN.SYSTEM.API.ROOT}
+          text={UIStrings.API.MENU.text}
+          data-analytics-id="nxrm-global-secondary-navbar-system-api"
+        />
+        {ExtJS.state().getValue('nexus.previewui.enabled') &&
+          <LeftNavigationMenuCollapsibleChildItem
+            name={ADMIN.SYSTEM.PREVIEWUI.ROOT}
+            text={UIStrings.PREVIEW_UI_SETTINGS.MENU.text}
+            data-analytics-id="nxrm-global-secondary-navbar-system-previewui"
           />
         }
         <LeftNavigationMenuCollapsibleChildItem
@@ -245,11 +270,6 @@ export default function SettingsSidebar() {
           text={UIStrings.TASKS.MENU.text}
           params={{ taskId: null }}
           data-analytics-id="nxrm-global-secondary-navbar-system-tasks"
-        />
-        <LeftNavigationMenuCollapsibleChildItem
-          name={ADMIN.SYSTEM.UPGRADE.ROOT}
-          text={UIStrings.UPGRADE.MENU.text}
-          data-analytics-id="nxrm-global-secondary-navbar-system-upgrade"
         />
       </LeftNavigationMenuCollapsibleItem>
 

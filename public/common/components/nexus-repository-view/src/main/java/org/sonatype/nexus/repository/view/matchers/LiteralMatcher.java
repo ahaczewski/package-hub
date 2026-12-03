@@ -12,11 +12,12 @@
  */
 package org.sonatype.nexus.repository.view.matchers;
 
-import org.sonatype.goodies.common.ComponentSupport;
 import org.sonatype.nexus.repository.view.Context;
 import org.sonatype.nexus.repository.view.Matcher;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 
 /**
  * Literal string matcher.
@@ -24,15 +25,16 @@ import static com.google.common.base.Preconditions.checkNotNull;
  * @since 3.0
  */
 public class LiteralMatcher
-    extends ComponentSupport
     implements Matcher
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final String literal;
 
   private final boolean ignoreCase;
 
   public LiteralMatcher(final String literal, final boolean ignoreCase) {
-    this.literal = checkNotNull(literal);
+    this.literal = requireNonNull(literal);
     this.ignoreCase = ignoreCase;
   }
 
@@ -42,7 +44,7 @@ public class LiteralMatcher
 
   @Override
   public boolean matches(final Context context) {
-    checkNotNull(context);
+    requireNonNull(context);
     String path = context.getRequest().getPath();
     log.debug("Matching: {}={} ignore-case: {}", path, literal, ignoreCase);
     if (ignoreCase) {

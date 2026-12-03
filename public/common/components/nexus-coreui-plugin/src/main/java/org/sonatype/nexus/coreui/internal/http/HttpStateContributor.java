@@ -14,30 +14,29 @@ package org.sonatype.nexus.coreui.internal.http;
 
 import java.util.Map;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.common.ComponentSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.httpclient.HttpDefaultsCustomizer;
 import org.sonatype.nexus.rapture.StateContributor;
 
 import com.google.common.collect.ImmutableMap;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Component
-@Singleton
 public class HttpStateContributor
-    extends ComponentSupport
     implements StateContributor
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   private final HttpDefaultsCustomizer customizer;
 
   private boolean featureFlag;
 
   private final String contextPath;
 
-  @Inject
+  @Autowired
   public HttpStateContributor(
       @Value("${nexus.react.httpSettings:true}") final Boolean featureFlag,
       @Value("${nexus-context-path:/}") final String contextPath,

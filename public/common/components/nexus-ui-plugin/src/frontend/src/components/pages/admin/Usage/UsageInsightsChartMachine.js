@@ -14,14 +14,19 @@
  * of Sonatype, Inc. Apache Maven is a trademark of the Apache Software Foundation. M2eclipse is a trademark of the
  * Eclipse Foundation. All other trademarks are the property of their respective owners.
  */
+
 import {assign, createMachine} from 'xstate';
 import Axios from 'axios';
-import {KEY_STORAGE, KEY_EGRESS, getMonthOptions, getDateRange} from "./UsageInsightsUtils";
+import {KEY_STORAGE, KEY_EGRESS, getMonthOptions, getDateRange, isPermissionError} from "./UsageInsightsUtils";
 
 /**
  * State machine for fetching daily metrics (egress and storage) from DailyMetricsApiResource
  *
  * Context is initialized in the entry action of the loading state
+ */
+/**
+ * @deprecated Classic UI only; unreachable from the Preview UI. Left on XState v4 semantics
+ * pending Classic UI deletion (NEXUS-55299) ahead of the XState v5 upgrade (NEXUS-51654).
  */
 export default createMachine(
     {
@@ -33,6 +38,7 @@ export default createMachine(
         storageData: null,
         combinedData: null,
         loadError: null,
+        isPermissionError: false,
         monthOptions: [],
         selectedMonth: null,
         dateFrom: '',
@@ -123,8 +129,9 @@ export default createMachine(
           const metricsMap = new Map();
           const appendToMetrics = (item, key) => {
             const date = item.date;
-            const value = metricsMap.get(date) || {metricDate: date};
+            const value = metricsMap.get(date) || {metricDate: date, [KEY_EGRESS]: 0, [KEY_STORAGE]: 0, _available: {}};
             value[key] = Number(item.bytes) || 0;
+            value._available[key] = true;
             metricsMap.set(date, value);
           };
 
@@ -137,26 +144,28 @@ export default createMachine(
 
           return { egressData, storageData, combinedData };
         }),
-        setError: assign({
-          loadError: (_, event) => {
-            const error = event.data;
-            const url = error.config?.url || '';
+        setError: assign((_, event) => {
+          const error = event.data;
+          const url = error.config?.url || '';
 
-            // Identify which endpoint failed
-            const metric = url.includes('egress') ? 'egress'
-                : url.includes('storage') ? 'storage'
-                    : 'metrics';
+          // Identify which endpoint failed
+          const metric = url.includes('egress') ? 'egress'
+              : url.includes('storage') ? 'storage'
+                  : 'metrics';
 
-            // Build user-friendly message
-            const baseMessage = error.response?.data?.message
-                || error.message
-                || 'Unknown error';
+          // Build user-friendly message
+          const baseMessage = error.response?.data?.message
+              || error.message
+              || 'Unknown error';
 
-            return `Failed to load ${metric} data: ${baseMessage}`;
-          }
+          return {
+            loadError: `Failed to load ${metric} data: ${baseMessage}`,
+            isPermissionError: isPermissionError(error)
+          };
         }),
         clearError: assign({
-          loadError: () => null
+          loadError: () => null,
+          isPermissionError: () => false
         })
       },
       services: {

@@ -16,24 +16,29 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.io.UnsupportedEncodingException;
 import java.net.URI;
+import java.net.URISyntaxException;
+import java.text.SimpleDateFormat;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
-import javax.validation.constraints.NotNull;
 
 import org.sonatype.nexus.common.cooperation2.Cooperation2;
 import org.sonatype.nexus.common.cooperation2.Cooperation2Factory;
+import org.sonatype.nexus.common.event.EventHelper;
 import org.sonatype.nexus.common.io.Cooperation;
 import org.sonatype.nexus.common.template.EscapeHelper;
-import org.sonatype.nexus.distributed.event.service.api.common.RepositoryCacheSyncTokenEvent;
+import org.sonatype.nexus.distributed.event.service.api.common.RepositoryCacheInvalidationEvent;
 import org.sonatype.nexus.outbound.context.OutboundRequestContext;
 import org.sonatype.nexus.repository.BadRequestException;
 import org.sonatype.nexus.repository.ETagHeaderUtils;
@@ -47,17 +52,20 @@ import org.sonatype.nexus.repository.cache.CacheInfo;
 import org.sonatype.nexus.repository.cache.NegativeCacheFacet;
 import org.sonatype.nexus.repository.config.Configuration;
 import org.sonatype.nexus.repository.config.ConfigurationFacet;
+import org.sonatype.nexus.repository.content.event.repository.ContentRepositoryAttributesDesEvent;
 import org.sonatype.nexus.repository.firewall.FirewallHeaderProvider;
+import org.sonatype.nexus.repository.http.HttpMethods;
 import org.sonatype.nexus.repository.httpclient.HttpClientFacet;
+import org.sonatype.nexus.repository.httpclient.OutboundRequestMetricRecorder;
 import org.sonatype.nexus.repository.httpclient.RemoteBlockedIOException;
 import org.sonatype.nexus.repository.replication.PullReplicationSupport;
 import org.sonatype.nexus.repository.view.Content;
 import org.sonatype.nexus.repository.view.Context;
+import org.sonatype.nexus.repository.view.payloads.HeaderOnlyPayload;
 import org.sonatype.nexus.repository.view.payloads.HttpEntityPayload;
 import org.sonatype.nexus.transaction.RetryDeniedException;
 import org.sonatype.nexus.validation.constraint.Url;
-import org.sonatype.nexus.validation.ssrf.AntiSsrfHelper;
-import org.sonatype.nexus.validation.ssrf.AntiSsrfHelper.SsrfValidationResult;
+import org.sonatype.nexus.validation.ssrf.AntiSsrfService;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Stopwatch;
@@ -66,29 +74,35 @@ import com.google.common.collect.ListMultimap;
 import com.google.common.eventbus.Subscribe;
 import com.google.common.io.Closeables;
 import com.google.common.net.HttpHeaders;
-import jakarta.inject.Inject;
+import jakarta.validation.ValidationException;
+import jakarta.validation.constraints.NotNull;
 import org.apache.http.Header;
 import org.apache.http.HttpEntity;
 import org.apache.http.HttpResponse;
 import org.apache.http.HttpStatus;
 import org.apache.http.StatusLine;
 import org.apache.http.client.HttpClient;
+import org.apache.http.client.config.RequestConfig;
+import org.apache.http.client.methods.Configurable;
 import org.apache.http.client.methods.HttpGet;
+import org.apache.http.client.methods.HttpHead;
 import org.apache.http.client.methods.HttpRequestBase;
 import org.apache.http.client.utils.DateUtils;
 import org.apache.http.client.utils.HttpClientUtils;
-import org.apache.http.util.EntityUtils;
 import org.apache.http.protocol.BasicHttpContext;
 import org.apache.http.protocol.HttpContext;
+import org.apache.http.util.EntityUtils;
 import org.joda.time.DateTime;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 
-import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Preconditions.checkState;
 import static java.lang.Boolean.TRUE;
 import static java.util.Objects.isNull;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.logging.task.TaskLoggingMarkers.OUTBOUND_REQUESTS_LOG_ONLY;
 
 /**
@@ -100,12 +114,17 @@ public abstract class ProxyFacetSupport
     extends FacetSupport
     implements ProxyFacet
 {
+  private static final String DUMMY = "dummy";
+
   public static final String BYPASS_HTTP_ERRORS_HEADER_NAME = "BYPASS_HTTP_ERRORS";
 
   public static final String BYPASS_HTTP_ERRORS_HEADER_VALUE = "true";
 
   public static final String PROXY_REMOTE_FETCH_SKIP_MARKER =
       "proxy.remote-fetch.skip";
+
+  public static final String PROXY_TELEMETRY_BLOCKING_MARKER =
+      "proxy.telemetry-blocking";
 
   public static final String MISSING_BLOB_SKIP_NEGATIVE_CACHE =
       "proxy.missing-blob.skip-negative-cache";
@@ -138,6 +157,20 @@ public abstract class ProxyFacetSupport
      */
     @NotNull
     public Integer metadataMaxAge = (int) Duration.ofHours(24).toMinutes();
+
+    /**
+     * Preserve encoded characters in URLs when proxying to the remote repository.
+     * When true, preserves encoded characters like %2B (plus), %23 (hash), and %20 (space).
+     * When false (default), uses standard encoding that preserves literal + characters.
+     */
+    @NotNull
+    public boolean preserveEncodedCharacters = false;
+
+    /**
+     * Enable Yellowfin proxy routing for Firewall Pro.
+     * When true, requests are routed through the Yellowfin proxy service.
+     */
+    public boolean yellowfinEnabled = false;
 
     /**
      * Content max-age.
@@ -188,6 +221,11 @@ public abstract class ProxyFacetSupport
 
   private EscapeHelper escapeHelper;
 
+  @Nullable
+  private String urlEscapeRulesConfig;
+
+  private EncodingHelper encodingHelper;
+
   private static final String CTX_REQ_STOPWATCH = "request.stopwatch";
 
   private static final String CTX_REQ_URI = "request.uri";
@@ -218,7 +256,7 @@ public abstract class ProxyFacetSupport
    * @param threadsPerKey limits the threads waiting under each key
    * @since 3.4
    */
-  @Inject
+  @Autowired
   protected void configureCooperation(
       final Cooperation2Factory cooperationFactory,
       @Value("${nexus.proxy.cooperation.enabled:true}") final boolean cooperationEnabled,
@@ -233,30 +271,64 @@ public abstract class ProxyFacetSupport
         .threadsPerKey(threadsPerKey);
   }
 
-  @Inject
+  @Autowired
   protected void configureUrlEscapeRules(
       @Nullable @Value("${nexus.proxy.url.escape.rules:#{null}}") final String urlEscapeRulesConfig)
   {
-    this.escapeHelper = new EscapeHelper(urlEscapeRulesConfig);
+    // Store the raw configuration - will be parsed in doConfigure() when we have repository name
+    this.urlEscapeRulesConfig = urlEscapeRulesConfig;
   }
 
-  @Inject
-  @Nullable
-  private ThrottlerInterceptor throttlerInterceptor;
+  @Autowired
+  protected void warnIfLegacyUrlEncodingFlagPresent(
+      @Value("${nexus.proxy.urlEncodingMode.enabled:false}") final boolean legacyFlag)
+  {
+    if (legacyFlag) {
+      log.warn(
+          "nexus.proxy.urlEncodingMode.enabled is set but has been removed. " +
+              "URL encoding is now configured per-repository via the 'Preserve encoded characters' setting.");
+    }
+  }
 
-  @Inject
-  @Nullable
+  private ThrottlerInterceptor contentUsageThrottlerInterceptor;
+
+  private ThrottlerInterceptor telemetryThrottlerInterceptor;
+
   private GracePeriodInterceptor gracePeriodInterceptor;
 
-  @Inject
-  @Nullable
   private FirewallHeaderProvider firewallHeaderProvider;
 
-  private AntiSsrfHelper antiSsrfHelper;
+  @Autowired(required = false)
+  protected void configureContentUsageThrottlerInterceptor(
+      @Nullable @Qualifier("contentUsage") final ThrottlerInterceptor contentUsageThrottlerInterceptor)
+  {
+    this.contentUsageThrottlerInterceptor = contentUsageThrottlerInterceptor;
+  }
 
-  @Inject
-  protected void configureAntiSsrfHelper(final AntiSsrfHelper ssrfProtectionHelper) {
-    this.antiSsrfHelper = checkNotNull(ssrfProtectionHelper);
+  @Autowired(required = false)
+  protected void configureTelemetryThrottlerInterceptor(
+      @Nullable @Qualifier("telemetryThrottler") final ThrottlerInterceptor telemetryThrottlerInterceptor)
+  {
+    this.telemetryThrottlerInterceptor = telemetryThrottlerInterceptor;
+  }
+
+  @Autowired(required = false)
+  protected void configureGracePeriodInterceptor(
+      @Nullable @Qualifier("gracePeriod") final GracePeriodInterceptor gracePeriodInterceptor)
+  {
+    this.gracePeriodInterceptor = gracePeriodInterceptor;
+  }
+
+  @Autowired(required = false)
+  protected void configureFirewallHeaderProvider(@Nullable final FirewallHeaderProvider firewallHeaderProvider) {
+    this.firewallHeaderProvider = firewallHeaderProvider;
+  }
+
+  private AntiSsrfService antiSsrfService;
+
+  @Autowired
+  protected void configureAntiSsrfService(final AntiSsrfService antiSsrfService) {
+    this.antiSsrfService = requireNonNull(antiSsrfService);
   }
 
   @VisibleForTesting
@@ -286,15 +358,53 @@ public abstract class ProxyFacetSupport
   protected void doConfigure(final Configuration configuration) throws Exception {
     config = facet(ConfigurationFacet.class).readSection(configuration, CONFIG_KEY, ProxyConfig.class);
 
-    String storedToken =
-        repositoryAttributeService().getRepositoryAttribute(getRepository(), CACHE_TOKEN_ATTRIBUTE, null);
-
-    cacheControllerHolder = new CacheControllerHolder(
-        new CacheController((int) config.getContentMaxAge().getSeconds(), null),
-        new CacheController((int) config.getMetadataMaxAge().getSeconds(), storedToken));
-
     // normalize URL path to contain trailing slash
     config.remoteUrl = normalizeURLPath(config.remoteUrl);
+
+    // Parse repository-specific URL escape rules
+    String repositoryName = getRepository().getName();
+    Map<String, String> repoRules = UrlEscapeRulesParser.parseRepositoryRules(
+        urlEscapeRulesConfig, repositoryName);
+
+    // Prepare EscapeHelper with appropriate rules
+    // Behavior for repository-specific URL escape rules:
+    // 1. Repository NOT in config → use DEFAULT_RULES (standard encoding rules)
+    // 2. Repository with empty {} → use DEFAULT_RULES (same as not in config)
+    // 3. Repository with custom rules → merge custom rules with DEFAULT_RULES
+    //
+    // Notes:
+    // - DEFAULT_RULES are: %→%25, :→%3A, space→%20
+    // - Custom rules override defaults for matching characters
+    // - The escapeHelper is always created to support encoding operations
+    if (repoRules != null && !repoRules.isEmpty()) {
+      // Merge DEFAULT_RULES with repository-specific rules
+      Map<String, String> mergedRules = EscapeHelper.getDefaultRules(); // Start with defaults
+      mergedRules.putAll(repoRules); // Override/add with repository-specific rules
+      log.debug("Using repository-specific URL escape rules for {}", repositoryName);
+      this.escapeHelper = new EscapeHelper(mergedRules);
+    }
+    else {
+      log.debug("Using built-in default URL escape rules for repository {}", repositoryName);
+      this.escapeHelper = new EscapeHelper(); // Uses DEFAULT_RULES (%:%25, ::%3A, :%20)
+    }
+
+    // Enable two-stage URL encoding when preserveEncodedCharacters is enabled
+    // This preserves encoded characters in proxy URLs (e.g., %2B for + in PyPI versions)
+    //
+    // The preserveEncodedCharacters checkbox is the primary control:
+    // - When true: two-stage encoding is active with custom or default rules
+    // - When false: standard single-stage encoding (legacy behavior)
+    //
+    // Repository-specific rules customize the encoding behavior but do not enable encoding on their own.
+    // An empty {} config is treated the same as no configuration (uses defaults, no encoding unless checkbox is on).
+    if (config.preserveEncodedCharacters) {
+      this.encodingHelper = new EncodingHelper(escapeHelper);
+      log.debug("Two-stage URL encoding enabled for repository: {} (custom rules: {})",
+          repositoryName, repoRules != null && !repoRules.isEmpty());
+    }
+    else {
+      this.encodingHelper = null;
+    }
 
     log.debug("Config: {}", config);
   }
@@ -321,8 +431,21 @@ public abstract class ProxyFacetSupport
   }
 
   @Override
-  protected void doStart() throws Exception {
+  protected void doStart() {
     httpClient = facet(HttpClientFacet.class);
+
+    String storedToken =
+        repositoryAttributeService().getRepositoryAttribute(getRepository(), METADATA_CACHE_TOKEN_ATTRIBUTE, DUMMY);
+    String cachedStoredToken =
+        repositoryAttributeService().getRepositoryAttribute(getRepository(), CONTENT_CACHE_TOKEN_ATTRIBUTE, DUMMY);
+
+    if (DUMMY.equals(storedToken) || DUMMY.equals(cachedStoredToken)) {
+      throw new RuntimeException("ContentFacet must be registered before ProxyFacet");
+    }
+
+    cacheControllerHolder = new CacheControllerHolder(
+        new CacheController((int) config.getContentMaxAge().getSeconds(), cachedStoredToken),
+        new CacheController((int) config.getMetadataMaxAge().getSeconds(), storedToken));
 
     if (remoteUrlChanged) {
       remoteUrlChanged = false;
@@ -343,12 +466,12 @@ public abstract class ProxyFacetSupport
 
   @Override
   public Content get(final Context context) throws IOException {
-    checkNotNull(context);
+    requireNonNull(context);
     Content content = maybeGetCachedContent(context);
     boolean isReplication = PullReplicationSupport.isReplicationRequest(context);
     String format = getRepository().getFormat().getValue();
     getEventManager().post(new ProxyRequestEvent(format, isReplication));
-    if (!isStale(context, content)) {
+    if (!isReplication && !isStale(context, content)) {
       getEventManager().post(new ProxyCacheHitEvent(format, isReplication));
       return content;
     }
@@ -358,25 +481,34 @@ public abstract class ProxyFacetSupport
     }
     if (gracePeriodInterceptor != null &&
         gracePeriodInterceptor.isInGracePeriod() &&
-        throttlerInterceptor != null &&
-        throttlerInterceptor.shouldBlock()) {
+        shouldBlock(contentUsageThrottlerInterceptor)) {
       sendProxyThrottledRequestEventIfNeeded(context, false);
     }
     if (gracePeriodInterceptor != null &&
         !gracePeriodInterceptor.isInGracePeriod() &&
-        throttlerInterceptor != null &&
-        throttlerInterceptor.shouldBlock()) {
+        shouldBlock(contentUsageThrottlerInterceptor)) {
       context.getAttributes().set(PROXY_REMOTE_FETCH_SKIP_MARKER, TRUE);
       sendProxyThrottledRequestEventIfNeeded(context, true);
       return content;
     }
+
+    // Check telemetry throttler (grace period is encapsulated inside shouldBlock)
+    if (shouldBlock(telemetryThrottlerInterceptor)) {
+      context.getAttributes().set(PROXY_TELEMETRY_BLOCKING_MARKER, TRUE);
+      return content;
+    }
+
     return get(context, content);
   }
 
-  private void sendProxyThrottledRequestEventIfNeeded(final Context context, boolean isBlocked) {
+  private void sendProxyThrottledRequestEventIfNeeded(final Context context, final boolean isBlocked) {
     if (!context.getAttributes().contains(PROXY_THROTTLED_ANALYTICS_MARKED)) {
       getEventManager().post(new ProxyThrottledRequestEvent(isBlocked));
     }
+  }
+
+  private boolean shouldBlock(@Nullable final ThrottlerInterceptor throttler) {
+    return throttler != null && throttler.shouldBlock();
   }
 
   private boolean isRemoteFetchSkipMarkerEnabled(final Context context) {
@@ -389,17 +521,45 @@ public abstract class ProxyFacetSupport
    * Attempt to retrieve from the remote using proxy co-operation
    */
   protected Content get(final Context context, @Nullable final Content staleContent) throws IOException {
-    return proxyCooperation.on(() -> doGet(context, staleContent))
+    Content content = proxyCooperation.on(() -> doGet(context, staleContent))
         .checkFunction(() -> {
           Content latestContent = maybeGetCachedContent(context);
-          if (!isStale(context, latestContent)) {
-            boolean isReplication = PullReplicationSupport.isReplicationRequest(context);
+          boolean isReplication = PullReplicationSupport.isReplicationRequest(context);
+          if (!isReplication && !isStale(context, latestContent)) {
             getEventManager().post(new ProxyCacheHitEvent(getRepository().getFormat().getValue(), isReplication));
             return Optional.of(latestContent);
           }
           return Optional.empty();
         })
         .cooperate(getRequestKey(context));
+
+    // A HEAD leader returns a header-only payload - it reports the upstream Content-Length but
+    // has no body - which a GET can never write, failing the response with
+    // "written 0 < N content-length". Such a GET must fetch the body itself. The key is left
+    // method-insensitive on purpose so GET-to-GET cooperation keeps shielding the remote.
+    if (isHeaderOnlyPayloadUnusableFor(context, content)) {
+      log.debug("Discarding header-only payload from a HEAD-led cooperation; re-fetching for {} {}",
+          context.getRequest().getAction(), getUrl(context));
+      // Not closed deliberately: this instance is shared with the HEAD thread that led the
+      // cooperation and may still be serving it. HeaderOnlyPayload holds no body to release
+      // (its close() only consumes an entity that is null by construction), so dropping the
+      // reference leaks nothing.
+      return doGet(context, staleContent);
+    }
+
+    return content;
+  }
+
+  /**
+   * A header-only payload carries a Content-Length with an empty body, which only a HEAD response
+   * can honour. Any other method receiving one must fetch the content itself.
+   *
+   * @see HeaderOnlyPayload
+   */
+  private boolean isHeaderOnlyPayloadUnusableFor(final Context context, @Nullable final Content content) {
+    return content != null
+        && content.getPayload() instanceof HeaderOnlyPayload
+        && !isHeadRequest(context);
   }
 
   /**
@@ -416,6 +576,16 @@ public abstract class ProxyFacetSupport
    */
   protected Content doGet(final Context context, @Nullable final Content staleContent) throws IOException {
     Content remote = null, content = staleContent;
+
+    try {
+      if (isHeadRequest(context) && content != null && !isStale(context, content)) {
+        log.debug("HEAD request - returning cached metadata");
+        return content;
+      }
+    }
+    catch (Exception e) {
+      log.warn("Error checking stale content for HEAD request, proceeding with normal flow", e);
+    }
     boolean nested = isDownloading();
     try {
       if (!nested) {
@@ -424,10 +594,17 @@ public abstract class ProxyFacetSupport
       context.setAttribute(CTX_REQ_STOPWATCH, Stopwatch.createStarted());
       remote = fetch(context, content);
       if (remote != null) {
-        content = store(context, remote);
-        if (remote.equals(content)) {
-          // remote wasn't stored; make reusable copy for cooperation
-          content = new TempContent(remote);
+        // HEAD requests return metadata immediately without storing/caching
+        if (isHeadRequest(context) && shouldSkipStoreForHead()) {
+          log.debug("HEAD request - returning remote metadata without caching");
+          content = remote;
+        }
+        else {
+          content = store(context, remote);
+          if (remote.equals(content)) {
+            // remote wasn't stored; make reusable copy for cooperation
+            content = new TempContent(remote);
+          }
         }
       }
     }
@@ -448,15 +625,18 @@ public abstract class ProxyFacetSupport
       if (remote != null && !remote.equals(content)) {
         Closeables.close(remote, true);
       }
+      printOutboundLogging(context);
     }
-    printOutboundLogging(context);
     return content;
   }
 
   private void printOutboundLogging(final Context context) {
     try {
-
       Stopwatch stopwatch = context.getAttribute(CTX_REQ_STOPWATCH, Stopwatch.class);
+      if (stopwatch == null) {
+        return;
+      }
+
       HttpContext httpContext = context.getAttribute(HTTP_CONTEXT, HttpContext.class);
 
       String requestUri = context.getRequest().getPath();
@@ -473,9 +653,12 @@ public abstract class ProxyFacetSupport
         return;
       }
 
+      SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MMM/yyyy:HH:mm:ss Z");
       String formattedString = OutboundRequestContext.getFormattedString();
       String newFormattedString =
-          formattedString.replace("---", String.valueOf(stopwatch.elapsed(TimeUnit.MILLISECONDS)));
+          formattedString.replace(OutboundRequestContext.ELAPSED_TIME_PLACEHOLDER,
+              String.valueOf(stopwatch.elapsed(TimeUnit.MILLISECONDS)))
+              .replace(OutboundRequestContext.TIMESTAMP_PLACEHOLDER, dateFormat.format(new Date()));
       outboundReqLog.info(OUTBOUND_REQUESTS_LOG_ONLY, "{}", newFormattedString);
     }
     finally {
@@ -492,6 +675,17 @@ public abstract class ProxyFacetSupport
    */
   protected String getRequestKey(final Context context) {
     return context.getRequest().getPath() + '?' + context.getRequest().getParameters();
+  }
+
+  /**
+   * Check if the current request is a HEAD request.
+   *
+   * @param context the request context
+   * @return true if this is a HEAD request, false for GET or other methods
+   */
+  private boolean isHeadRequest(final Context context) {
+    return context.getRequest() != null &&
+        HttpMethods.HEAD.equalsIgnoreCase(context.getRequest().getAction());
   }
 
   protected <X extends Throwable> void logContentOrThrow(
@@ -528,8 +722,7 @@ public abstract class ProxyFacetSupport
     }
   }
 
-  @VisibleForTesting
-  <X extends Throwable> String buildLogContentMessage(
+  protected static String buildLogContentMessage(
       @Nullable final Content content,
       @Nullable final StatusLine statusLine)
   {
@@ -554,11 +747,52 @@ public abstract class ProxyFacetSupport
 
   @Override
   public void invalidateProxyCaches() {
-    log.info("Invalidating proxy caches of {}", getRepository().getName());
-    cacheControllerHolder.invalidateCaches();
+    if (!EventHelper.isReplicating()) {
+      log.info("Invalidating proxy caches of {}", getRepository().getName());
+      invalidateMetadataCache();
+      invalidateContentCache();
+      getEventManager().post(new RepositoryCacheInvalidationEvent(getRepository().getName()));
+    }
+  }
 
-    // Post event to synchronize cache token across nodes
-    postCacheTokenEvent(getRepository(), cacheControllerHolder.getContentCacheController().current().getCacheToken());
+  protected void invalidateContentCache() {
+    if (!EventHelper.isReplicating()) {
+      CacheController contentCacheController = cacheControllerHolder.getContentCacheController();
+      storeContentCacheToken(contentCacheController.invalidateCache());
+    }
+  }
+
+  protected void invalidateMetadataCache() {
+    if (!EventHelper.isReplicating()) {
+      CacheController metadataCacheController = cacheControllerHolder.getMetadataCacheController();
+      storeMetadataCacheToken(metadataCacheController.invalidateCache());
+    }
+  }
+
+  @Override
+  public boolean hasContentFor(final Context context) {
+    // Calls getCachedContent directly rather than delegating to maybeGetCachedContent, which sets
+    // {@link #MISSING_BLOB_SKIP_NEGATIVE_CACHE} on the context when a MissingBlobException is caught.
+    // That flag is read by NegativeCacheHandler.skipNegativeCacheForMissingBlob and suppresses NFC caching
+    // for the current request; if it fired from a read-only probe it would permanently defeat NFC's
+    // upstream-shielding role for that path, because subsequent 404 responses could never be NFC-cached.
+    // Probe paths must therefore stay free of fetch-path side effects.
+    try {
+      return getCachedContent(context) != null;
+    }
+    catch (MissingBlobException e) {
+      // Blob metadata exists but the blob is missing: from the caller's perspective this is "no content locally
+      // available". Do NOT set MISSING_BLOB_SKIP_NEGATIVE_CACHE — this is a probe, not a fetch.
+      return false;
+    }
+    catch (IOException | RuntimeException e) {
+      // Best-effort: any lookup failure is treated as "not locally available" so callers safely fall through
+      // to their existing behavior. Log at WARN so a genuine storage regression is visible in operator logs
+      // rather than silently degrading callers to stale-NFC behavior.
+      log.warn("hasContentFor lookup failed for {} — treating as no local content on this node",
+          context.getRequest().getPath(), e);
+      return false;
+    }
   }
 
   private Content maybeGetCachedContent(final Context context) throws IOException {
@@ -609,6 +843,13 @@ public abstract class ProxyFacetSupport
   }
 
   protected Content fetch(final String url, final Context context, @Nullable final Content stale) throws IOException {
+    if (url == null) {
+      log.debug(
+          "Unable to determine remote URL for request path: {}. The format-specific getUrl() method returned null, indicating the request path is not valid or requires metadata that has not been fetched yet.",
+          context.getRequest().getPath());
+      return null;
+    }
+
     HttpClient client = httpClient.getHttpClient();
 
     checkState(config.remoteUrl.isAbsolute(),
@@ -617,15 +858,38 @@ public abstract class ProxyFacetSupport
 
     URI uri;
     try {
-      uri = config.remoteUrl.resolve(encodeUrl(url));
+      // Handle absolute URLs (e.g., NPM tarball URLs from package metadata)
+      // These already contain full URL and should not be encoded or resolved
+      if (url.contains("://")) {
+        uri = new URI(url);
+      }
+      // Use two-stage encoding when preserveEncodedCharacters is enabled. The trailing slash must survive:
+      // upstreams such as a chained Nexus PyPI repository return different relative links for "pkg/" and "pkg".
+      else if (encodingHelper != null) {
+        String baseEncoded = encodingHelper.encodeUrlSegmentsPreserveTrailing(url);
+        String finalEncoded = encodeUrl(baseEncoded);
+        uri = config.remoteUrl.resolve(finalEncoded);
+      }
+      else {
+        // Legacy behavior (preserveEncodedCharacters == false)
+        uri = config.remoteUrl.resolve(encodeUrl(url));
+      }
     }
     catch (IllegalArgumentException e) { // NOSONAR
       log.warn("Unable to resolve url. Reason: {}", e.getMessage());
       throw new BadRequestException("Invalid repository path");
     }
+    catch (URISyntaxException e) { // NOSONAR
+      log.warn("Invalid absolute URL: {}. Reason: {}", url, e.getMessage());
+      throw new BadRequestException("Invalid repository path");
+    }
     validateNotPrivateNetwork(uri);
 
     HttpRequestBase request = buildFetchHttpRequest(uri, context, stale);
+
+    // DEBUG-level logging for troubleshooting
+    log.debug("ProxyFacet: Fetching from upstream: {} - Repository: {}",
+        uri, getRepository().getName());
 
     log.debug("Fetching: {}", request);
     log.debug("Fetching Request Headers: {}", Arrays.toString(request.getAllHeaders()));
@@ -636,6 +900,10 @@ public abstract class ProxyFacetSupport
 
     StatusLine status = response.getStatusLine();
     log.debug("Status: {}", status);
+
+    // DEBUG-level response logging
+    log.debug("ProxyFacet: Response from upstream: {} - Status: {} - Repository: {}",
+        uri, status.getStatusCode(), getRepository().getName());
 
     mayThrowBypassHttpErrorException(context, response);
 
@@ -692,13 +960,66 @@ public abstract class ProxyFacetSupport
     HttpEntity entity = response.getEntity();
     log.debug("Entity: {}", entity);
 
-    final Header etagHeader = response.getLastHeader(HttpHeaders.ETAG);
+    if (log.isDebugEnabled()) {
+      StringBuilder headerSummary = new StringBuilder();
+      Header[] allHeaders = response.getAllHeaders();
+      for (Header header : allHeaders) {
+        String name = header.getName().toLowerCase();
+        if (name.equals("etag") || name.equals("content-type") || name.equals("content-length") ||
+            name.equals("cache-control") || name.equals("last-modified")) {
+          if (headerSummary.length() > 0) {
+            headerSummary.append(", ");
+          }
+          headerSummary.append(header.getName()).append(": ").append(header.getValue());
+        }
+      }
+      log.debug("ProxyFacet: Key response headers from upstream - {} - Repository: {}",
+          headerSummary.toString(), getRepository().getName());
+      log.debug("ProxyFacet - ALL Response Headers:");
+      for (Header header : allHeaders) {
+        log.debug("  Header: {} = {}", header.getName(), header.getValue());
+      }
+    }
+
+    // Azure Blob Storage (used by NuGet.org) may return "etag" (lowercase) or "ETag" (standard)
+    // HTTP header names are case-insensitive per RFC 7230, but Apache HttpClient lookup is case-sensitive
+    // Try standard case first, then lowercase
+    Header etagHeader = response.getLastHeader(HttpHeaders.ETAG);
+    boolean foundLowercase = false;
+    if (etagHeader == null) {
+      etagHeader = response.getLastHeader("etag");
+      if (etagHeader != null) {
+        foundLowercase = true;
+        log.debug("Found lowercase 'etag' header instead of standard 'ETag'");
+      }
+    }
+
     final String etag = etagHeader != null ? ETagHeaderUtils.extract(etagHeader.getValue()) : null;
+
+    // DEBUG-level logging for ETag extraction result
+    if (etag != null) {
+      log.debug("ProxyFacet: ETag extracted from upstream - Value: {} - Lowercase: {} - Repository: {}",
+          etag, foundLowercase, getRepository().getName());
+    }
+    else {
+      log.debug("ProxyFacet: NO ETag found in upstream response - Repository: {}",
+          getRepository().getName());
+    }
+
+    if (log.isDebugEnabled()) {
+      log.debug("ProxyFacet - ETag Header Object: {}", etagHeader);
+      log.debug("ProxyFacet - Extracted ETag value: {}", etag);
+    }
 
     final Content content = createContent(context, response);
     content.getAttributes().set(Content.CONTENT_LAST_MODIFIED, extractLastModified(request, response));
     content.getAttributes().set(Content.CONTENT_ETAG, etag);
     content.getAttributes().set(CacheInfo.class, cacheInfo);
+
+    if (log.isDebugEnabled()) {
+      log.debug("ProxyFacet - Content ETAG attribute set to: {}",
+          content.getAttributes().get(Content.CONTENT_ETAG, String.class));
+    }
 
     return content;
   }
@@ -748,7 +1069,7 @@ public abstract class ProxyFacetSupport
   /**
    * Gets URLs from header to handle 300 (multiple locations) responses.
    */
-  protected List<String> extractUrls(HttpResponse response) {
+  protected List<String> extractUrls(final HttpResponse response) {
     Header[] locationHeaders = response.getHeaders(HttpHeaders.LINK);
     List<String> urls = new ArrayList<>();
     Pattern pattern = Pattern.compile(ALTERNATIVE_URLS_PATTERN);
@@ -771,7 +1092,13 @@ public abstract class ProxyFacetSupport
    * Create {@link Content} out of HTTP response.
    */
   protected Content createContent(final Context context, final HttpResponse response) {
-    return new Content(new HttpEntityPayload(response, response.getEntity()));
+    HttpEntity entity = response.getEntity();
+    if (isHeadRequest(context) && entity == null) {
+      // HEAD responses don't have entity - using HeaderOnlyPayload as entity is mandatory in HttpEntityPayload
+      log.debug("Creating HeaderOnlyPayload for HEAD response");
+      return new Content(new HeaderOnlyPayload(response));
+    }
+    return new Content(new HttpEntityPayload(response, entity));
   }
 
   /**
@@ -836,15 +1163,52 @@ public abstract class ProxyFacetSupport
       final HttpRequestBase request) throws IOException
   {
     HttpContext httpContext = new BasicHttpContext();
+
+    // Read by NexusRedirectStrategy to preserve percent-encoding in redirect URLs
+    if (encodingHelper != null) {
+      httpContext.setAttribute("preserveEncodedCharacters", Boolean.TRUE);
+
+      // NEXUS-52769: disable URI normalization so Apache HttpClient does not collapse "//"
+      // in signed redirect URLs (Cloudflare R2 / S3 SigV4 signs the exact path bytes).
+      // Copy from the client default when the request has no per-request config to avoid
+      // shadowing the timeouts installed by HttpClientManagerImpl/DefaultsCustomizer.
+      RequestConfig baseConfig = request.getConfig();
+      if (baseConfig == null && client instanceof Configurable) {
+        baseConfig = ((Configurable) client).getConfig();
+      }
+      if (baseConfig == null) {
+        baseConfig = RequestConfig.DEFAULT;
+      }
+      request.setConfig(RequestConfig.copy(baseConfig)
+          .setNormalizeUri(false)
+          .build());
+    }
+
+    // Set repository info for outbound request telemetry
+    Repository repository = getRepository();
+    if (repository != null && repository.getFormat() != null && repository.getType() != null) {
+      httpContext.setAttribute(OutboundRequestMetricRecorder.CONTEXT_FORMAT, repository.getFormat().getValue());
+      httpContext.setAttribute(OutboundRequestMetricRecorder.CONTEXT_REPOSITORY_TYPE, repository.getType().getValue());
+    }
+
     HttpResponse response = client.execute(request, httpContext);
     context.setAttribute(HTTP_CONTEXT, httpContext);
     return response;
   }
 
   /**
-   * Builds the {@link HttpRequestBase} for a particular set of parameters (mapping to GET by default).
+   * Builds the {@link HttpRequestBase} for a particular set of parameters.
+   * Returns HttpHead for HEAD requests, HttpGet for GET requests.
+   *
+   * @param uri the target URI for the request
+   * @param context the request context (getRequest() may be null in cases during cleanup/error handling)
+   * @return HttpHead for HEAD requests, HttpGet otherwise
    */
   protected HttpRequestBase buildFetchHttpRequest(final URI uri, final Context context) {
+    if (context.getRequest() != null && isHeadRequest(context)) {
+      log.debug("Creating HttpHead request");
+      return new HttpHead(uri);
+    }
     return new HttpGet(uri);
   }
 
@@ -914,27 +1278,83 @@ public abstract class ProxyFacetSupport
     return escapeHelper;
   }
 
+  /**
+   * Get the encoding helper for URL encoding based on configured mode.
+   * Returns null if the feature is disabled or not configured.
+   *
+   * @return the encoding helper, or null if feature is disabled
+   */
+  protected EncodingHelper getEncodingHelper() {
+    return encodingHelper;
+  }
+
+  /**
+   * Encode a path for remote access using the two-stage encoding pipeline.
+   *
+   * Stage 1: Base URL encoding (via EncodingHelper) - applies when preserveEncodedCharacters is true
+   * Stage 2: Format-specific encoding (via encodeUrl()) - always applied
+   *
+   * @param path the path to encode
+   * @return the encoded path
+   * @throws UnsupportedEncodingException if encoding fails
+   */
+  protected String encodePathForRemote(final String path) throws UnsupportedEncodingException {
+    if (encodingHelper != null) {
+      String baseEncoded = encodingHelper.encodeUrlSegmentsPreserveTrailing(path);
+      return encodeUrl(baseEncoded);
+    }
+    // Legacy behavior (preserveEncodedCharacters == false)
+    return encodeUrl(path);
+  }
+
   private void validateNotPrivateNetwork(final URI uri) throws RemoteBlockedIOException {
     String host = uri.getHost();
     if (host == null) {
       return;
     }
 
-    SsrfValidationResult result = antiSsrfHelper.validateHost(host);
-    if (!result.isValid()) {
-      String message = ("Access to remote %s blocked: %s. To allow connections, set " +
-          "nexus.proxy.allowPrivateNetworks=true to allow all private networks, or configure specific " +
-          "hosts using nexus.proxy.privateNetworks.allowedIPs or nexus.proxy.privateNetworks.allowedDomains.")
-              .formatted(uri, result.getErrorMessage());
+    try {
+      antiSsrfService.validateHost(host);
+    }
+    catch (ValidationException e) {
+      String message = "Access to remote %s blocked: %s".formatted(uri, e.getMessage());
+      log.debug("Blocked outbound request to local/private network URL: {} (repository: {}, reason: {})",
+          uri, getRepository().getName(), e.getMessage());
       throw new RemoteBlockedIOException(message);
     }
   }
 
   @Subscribe
-  public void on(final RepositoryCacheSyncTokenEvent event) {
-    if (!event.isLocal() && getRepository().getName().equals(event.getRepositoryName())) {
-      cacheControllerHolder.getMetadataCacheController().setCache(event.getToken());
+  public void on(final ContentRepositoryAttributesDesEvent event) {
+    String repositoryName = getRepository().getName();
+    if (EventHelper.isReplicating() && Objects.equals(repositoryName, event.getRepoName())) {
+      if (CONTENT_CACHE_TOKEN_ATTRIBUTE.equals(event.getKey())) {
+        Optional
+            .ofNullable(repositoryAttributeService.getRepositoryAttribute(getRepository(),
+                CONTENT_CACHE_TOKEN_ATTRIBUTE, DUMMY))
+            .filter(val -> !DUMMY.equals(val))
+            .ifPresent(contentCacheToken -> {
+              cacheControllerHolder.getContentCacheController().setCache(contentCacheToken);
+              log.debug("repository:{}, contentCacheToken:{}", repositoryName, contentCacheToken);
+              facet(NegativeCacheFacet.class).invalidate();
+            });
+      }
+      else if (METADATA_CACHE_TOKEN_ATTRIBUTE.equals(event.getKey())) {
+        Optional
+            .ofNullable(repositoryAttributeService.getRepositoryAttribute(getRepository(),
+                METADATA_CACHE_TOKEN_ATTRIBUTE, DUMMY))
+            .filter(val -> !DUMMY.equals(val))
+            .ifPresent(metadataCacheToken -> {
+              cacheControllerHolder.getMetadataCacheController().setCache(metadataCacheToken);
+              log.debug("repository:{}, metadataCacheToken:{}", repositoryName, metadataCacheToken);
+              facet(NegativeCacheFacet.class).invalidate();
+            });
+      }
     }
+  }
+
+  protected boolean shouldSkipStoreForHead() {
+    return true;
   }
 
   /**

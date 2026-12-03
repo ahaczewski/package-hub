@@ -12,13 +12,11 @@
  */
 package org.sonatype.nexus.repository.content.store.internal.migration;
 
-import com.google.common.collect.ImmutableList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import org.sonatype.goodies.testsupport.TestSupport;
 import org.sonatype.nexus.blobstore.api.BlobRef;
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.common.entity.Continuation;
@@ -33,8 +31,10 @@ import org.sonatype.nexus.scheduling.TaskConfiguration;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
+import org.mockito.junit.MockitoJUnitRunner;
 
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -51,8 +51,8 @@ import static org.sonatype.nexus.repository.content.store.internal.AssetBlobClea
 /**
  * Tests for {@link AssetBlobRefMigrationTask}
  */
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class AssetBlobRefMigrationTaskTest
-    extends TestSupport
 {
   private static final int READ_ASSETS_BATCH_SIZE = 100;
 
@@ -101,7 +101,8 @@ public class AssetBlobRefMigrationTaskTest
 
   @Test
   public void testUpdateDuplicatedBlobRef() {
-    AssetBlobRefMigrationTask assetBlobRefMigrationTask = new AssetBlobRefMigrationTask(List.of(), 3);
+    AssetBlobRefMigrationTask assetBlobRefMigrationTask =
+        new AssetBlobRefMigrationTask(List.of(), 3);
 
     String uuid = UUID.randomUUID().toString();
     AssetBlobData blobData1 = new AssetBlobData();
@@ -111,7 +112,7 @@ public class AssetBlobRefMigrationTaskTest
     blobData2.setBlobRef(new BlobRef("default", uuid));
     blobData3.setBlobRef(new BlobRef("default", uuid));
 
-    Collection<AssetBlob> blobs = ImmutableList.of(blobData1, blobData2, blobData3);
+    Collection<AssetBlob> blobs = List.of(blobData1, blobData2, blobData3);
 
     assetBlobRefMigrationTask.updateDuplicatedBlobRef(blobs);
 
@@ -140,6 +141,27 @@ public class AssetBlobRefMigrationTaskTest
     verify(assetBlobStore).browseAssetsWithLegacyBlobRef(READ_ASSETS_BATCH_SIZE, "NEXT");
     verify(assetBlobStore).browseAssetsWithLegacyBlobRef(READ_ASSETS_BATCH_SIZE, "EOL");
 
+    verify(assetBlobStore, times(2)).updateBlobRefs(any());
+  }
+
+  @Test
+  public void testMigrationCompletesSuccessfully() throws Exception {
+    when(QualifierUtil.buildQualifierBeanMap(anyList())).thenReturn(Map.of("maven2", formatStoreManager));
+    when(formatStoreManager.assetBlobStore("nexus")).thenReturn(assetBlobStore);
+
+    AssetBlobRefMigrationTask underTest = new AssetBlobRefMigrationTask(List.of(formatStoreManager),
+        READ_ASSETS_BATCH_SIZE);
+
+    TaskConfiguration taskConfiguration = new TaskConfiguration();
+    taskConfiguration.setString(FORMAT_FIELD_ID, "maven2");
+    taskConfiguration.setString(CONTENT_STORE_FIELD_ID, "nexus");
+    taskConfiguration.setId(UUID.randomUUID().toString());
+    taskConfiguration.setTypeId(TYPE_ID);
+    underTest.configure(taskConfiguration);
+
+    underTest.execute();
+
+    // Verify migration executed successfully
     verify(assetBlobStore, times(2)).updateBlobRefs(any());
   }
 

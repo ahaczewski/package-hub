@@ -14,18 +14,17 @@ package org.sonatype.nexus.rapture.internal.security;
 
 import java.io.IOException;
 import java.util.Optional;
-import javax.servlet.ServletException;
-import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.annotation.WebServlet;
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.sonatype.nexus.common.event.EventManager;
 import org.sonatype.nexus.security.authc.LoginEvent;
 import org.sonatype.nexus.security.authc.LogoutEvent;
 
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.apache.shiro.SecurityUtils;
 import org.apache.shiro.subject.Subject;
 import org.slf4j.Logger;
@@ -35,7 +34,7 @@ import org.springframework.stereotype.Component;
 
 import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.net.HttpHeaders.X_FRAME_OPTIONS;
-import static javax.servlet.http.HttpServletResponse.SC_NO_CONTENT;
+import static jakarta.servlet.http.HttpServletResponse.SC_NO_CONTENT;
 import static org.sonatype.nexus.common.app.FeatureFlags.SESSION_ENABLED;
 import static org.sonatype.nexus.servlet.XFrameOptions.DENY;
 
@@ -49,7 +48,6 @@ import static org.sonatype.nexus.servlet.XFrameOptions.DENY;
  */
 @WebServlet(SessionServlet.SESSION_MP)
 @Component
-@Singleton
 @ConditionalOnProperty(name = SESSION_ENABLED, havingValue = "true")
 public class SessionServlet
     extends HttpServlet
@@ -60,7 +58,7 @@ public class SessionServlet
 
   private final EventManager eventManager;
 
-  @Inject
+  @Autowired
   public SessionServlet(final EventManager eventManager) {
     this.eventManager = eventManager;
   }
@@ -97,6 +95,16 @@ public class SessionServlet
       final HttpServletResponse response) throws ServletException, IOException
   {
     Subject subject = SecurityUtils.getSubject();
+
+    // Handle the case where session has already timed out (user is anonymous)
+    // This prevents NPE when getPrincipal() or getPrincipals() returns null
+    if (subject.getPrincipal() == null) {
+      log.info("Session already expired or user not authenticated");
+      response.setStatus(SC_NO_CONTENT);
+      response.setHeader(X_FRAME_OPTIONS, DENY);
+      return;
+    }
+
     log.info("Deleting session for user: {}", subject.getPrincipal());
     Optional<String> realmName = subject.getPrincipals().getRealmNames().stream().findFirst();
     realmName.ifPresent(realm -> eventManager.post(new LogoutEvent(subject.getPrincipal().toString(), realm)));

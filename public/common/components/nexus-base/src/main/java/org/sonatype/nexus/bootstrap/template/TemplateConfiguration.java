@@ -12,14 +12,13 @@
  */
 package org.sonatype.nexus.bootstrap.template;
 
-import org.sonatype.goodies.common.ComponentSupport;
-
-import com.google.common.base.Joiner;
 import com.google.common.base.Throwables;
 import org.apache.velocity.app.VelocityEngine;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import static org.apache.velocity.runtime.RuntimeConstants.PARSER_POOL_SIZE;
 import static org.apache.velocity.runtime.RuntimeConstants.RESOURCE_LOADERS;
@@ -32,28 +31,28 @@ import static org.apache.velocity.runtime.RuntimeConstants.VM_PERM_INLINE_LOCAL;
 
 @Configuration
 public class TemplateConfiguration
-    extends ComponentSupport
 {
+  protected final Logger log = LoggerFactory.getLogger(getClass());
+
   @Bean
   public VelocityEngine velocityEngine(
       @Value("${nexus.velocity." + PARSER_POOL_SIZE + ":20}") final int velocityParserPoolSize)
   {
     VelocityEngine engine = new VelocityEngine();
-    Joiner j = Joiner.on('.');
 
     // to avoid "unable to find resource 'VM_global_library.vm' in any resource loader."
     engine.setProperty(VM_LIBRARY, "");
 
     // to use classpath loader
     engine.setProperty(RESOURCE_LOADERS, RESOURCE_LOADER_CLASS);
-    engine.setProperty(j.join(RESOURCE_LOADERS, RESOURCE_LOADER_CLASS, RESOURCE_LOADER_CLASS),
+    engine.setProperty(String.join(".", RESOURCE_LOADERS, RESOURCE_LOADER_CLASS, RESOURCE_LOADER_CLASS),
         "org.apache.velocity.runtime.resource.loader.ClasspathResourceLoader");
 
     // to set caching ON
-    engine.setProperty(j.join(RESOURCE_LOADERS, RESOURCE_LOADER_CLASS, RESOURCE_LOADER_CACHE), "true");
+    engine.setProperty(String.join(".", RESOURCE_LOADERS, RESOURCE_LOADER_CLASS, RESOURCE_LOADER_CACHE), "true");
 
     // to never check for template modification (they are JARred)
-    engine.setProperty(j.join(RESOURCE_LOADERS, RESOURCE_LOADER_CLASS, RESOURCE_LOADER_CHECK_INTERVAL), "0");
+    engine.setProperty(String.join(".", RESOURCE_LOADERS, RESOURCE_LOADER_CLASS, RESOURCE_LOADER_CHECK_INTERVAL), "0");
 
     // to set strict mode OFF
     engine.setProperty(RUNTIME_REFERENCES_STRICT, "false");

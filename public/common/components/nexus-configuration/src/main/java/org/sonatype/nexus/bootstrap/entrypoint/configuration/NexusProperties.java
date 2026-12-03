@@ -26,7 +26,6 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import com.google.common.annotations.VisibleForTesting;
 import org.codehaus.plexus.interpolation.EnvarBasedValueSource;
 import org.codehaus.plexus.interpolation.InterpolationException;
 import org.codehaus.plexus.interpolation.Interpolator;
@@ -71,11 +70,9 @@ public class NexusProperties
     init();
   }
 
-  @VisibleForTesting
   NexusProperties(final PropertyMap propertiesForTesting) {
     super("nexus-properties");
     nexusProperties = propertiesForTesting;
-    // Skip init() for testing - properties are provided directly
   }
 
   @Override
@@ -103,13 +100,27 @@ public class NexusProperties
   }
 
   /**
-   * Enforces analytics to be enabled for Community Edition.
-   * This method should only be called by ApplicationLauncher when running in CE mode.
+   * Sets a property in the shared nexus property map <em>and</em> the JVM system properties. Use
+   * this after {@link #init} has completed, when a caller needs a late-arriving mutation to reach
+   * every downstream reader: Spring's {@code Environment} (via the {@code PropertySource} that
+   * wraps this map), Spring {@code @ConditionalOnProperty}/{@code @Value}, and callers reading
+   * through {@code System.getProperty}. {@code init} only copies the map to system properties
+   * once at startup, so later map mutations do not propagate automatically.
+   * <p>
+   * The mutation is only visible to {@code @Value} and {@code @ConditionalOnProperty} readers
+   * whose beans are instantiated <em>after</em> the call, so first-round bootstrap components must
+   * invoke this from a {@code @PostConstruct} that runs before {@code SpringComponentScan}
+   * triggers the second-round scan.
+   * <p>
+   * The backing property map is a JVM-static field shared across every {@code NexusProperties}
+   * instance, so mutations made through the autowired {@code @Component} instance are visible to
+   * the standalone instance that Spring adds to its {@code Environment} as a {@code
+   * PropertySource}. This coupling is load-bearing; don't refactor the map to per-instance state
+   * without also rewiring the {@code Environment} property source.
    */
-  public void enforceCommunityEditionAnalytics() {
-    nexusProperties.put("nexus.analytics.enabled", "true");
-    // Sync to System properties since init() has already completed and won't sync this change automatically
-    System.setProperty("nexus.analytics.enabled", "true");
+  public void setPropertyAndSyncSystem(final String key, final String value) {
+    put(key, value);
+    System.setProperty(key, value);
   }
 
   String get(final String property, final String defaultValue) {
@@ -145,8 +156,6 @@ public class NexusProperties
 
       nexusPropertiesVerifier.verify(this);
 
-      LOG.info("nexus.properties: {}", nexusProperties);
-
       nexusProperties.forEach(System::setProperty);
     }
     catch (IOException e) {
@@ -162,7 +171,7 @@ public class NexusProperties
         properties.load(inputStream);
       }
       nexusProperties.putAll(properties);
-      LOG.debug("nexus.properties after loading from classpath {}: {}", INTERNAL_DEFAULT_PATH, nexusProperties);
+      LOG.debug("nexus.properties loaded from classpath {}", INTERNAL_DEFAULT_PATH);
     }
   }
 
@@ -177,10 +186,7 @@ public class NexusProperties
       props.load(externalFilepath.toURI().toURL());
       if (keysToWatch == null || keysToWatch.isEmpty()) {
         nexusProperties.putAll(props);
-        LOG.debug(
-            "nexus.properties after loading from file {}: {}",
-            externalFilepath.getAbsolutePath(),
-            nexusProperties);
+        LOG.debug("nexus.properties loaded from file {}", externalFilepath.getAbsolutePath());
       }
       else {
         for (Entry<String, String> entry : props.entrySet()) {
@@ -188,7 +194,7 @@ public class NexusProperties
           String value = entry.getValue();
           if (keysToWatch.contains(key)) {
             nexusProperties.put(key, value);
-            LOG.debug("Overriding key {} with value {} from file {}", key, value, externalFilepath);
+            LOG.debug("Overriding key {} from file {}", key, externalFilepath);
           }
         }
       }
@@ -205,9 +211,8 @@ public class NexusProperties
   private static void applySystemProperties(final PropertyMap nexusProperties) {
     for (Entry<Object, Object> entry : System.getProperties().entrySet()) {
       String key = entry.getKey().toString();
-      String value = entry.getValue().toString();
-      nexusProperties.put(key, value);
-      LOG.debug("Overriding key {} with value {} from System.properties", key, value);
+      nexusProperties.put(key, entry.getValue().toString());
+      LOG.debug("Overriding key {} from System.properties", key);
     }
   }
 

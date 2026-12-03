@@ -14,7 +14,7 @@ package org.sonatype.nexus.security.role;
 
 import java.util.Collections;
 
-import javax.validation.ConstraintValidatorContext;
+import jakarta.validation.ConstraintValidatorContext;
 
 import org.sonatype.nexus.security.SecuritySystem;
 import org.sonatype.nexus.security.authz.AuthorizationManager;
@@ -40,6 +40,11 @@ public class RolesExistValidatorTest
     when(authorizationManager.getRole(any())).thenThrow(new NoSuchRoleException("test"));
     when(securitySystem.getAuthorizationManager(any())).thenReturn(authorizationManager);
     underTest = new RolesExistValidator(securitySystem);
+  }
+
+  @Test
+  public void isValid_nullCollection() {
+    assertThat(underTest.isValid(null, mock(ConstraintValidatorContext.class)), is(true));
   }
 
   @Test

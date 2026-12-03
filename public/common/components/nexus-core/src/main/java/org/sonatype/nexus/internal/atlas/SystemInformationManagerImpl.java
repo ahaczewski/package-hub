@@ -25,10 +25,8 @@ import javax.cache.configuration.MutableConfiguration;
 import javax.cache.expiry.CreatedExpiryPolicy;
 import javax.cache.expiry.Duration;
 import javax.cache.expiry.ExpiryPolicy;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-
-import org.sonatype.goodies.lifecycle.LifecycleSupport;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.sonatype.nexus.common.lifecycle.LifecycleSupport;
 import org.sonatype.nexus.cache.CacheHelper;
 import org.sonatype.nexus.common.app.ManagedLifecycle;
 import org.sonatype.nexus.common.atlas.SystemInformationGenerator;
@@ -36,8 +34,8 @@ import org.sonatype.nexus.common.atlas.SystemInformationManager;
 
 import org.springframework.beans.factory.annotation.Value;
 
-import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Preconditions.checkState;
+import static java.util.Objects.requireNonNull;
 import static org.sonatype.nexus.common.app.ManagedLifecycle.Phase.SERVICES;
 import org.springframework.stereotype.Component;
 
@@ -46,7 +44,6 @@ import org.springframework.stereotype.Component;
  */
 @ManagedLifecycle(phase = SERVICES)
 @Component
-@Singleton
 public class SystemInformationManagerImpl
     extends LifecycleSupport
     implements SystemInformationManager
@@ -63,14 +60,14 @@ public class SystemInformationManagerImpl
 
   private Cache<String, Map<String, Object>> localCache;
 
-  @Inject
+  @Autowired
   public SystemInformationManagerImpl(
       final SystemInformationGenerator systemInformationGenerator,
       final CacheHelper cacheHelper,
       @Value("${nexus.system.info.cache.duration:3600}") final int cacheDurationSec)
   {
-    this.systemInformationGenerator = checkNotNull(systemInformationGenerator);
-    this.cacheHelper = checkNotNull(cacheHelper);
+    this.systemInformationGenerator = requireNonNull(systemInformationGenerator);
+    this.cacheHelper = requireNonNull(cacheHelper);
 
     checkState(cacheDurationSec >= 0, "Initial cache duration should be positive");
     this.cacheDurationSec = cacheDurationSec;
