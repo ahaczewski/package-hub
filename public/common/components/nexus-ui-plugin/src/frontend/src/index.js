@@ -64,7 +64,6 @@ export { default as useSimpleMachine } from './interface/SimpleMachineUtils';
 export { default as DateUtils } from './interface/DateUtils';
 export { ApiUtils } from './interface/ApiUtils';
 
-export { default as HistoricalUsage } from './components/pages/admin/Usage/HistoricalUsage';
 export { default as CheckboxControlledWrapper } from './components/widgets/CheckboxControlledWrapper/CheckboxControlledWrapper';
 export { default as DynamicFormField } from './components/widgets/DynamicFormField/DynamicFormField';
 export { default as FormFieldsFactory } from './components/widgets/FormFieldsFactory/FormFieldsFactory';
@@ -103,8 +102,6 @@ export * from './components/layout';
 export { default as LoginPage } from './components/pages/login/LoginPage';
 export { default as OnboardingWizardMount } from './components/onboarding-wizard/OnboardingWizardMount';
 
-export * from './components/pages/admin/Usage/HistoricalUsageColumns';
-export { default as ChangeIcon } from './components/pages/admin/Usage/ChangeIcon';
 export { default as UnsavedChangesModal } from './components/widgets/UnsavedChangesModal/UnsavedChangesModal';
 export { default as PreviewUnsavedDialog } from './components/widgets/PreviewUnsavedDialog/PreviewUnsavedDialog';
 
@@ -316,10 +313,8 @@ export const CapabilitiesPage       = React.lazy(() => import('./components/prev
 export const PreviewUiSettingsPage  = React.lazy(() => import('./components/preview/pages/settings/system/preview-ui/PreviewUiSettingsPage'));
 export const EmailPage              = React.lazy(() => import('./components/preview/pages/settings/system/email/EmailPage'));
 export const HttpPage               = React.lazy(() => import('./components/preview/pages/settings/system/http/HttpPage'));
-export const LicensingPage          = React.lazy(() => import('./components/preview/pages/settings/system/licensing/LicensingPage'));
 export const NodesPage              = React.lazy(() => import('./components/preview/pages/settings/system/nodes/NodesPage'));
 export const UpgradePage            = React.lazy(() => import('./components/preview/pages/settings/system/upgrade/UpgradePage'));
-export const UsagePage              = React.lazy(() => import('./components/preview/pages/settings/system/usage/UsagePage'));
 export const TrashPage              = React.lazy(() => import('./components/preview/pages/settings/system/trash/TrashPage'));
 export const IqServerPage           = React.lazy(() => import('./components/preview/pages/settings/system/iq-server/IqServerPage'));
 export const HostedRepoEvaluationSetupPage = React.lazy(() => import('./components/preview/pages/settings/system/iq-server/HostedRepoEvaluationSetupPage'));

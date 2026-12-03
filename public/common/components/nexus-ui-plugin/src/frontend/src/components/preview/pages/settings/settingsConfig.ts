@@ -472,15 +472,6 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
         visibilityRequirements: { requiresPermission: 'nexus:capabilities:read' },
       },
       {
-        id: 'licensing',
-        path: 'system/licensing',
-        label: 'Licensing',
-        description: 'View and manage license information',
-        searchTerms: ['license', 'subscription'],
-        cloudExcluded: true,
-        visibilityRequirements: { requiresPermission: 'nexus:licensing:read' },
-      },
-      {
         id: 'nodes',
         path: 'system/nodes',
         label: 'Nodes',
@@ -498,16 +489,6 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
         label: 'IQ Server',
         description: 'Configure Sonatype IQ Server integration',
         searchTerms: ['lifecycle', 'policy'],
-        visibilityRequirements: { requiresPermission: 'nexus:settings:read' },
-      },
-      {
-        id: 'usage',
-        path: 'system/usage',
-        label: 'Usage',
-        description: 'Monitor historical usage metrics and trends',
-        searchTerms: ['metrics', 'egress', 'storage', 'usage insights'],
-        cloudOnly: true,
-        // NEXUS-54048: match cloud Classic (cloud adminRoutes.js HISTORICAL_USAGE), gated on settings:read.
         visibilityRequirements: { requiresPermission: 'nexus:settings:read' },
       },
       {

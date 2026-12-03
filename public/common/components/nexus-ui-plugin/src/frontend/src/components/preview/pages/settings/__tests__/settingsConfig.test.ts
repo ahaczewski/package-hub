@@ -89,11 +89,6 @@ describe('settingsConfig permission gating (NEXUS-54048)', () => {
     expect(card?.visibilityRequirements?.editions).toEqual(PRO_FAMILY_EDITIONS);
   });
 
-  it('gates the usage card on nexus:settings:read (matches cloud Classic)', () => {
-    const card = cardById('usage');
-    expect(card?.visibilityRequirements?.requiresPermission).toBe('nexus:settings:read');
-  });
-
   // NEXUS-54019: align Settings Hub cards with Classic/Default UI (adminRoutes.js) edition/bundle/
   // license/capability gates and correct three permission-string mismatches. Each card must carry
   // the SAME gate as its route or a tile dead-ends in a 403 / shows where the feature is absent.

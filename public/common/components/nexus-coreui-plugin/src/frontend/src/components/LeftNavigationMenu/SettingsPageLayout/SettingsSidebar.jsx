@@ -219,10 +219,6 @@ export default function SettingsSidebar() {
           text={UIStrings.HTTP.MENU.text}
         />
         <LeftNavigationMenuCollapsibleChildItem
-          name={ADMIN.SYSTEM.LICENSING.ROOT}
-          text={UIStrings.LICENSING.MENU.text}
-        />
-        <LeftNavigationMenuCollapsibleChildItem
           name={ADMIN.SYSTEM.NODES.ROOT}
           text={UIStrings.NODES.MENU.text}
         />

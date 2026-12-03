@@ -76,10 +76,8 @@ import {
   PreviewUiSettingsPage,
   EmailPage,
   HttpPage as HttpPageRaw,
-  LicensingPage as LicensingPageRaw,
   NodesPage,
   UpgradePage,
-  UsagePage,
   IqServerPage,
   HostedRepoEvaluationSetupPage,
   PRO_AND_COMMUNITY_EDITIONS,
@@ -152,9 +150,8 @@ const sonatypeInternalRoutes = [
 const LogsPage = withCloudExcluded(LogsPageRaw, 'Logs');
 const LoggingConfigPage = withCloudExcluded(LoggingConfigPageRaw, 'Logging Configuration');
 
-// System - HTTP and Licensing are self-hosted only
+// System - HTTP is self-hosted only
 const HttpPage = withCloudExcluded(HttpPageRaw, 'HTTP');
-const LicensingPage = withCloudExcluded(LicensingPageRaw, 'Licensing');
 
 // =============================================================================
 // ROUTE DEFINITIONS
@@ -1073,17 +1070,6 @@ export const previewAdminRoutes = [
     },
   },
   {
-    name: 'preview.admin.system.licensing',
-    url: '/licensing',
-    component: LicensingPage,
-    data: {
-      title: 'Licensing',
-      visibilityRequirements: {
-        requiresPermission: Permissions.LICENSING.READ,
-      },
-    },
-  },
-  {
     name: 'preview.admin.system.nodes',
     url: '/nodes',
     component: NodesPage,
@@ -1110,24 +1096,6 @@ export const previewAdminRoutes = [
       // baseline Settings gate, which is what this route used before the alignment.
       visibilityRequirements: {
         requiresPermission: Permissions.SETTINGS.READ,
-      },
-    },
-  },
-  {
-    name: 'preview.admin.system.usage',
-    url: '/usage',
-    component: UsagePage,
-    data: {
-      title: 'Usage',
-      // NEXUS-54048: Usage is a cloud-oriented feature — its Settings Hub card is cloudOnly, so
-      // this route is NOT surfaced in the self-hosted Settings menu (the card is filtered out).
-      // The gate here is therefore dormant on self-hosted. The value differs from the cloud route
-      // (settings:read) and the shared card (settings:read); note the underlying monthly-/daily-
-      // metrics APIs actually require nexus:*, so none of these frontend gates is backend-exact.
-      // Left as METRICS.READ (no behaviour change) since the route is not user-reachable here;
-      // realigning the metrics gates to nexus:* is tracked separately, out of this ticket's scope.
-      visibilityRequirements: {
-        permissions: [Permissions.METRICS.READ],
       },
     },
   },

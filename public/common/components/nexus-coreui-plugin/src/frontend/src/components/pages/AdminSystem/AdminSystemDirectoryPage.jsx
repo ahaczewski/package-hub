@@ -73,12 +73,6 @@ export default function AdminSystemDirectoryPage() {
           />
 
           <DirectoryList.DirectoryListItem
-              text={UIStrings.LICENSING.MENU.text}
-              description={UIStrings.LICENSING.MENU.description}
-              routeName={ADMIN.SYSTEM.LICENSING.ROOT}
-          />
-
-          <DirectoryList.DirectoryListItem
               text={UIStrings.NODES.MENU.text}
               description={UIStrings.NODES.MENU.description}
               routeName={ADMIN.SYSTEM.NODES.ROOT}

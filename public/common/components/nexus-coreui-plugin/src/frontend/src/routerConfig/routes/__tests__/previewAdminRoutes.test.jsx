@@ -190,13 +190,6 @@ describe('previewAdminRoutes', () => {
     expect(route.data.visibilityRequirements.statesEnabled).toBeUndefined();
   });
 
-  it('uses LICENSING.READ for licensing route', () => {
-    const route = previewAdminRoutes.find((r) => r.name === 'preview.admin.system.licensing');
-
-    expect(route).toBeDefined();
-    expect(route.data.visibilityRequirements.requiresPermission).toBe(Permissions.LICENSING.READ);
-  });
-
   it('uses nexus:crowd:read permission for crowd route', () => {
     const route = previewAdminRoutes.find((r) => r.name === 'preview.admin.security.crowd');
 

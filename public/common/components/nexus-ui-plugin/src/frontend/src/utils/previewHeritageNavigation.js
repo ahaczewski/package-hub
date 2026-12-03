@@ -118,7 +118,6 @@ export const PREVIEW_TO_HERITAGE_ROUTES = [
   { preview: 'preview/admin/system/capabilities', heritage: 'admin/system/capabilities' },
   { preview: 'preview/admin/system/emailserver', heritage: 'admin/system/emailserver' },
   { preview: 'preview/admin/system/http', heritage: 'admin/system/http' },
-  { preview: 'preview/admin/system/licensing', heritage: 'admin/system/licensing' },
   { preview: 'preview/admin/system/nodes', heritage: 'admin/system/nodes' },
   { preview: 'preview/admin/system/api', heritage: 'admin/system/api' },
   { preview: 'preview/admin/system/previewui', heritage: 'admin/system/previewui' },

@@ -57,7 +57,6 @@ const Logs = lazyLoad(() => import('../../components/pages/admin/Logs/Logs'));
 const RecoveryMode = lazyLoad(() => import('../../components/pages/admin/RecoveryMode/RecoveryMode'));
 const Api = lazyLoad(() => import('../../components/pages/admin/Api/Api'));
 const HTTP = lazyLoad(() => import('../../components/pages/admin/Http/Http'));
-const Licensing = lazyLoad(() => import('../../components/pages/admin/Licensing/Licensing'));
 
 const PreviewUiSettings = lazyLoad(() => import('@sonatype/nexus-ui-plugin').then(m => ({ default: m.PreviewUiSettings })));
 const NodesExt = lazyLoad(() => import('../../components/pages/admin/Nodes/NodesExt'));
@@ -866,18 +865,6 @@ export const adminRoutes = [
         permissions: [Permissions.SETTINGS.READ],
       },
       title: ADMIN.SYSTEM.HTTP.TITLE,
-    },
-  },
-
-  {
-    name: ADMIN.SYSTEM.LICENSING.ROOT,
-    url: '/licensing',
-    component: Licensing,
-    data: {
-      visibilityRequirements: {
-        permissions: [Permissions.LICENSING.READ],
-      },
-      title: ADMIN.SYSTEM.LICENSING.TITLE,
     },
   },
 

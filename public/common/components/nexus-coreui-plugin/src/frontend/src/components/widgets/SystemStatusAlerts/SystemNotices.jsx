@@ -19,7 +19,6 @@ import {
 
 import './SystemNotices.scss';
 import UpgradeAlert from './UpgradeAlert/UpgradeAlert';
-import LicenseExpiryAlert from './LicenseExpiryAlert/LicenseExpiryAlert';
 import RecoveryModeAlert from './RecoveryModeAlert/RecoveryModeAlert';
 
 export default function SystemNotices ({isPreviewUI = false} = {}) {
@@ -32,7 +31,5 @@ export default function SystemNotices ({isPreviewUI = false} = {}) {
 
   return <NxSystemNotice.Container className="nxrm-system-notices">
     {showClassicRecoveryAlert ? <RecoveryModeAlert /> : <UpgradeAlert />}
-
-    <LicenseExpiryAlert />
   </NxSystemNotice.Container>;
 }
