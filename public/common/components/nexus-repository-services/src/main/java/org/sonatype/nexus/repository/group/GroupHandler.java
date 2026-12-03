@@ -34,13 +34,11 @@ import org.springframework.stereotype.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import static java.lang.Boolean.TRUE;
 import static java.util.Collections.unmodifiableSet;
 import static org.sonatype.nexus.repository.http.HttpMethods.GET;
 import static org.sonatype.nexus.repository.http.HttpMethods.HEAD;
 import static org.sonatype.nexus.repository.proxy.ProxyFacetSupport.BYPASS_HTTP_ERRORS_HEADER_NAME;
 import static org.sonatype.nexus.repository.proxy.ProxyFacetSupport.BYPASS_HTTP_ERRORS_HEADER_VALUE;
-import static org.sonatype.nexus.repository.proxy.ProxyFacetSupport.PROXY_THROTTLED_ANALYTICS_MARKED;
 
 /**
  * Group handler.
@@ -131,7 +129,6 @@ public class GroupHandler
       @Nonnull final List<Repository> members,
       @Nonnull final DispatchedRepositories dispatched) throws Exception
   {
-    int repositoryProxyCount = 0;
     final Request request = context.getRequest();
     for (Repository member : members) {
       log.trace("Trying member: {}", member);
@@ -140,13 +137,6 @@ public class GroupHandler
       if (member.getConfiguration() != null && !member.getConfiguration().isOnline()) {
         log.info("Skipping offline member repository '{}' during group dispatch", member.getName());
         continue;
-      }
-
-      if (ProxyType.NAME.equals(member.getType().getValue())) {
-        repositoryProxyCount++;
-        if (repositoryProxyCount == 2) {
-          context.setAttribute(PROXY_THROTTLED_ANALYTICS_MARKED, TRUE);
-        }
       }
 
       // track repositories we have dispatched to, prevent circular dispatch for nested groups

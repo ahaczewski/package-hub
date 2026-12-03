@@ -51,7 +51,6 @@ import org.sonatype.nexus.blobstore.api.OperationType;
 import org.sonatype.nexus.blobstore.api.metrics.BlobStoreMetricsService;
 import org.sonatype.nexus.blobstore.group.internal.BlobStoreGroupMetrics;
 import org.sonatype.nexus.blobstore.group.internal.WriteToFirstMemberFillPolicy;
-import org.sonatype.nexus.blobstore.metrics.MonitoringBlobStoreMetrics;
 import org.sonatype.nexus.cache.CacheHelper;
 import org.sonatype.nexus.common.QualifierUtil;
 import org.sonatype.nexus.common.stateguard.Guarded;
@@ -74,8 +73,6 @@ import static java.util.Collections.unmodifiableList;
 import static java.util.function.Function.identity;
 import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.toList;
-import static org.sonatype.nexus.blobstore.api.OperationType.DOWNLOAD;
-import static org.sonatype.nexus.blobstore.api.OperationType.UPLOAD;
 import static org.sonatype.nexus.common.stateguard.StateGuardLifecycleSupport.State.FAILED;
 import static org.sonatype.nexus.common.stateguard.StateGuardLifecycleSupport.State.NEW;
 import static org.sonatype.nexus.common.stateguard.StateGuardLifecycleSupport.State.SHUTDOWN;
@@ -192,14 +189,12 @@ public class BlobStoreGroup
 
   @Override
   @Guarded(by = STARTED)
-  @MonitoringBlobStoreMetrics(operationType = UPLOAD)
   public Blob create(final InputStream blobData, final Map<String, String> headers, @Nullable final BlobId blobId) {
     return create(headers, target -> target.create(blobData, headers, blobId));
   }
 
   @Override
   @Guarded(by = STARTED)
-  @MonitoringBlobStoreMetrics(operationType = UPLOAD)
   public Blob create(final Path sourceFile, final Map<String, String> headers, final long size, final HashCode sha1) {
     return create(headers, target -> target.create(sourceFile, headers, size, sha1));
   }
@@ -274,7 +269,6 @@ public class BlobStoreGroup
   @Nullable
   @Override
   @Guarded(by = STARTED)
-  @MonitoringBlobStoreMetrics(operationType = DOWNLOAD)
   public Blob get(final BlobId blobId) {
     return locateBlob(blobId, false).orElse(null);
   }
@@ -282,7 +276,6 @@ public class BlobStoreGroup
   @Nullable
   @Override
   @Guarded(by = STARTED)
-  @MonitoringBlobStoreMetrics(operationType = DOWNLOAD)
   public Blob get(final BlobId blobId, final boolean includeDeleted) {
     return locateBlob(blobId, includeDeleted).orElse(null);
   }

@@ -18,12 +18,9 @@ import java.io.UncheckedIOException;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
-import org.springframework.beans.factory.annotation.Autowired;
 
 import org.sonatype.nexus.blobstore.api.BlobStoreWarmingUpException;
-import org.sonatype.nexus.common.app.ApplicationVersion;
 import org.sonatype.nexus.common.io.CooperationException;
-import org.sonatype.nexus.common.node.NodeAccess;
 import org.sonatype.nexus.common.stateguard.InvalidStateException;
 import org.sonatype.nexus.repository.MissingBlobException;
 import org.sonatype.nexus.repository.http.HttpResponses;
@@ -43,12 +40,8 @@ import org.springframework.stereotype.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import static java.lang.Boolean.TRUE;
 import static org.sonatype.nexus.repository.http.HttpMethods.GET;
 import static org.sonatype.nexus.repository.http.HttpMethods.HEAD;
-import static org.sonatype.nexus.repository.proxy.ProxyFacetSupport.PROXY_REMOTE_FETCH_SKIP_MARKER;
-import static org.sonatype.nexus.repository.proxy.ProxyFacetSupport.PROXY_TELEMETRY_BLOCKING_MARKER;
-import static org.sonatype.nexus.repository.proxy.ThrottlerInterceptor.PAYMENT_REQUIRED_MESSAGE;
 
 /**
  * A format-neutral proxy handler which delegates to an instance of {@link ProxyFacet} for content.
@@ -61,28 +54,7 @@ import static org.sonatype.nexus.repository.proxy.ThrottlerInterceptor.PAYMENT_R
 public class ProxyHandler
     implements Handler
 {
-  private static final String TELEMETRY_READONLY_MODE =
-      "Nexus Repository is now in read-only mode because base telemetry (https://links.sonatype.com/products/nxrm3/nexus-telemetry) data could not be uploaded within the grace period. Check your network configuration and verify that the server can reach the telemetry service. If the problem persists, contact Sonatype Support. To retry the upload now, run the Upload Retry task.";
-
-  // Community Edition is not entitled to Support, so it is pointed to community resources instead
-  private static final String COMMUNITY_TELEMETRY_READONLY_MODE =
-      "Nexus Repository is now in read-only mode because base telemetry (https://links.sonatype.com/products/nxrm3/nexus-telemetry) data could not be uploaded within the grace period. Check your network configuration and verify that the server can reach the telemetry service. If the problem persists, visit the Sonatype Community (https://links.sonatype.com/products/nexus/community-chat) or contact us (https://links.sonatype.com/contact-sales). To retry the upload now, run the Upload Retry task.";
-
   protected final Logger log = LoggerFactory.getLogger(getClass());
-
-  private NodeAccess nodeAccess;
-
-  private ApplicationVersion applicationVersion;
-
-  @Autowired
-  protected void configureNodeAccess(final NodeAccess nodeAccess) {
-    this.nodeAccess = nodeAccess;
-  }
-
-  @Autowired
-  protected void configureApplicationVersion(final ApplicationVersion applicationVersion) {
-    this.applicationVersion = applicationVersion;
-  }
 
   @Nonnull
   @Override
@@ -96,12 +68,6 @@ public class ProxyHandler
       Payload payload = proxyFacet(context).get(context);
       if (payload != null) {
         return buildPayloadResponse(context, payload);
-      }
-      if (isMarkerSet(context, PROXY_REMOTE_FETCH_SKIP_MARKER)) {
-        return buildPaymentRequiredResponse(context);
-      }
-      if (isMarkerSet(context, PROXY_TELEMETRY_BLOCKING_MARKER)) {
-        return buildTelemetryBlockingResponse(context);
       }
       return buildNotFoundResponse(context);
     }
@@ -190,34 +156,6 @@ public class ProxyHandler
 
   protected Response buildNotFoundResponse(final Context context) {
     return HttpResponses.notFound();
-  }
-
-  protected Response buildPaymentRequiredResponse(final Context context) {
-    if ("nuget".equals(context.getRepository().getFormat().getValue())) {
-      return HttpResponses.conflict(PAYMENT_REQUIRED_MESSAGE.concat(nodeAccess.getId()));
-    }
-    else {
-      return HttpResponses.forbidden(PAYMENT_REQUIRED_MESSAGE.concat(nodeAccess.getId()));
-    }
-  }
-
-  private Response buildTelemetryBlockingResponse(final Context context) {
-    String message = applicationVersion != null && applicationVersion.isCommunityEdition()
-        ? COMMUNITY_TELEMETRY_READONLY_MODE
-        : TELEMETRY_READONLY_MODE;
-    log.warn(message);
-    if ("nuget".equals(context.getRepository().getFormat().getValue())) {
-      return HttpResponses.conflict(message);
-    }
-    else {
-      return HttpResponses.forbidden(message);
-    }
-  }
-
-  private static boolean isMarkerSet(final Context context, final String markerName) {
-    return context.getAttributes() != null &&
-        context.getAttributes().contains(markerName) &&
-        TRUE.equals(context.getAttributes().get(markerName));
   }
 
   protected Response buildHttpErrorResponse(final BypassHttpErrorException proxyErrorsException) {

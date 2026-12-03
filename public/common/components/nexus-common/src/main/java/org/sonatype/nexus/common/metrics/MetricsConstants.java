@@ -22,11 +22,6 @@ public final class MetricsConstants
    */
   public static final String NEXUS_METRICS_REGISTRY_NAME = "nexus";
 
-  /**
-   * Name of the usage analytics metrics registry.
-   */
-  public static final String USAGE_METRICS_REGISTRY_NAME = "usage";
-
   private MetricsConstants() {
     // prevent instantiation
   }

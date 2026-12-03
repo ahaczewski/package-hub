@@ -56,7 +56,6 @@ import org.sonatype.nexus.repository.content.event.repository.ContentRepositoryA
 import org.sonatype.nexus.repository.firewall.FirewallHeaderProvider;
 import org.sonatype.nexus.repository.http.HttpMethods;
 import org.sonatype.nexus.repository.httpclient.HttpClientFacet;
-import org.sonatype.nexus.repository.httpclient.OutboundRequestMetricRecorder;
 import org.sonatype.nexus.repository.httpclient.RemoteBlockedIOException;
 import org.sonatype.nexus.repository.replication.PullReplicationSupport;
 import org.sonatype.nexus.repository.view.Content;
@@ -96,7 +95,6 @@ import org.joda.time.DateTime;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 
 import static com.google.common.base.Preconditions.checkState;
@@ -120,18 +118,10 @@ public abstract class ProxyFacetSupport
 
   public static final String BYPASS_HTTP_ERRORS_HEADER_VALUE = "true";
 
-  public static final String PROXY_REMOTE_FETCH_SKIP_MARKER =
-      "proxy.remote-fetch.skip";
-
-  public static final String PROXY_TELEMETRY_BLOCKING_MARKER =
-      "proxy.telemetry-blocking";
-
   public static final String MISSING_BLOB_SKIP_NEGATIVE_CACHE =
       "proxy.missing-blob.skip-negative-cache";
 
   public static final String ALTERNATIVE_URLS_PATTERN = "<(.*?)>";
-
-  public static final String PROXY_THROTTLED_ANALYTICS_MARKED = "nexus.analytics.proxy_throttled_requests.marked";
 
   @VisibleForTesting
   static final String CONFIG_KEY = "proxy";
@@ -290,34 +280,7 @@ public abstract class ProxyFacetSupport
     }
   }
 
-  private ThrottlerInterceptor contentUsageThrottlerInterceptor;
-
-  private ThrottlerInterceptor telemetryThrottlerInterceptor;
-
-  private GracePeriodInterceptor gracePeriodInterceptor;
-
   private FirewallHeaderProvider firewallHeaderProvider;
-
-  @Autowired(required = false)
-  protected void configureContentUsageThrottlerInterceptor(
-      @Nullable @Qualifier("contentUsage") final ThrottlerInterceptor contentUsageThrottlerInterceptor)
-  {
-    this.contentUsageThrottlerInterceptor = contentUsageThrottlerInterceptor;
-  }
-
-  @Autowired(required = false)
-  protected void configureTelemetryThrottlerInterceptor(
-      @Nullable @Qualifier("telemetryThrottler") final ThrottlerInterceptor telemetryThrottlerInterceptor)
-  {
-    this.telemetryThrottlerInterceptor = telemetryThrottlerInterceptor;
-  }
-
-  @Autowired(required = false)
-  protected void configureGracePeriodInterceptor(
-      @Nullable @Qualifier("gracePeriod") final GracePeriodInterceptor gracePeriodInterceptor)
-  {
-    this.gracePeriodInterceptor = gracePeriodInterceptor;
-  }
 
   @Autowired(required = false)
   protected void configureFirewallHeaderProvider(@Nullable final FirewallHeaderProvider firewallHeaderProvider) {
@@ -475,46 +438,7 @@ public abstract class ProxyFacetSupport
       getEventManager().post(new ProxyCacheHitEvent(format, isReplication));
       return content;
     }
-    boolean remoteFetchSkipMarker = isRemoteFetchSkipMarkerEnabled(context);
-    if (remoteFetchSkipMarker) {
-      return content;
-    }
-    if (gracePeriodInterceptor != null &&
-        gracePeriodInterceptor.isInGracePeriod() &&
-        shouldBlock(contentUsageThrottlerInterceptor)) {
-      sendProxyThrottledRequestEventIfNeeded(context, false);
-    }
-    if (gracePeriodInterceptor != null &&
-        !gracePeriodInterceptor.isInGracePeriod() &&
-        shouldBlock(contentUsageThrottlerInterceptor)) {
-      context.getAttributes().set(PROXY_REMOTE_FETCH_SKIP_MARKER, TRUE);
-      sendProxyThrottledRequestEventIfNeeded(context, true);
-      return content;
-    }
-
-    // Check telemetry throttler (grace period is encapsulated inside shouldBlock)
-    if (shouldBlock(telemetryThrottlerInterceptor)) {
-      context.getAttributes().set(PROXY_TELEMETRY_BLOCKING_MARKER, TRUE);
-      return content;
-    }
-
     return get(context, content);
-  }
-
-  private void sendProxyThrottledRequestEventIfNeeded(final Context context, final boolean isBlocked) {
-    if (!context.getAttributes().contains(PROXY_THROTTLED_ANALYTICS_MARKED)) {
-      getEventManager().post(new ProxyThrottledRequestEvent(isBlocked));
-    }
-  }
-
-  private boolean shouldBlock(@Nullable final ThrottlerInterceptor throttler) {
-    return throttler != null && throttler.shouldBlock();
-  }
-
-  private boolean isRemoteFetchSkipMarkerEnabled(final Context context) {
-    Object marker = context.getAttributes()
-        .get(PROXY_REMOTE_FETCH_SKIP_MARKER);
-    return TRUE.equals(marker);
   }
 
   /**
@@ -1182,13 +1106,6 @@ public abstract class ProxyFacetSupport
       request.setConfig(RequestConfig.copy(baseConfig)
           .setNormalizeUri(false)
           .build());
-    }
-
-    // Set repository info for outbound request telemetry
-    Repository repository = getRepository();
-    if (repository != null && repository.getFormat() != null && repository.getType() != null) {
-      httpContext.setAttribute(OutboundRequestMetricRecorder.CONTEXT_FORMAT, repository.getFormat().getValue());
-      httpContext.setAttribute(OutboundRequestMetricRecorder.CONTEXT_REPOSITORY_TYPE, repository.getType().getValue());
     }
 
     HttpResponse response = client.execute(request, httpContext);

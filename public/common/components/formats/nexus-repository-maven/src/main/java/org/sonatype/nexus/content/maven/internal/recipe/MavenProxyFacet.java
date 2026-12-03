@@ -13,7 +13,6 @@
 package org.sonatype.nexus.content.maven.internal.recipe;
 
 import java.io.IOException;
-import java.net.URI;
 import java.util.Objects;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -30,7 +29,6 @@ import org.sonatype.nexus.repository.content.facet.ContentProxyFacetSupport;
 import org.sonatype.nexus.repository.content.fluent.FluentAsset;
 import org.sonatype.nexus.repository.maven.LayoutPolicy;
 import org.sonatype.nexus.repository.maven.MavenPath;
-import org.sonatype.nexus.repository.maven.MavenProxyRequestHeaderSupport;
 import org.sonatype.nexus.repository.maven.internal.Constants;
 import org.sonatype.nexus.repository.proxy.ProxyFacetSupport;
 import org.sonatype.nexus.repository.view.Content;
@@ -38,8 +36,6 @@ import org.sonatype.nexus.repository.view.Context;
 import org.sonatype.nexus.validation.ConstraintViolationFactory;
 
 import com.google.common.collect.ImmutableSet;
-import com.google.common.net.HttpHeaders;
-import org.apache.http.client.methods.HttpRequestBase;
 
 import static java.util.Objects.requireNonNull;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
@@ -56,21 +52,13 @@ import org.springframework.stereotype.Component;
 public class MavenProxyFacet
     extends ContentProxyFacetSupport
 {
-  private static final String MAVEN_CENTRAL_HOST = "repo1.maven.org";
-
   public static final String P_ATTRIBUTES = "attributes";
 
   final ConstraintViolationFactory constraintViolationFactory;
 
-  private final MavenProxyRequestHeaderSupport mavenProxyRequestHeaderSupport;
-
   @Autowired
-  public MavenProxyFacet(
-      final ConstraintViolationFactory constraintViolationFactory,
-      final MavenProxyRequestHeaderSupport mavenProxyRequestHeaderSupport)
-  {
+  public MavenProxyFacet(final ConstraintViolationFactory constraintViolationFactory) {
     this.constraintViolationFactory = requireNonNull(constraintViolationFactory);
-    this.mavenProxyRequestHeaderSupport = requireNonNull(mavenProxyRequestHeaderSupport);
   }
 
   @Override
@@ -167,17 +155,6 @@ public class MavenProxyFacet
           fluentAsset.path(), cacheInfo, getRepository().getName());
     }
     fluentAsset.markAsCached(cacheInfo);
-  }
-
-  @Override
-  protected HttpRequestBase buildFetchHttpRequest(final URI uri, final Context context) {
-    HttpRequestBase request = super.buildFetchHttpRequest(uri, context);
-    String augmentedUserAgent;
-    if (MAVEN_CENTRAL_HOST.equals(uri.getHost())) {
-      augmentedUserAgent = mavenProxyRequestHeaderSupport.getUserAgentForAnalytics();
-      request.setHeader(HttpHeaders.USER_AGENT, augmentedUserAgent);
-    }
-    return request;
   }
 
   @Nonnull

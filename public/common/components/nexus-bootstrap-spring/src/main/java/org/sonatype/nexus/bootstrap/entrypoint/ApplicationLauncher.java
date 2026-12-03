@@ -14,7 +14,6 @@ package org.sonatype.nexus.bootstrap.entrypoint;
 
 import java.util.Map;
 
-import org.sonatype.nexus.bootstrap.entrypoint.configuration.NexusProperties;
 import org.sonatype.nexus.bootstrap.entrypoint.edition.NexusEdition;
 import org.sonatype.nexus.bootstrap.entrypoint.edition.NexusEditionSelector;
 
@@ -45,20 +44,15 @@ public class ApplicationLauncher
 
   private final SpringComponentScan springComponentScan;
 
-  private final NexusProperties nexusProperties;
-
   @Autowired
   public ApplicationLauncher(
       final NexusEditionSelector nexusEditionSelector,
       final ConfigurableApplicationContext context,
-      final SpringComponentScan springComponentScan,
-      final NexusProperties nexusProperties)
-
+      final SpringComponentScan springComponentScan)
   {
     this.nexusEditionSelector = requireNonNull(nexusEditionSelector);
     this.context = requireNonNull(context);
     this.springComponentScan = requireNonNull(springComponentScan);
-    this.nexusProperties = requireNonNull(nexusProperties);
   }
 
   @PostConstruct
@@ -68,8 +62,6 @@ public class ApplicationLauncher
     NexusEdition nexusEdition = nexusEditionSelector.getCurrent();
 
     LOG.info("Starting nexus with edition {}", nexusEdition.getShortName());
-
-    warnIfDeprecatedAnalyticsPropertySet();
 
     // Allow the edition value below to resolve as a String when requested that way.
     ConfigurableConversionService conversionService = context.getEnvironment().getConversionService();
@@ -81,16 +73,6 @@ public class ApplicationLauncher
         .addFirst(new MapPropertySource(
             "application-launcher",
             Map.of("nexus.edition", nexusEdition)));
-  }
-
-  private void warnIfDeprecatedAnalyticsPropertySet() {
-    String analyticsEnabled = nexusProperties.getProperty("nexus.analytics.enabled");
-    if (analyticsEnabled != null) {
-      LOG.warn("{} property is deprecated and has no effect. " +
-          "Telemetry configuration is managed through license provisioning. " +
-          "For opt-out provisioning, please contact Sonatype Sales.",
-          "nexus.analytics.enabled");
-    }
   }
 
   /**

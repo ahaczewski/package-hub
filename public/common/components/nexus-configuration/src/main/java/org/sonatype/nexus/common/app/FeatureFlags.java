@@ -253,8 +253,6 @@ public class FeatureFlags
 
   public static final String REPOSITORY_SIZE_ENABLED_NAMED_VALUE = "${nexus.repository.size:true}";
 
-  public static final String CONTENT_USAGE_ENABLED_NAMED_VALUE = "${nexus.contentUsageMetrics.enabled:true}";
-
   public static final String REACT_ROLES_MODAL_ENABLED = "nexus.react.roles.modal.enabled";
 
   public static final String REACT_ROLES_MODAL_NAMED_VALUE = "${nexus.react.roles.modal.enabled:true}";

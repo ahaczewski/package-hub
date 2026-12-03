@@ -301,7 +301,7 @@ public interface BlobStore
   BlobStoreMetrics getMetrics();
 
   /**
-   * A map of blob storage metrics by operation type which are filled by (@code BlobStoreAnalyticsInterceptor)
+   * A map of blob storage metrics by operation type.
    */
   Map<OperationType, OperationMetrics> getOperationMetricsByType();
 

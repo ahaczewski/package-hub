@@ -251,7 +251,7 @@ public class MergingGroupHandler
    * preserves every field on {@link Request} (including payload and multipart) so this is
    * robust against future field additions. A fresh {@link AttributesMap} is installed on the
    * synthetic request so mutations by downstream handlers — {@code DispatchedRepositories}
-   * tracking, {@code PROXY_THROTTLED_ANALYTICS_MARKED}, {@code IQ_MEMBER_REPO_NAME}, and any
+   * tracking, {@code IQ_MEMBER_REPO_NAME}, and any
    * format-specific state — cannot leak back into the outer HEAD request. For non-HEAD
    * requests the original is returned unchanged.
    */

@@ -13,14 +13,10 @@
 package org.sonatype.nexus.repository.security;
 
 import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.sonatype.nexus.repository.view.Context;
-import org.sonatype.nexus.repository.view.Handler;
 import org.sonatype.nexus.repository.view.Response;
 
 import com.google.common.annotations.VisibleForTesting;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,15 +45,6 @@ public class SecurityHandler
   @VisibleForTesting
   static final String SELECTOR_CACHE_KEY = "security.selectorCache";
 
-  private final Handler loginsCounterHandler;
-
-  @Autowired
-  public SecurityHandler(
-      @Qualifier("nexus.analytics.loginsCounterHandler") @Nullable final Handler loginsCounterHandler)
-  {
-    this.loginsCounterHandler = loginsCounterHandler;
-  }
-
   @Nonnull
   @Override
   public Response handle(@Nonnull final Context context) throws Exception {
@@ -73,9 +60,6 @@ public class SecurityHandler
       if (context.getAttributes().get(AUTHORIZED_KEY) == null) {
         securityFacet.ensurePermitted(context.getRequest(), selectorCache);
         context.getAttributes().set(AUTHORIZED_KEY, true);
-        if (loginsCounterHandler != null) {
-          context.insertHandler(loginsCounterHandler);
-        }
       }
 
       return context.proceed();

@@ -23,7 +23,6 @@ import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.cache.CacheInfo;
 import org.sonatype.nexus.repository.content.Asset;
 import org.sonatype.nexus.repository.httpclient.HttpClientFacet;
-import org.sonatype.nexus.repository.httpclient.OutboundRequestMetricRecorder;
 import org.sonatype.nexus.repository.proxy.ProxyFacet;
 import org.sonatype.nexus.repository.proxy.ProxyFacetSupport;
 import org.sonatype.nexus.repository.view.Content;
@@ -223,11 +222,6 @@ public abstract class ContentProxyFacetSupport
     log.debug("Fetching: {}", request);
 
     HttpContext httpContext = new BasicHttpContext();
-    // Populate context with repository metadata for telemetry
-    if (proxy != null && proxy.getFormat() != null && proxy.getType() != null) {
-      httpContext.setAttribute(OutboundRequestMetricRecorder.CONTEXT_FORMAT, proxy.getFormat().getValue());
-      httpContext.setAttribute(OutboundRequestMetricRecorder.CONTEXT_REPOSITORY_TYPE, proxy.getType().getValue());
-    }
     HttpResponse response = client.execute(request, httpContext);
     StatusLine status = response.getStatusLine();
     log.debug("Response: {}, status: {}", response, status);

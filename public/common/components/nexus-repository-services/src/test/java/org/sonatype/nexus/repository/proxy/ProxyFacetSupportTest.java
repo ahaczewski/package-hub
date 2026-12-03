@@ -104,7 +104,6 @@ import static org.sonatype.nexus.repository.FacetSupport.METADATA_CACHE_TOKEN_AT
 import static org.sonatype.nexus.repository.proxy.ProxyFacetSupport.BYPASS_HTTP_ERRORS_HEADER_NAME;
 import static org.sonatype.nexus.repository.proxy.ProxyFacetSupport.BYPASS_HTTP_ERRORS_HEADER_VALUE;
 import static org.sonatype.nexus.repository.proxy.ProxyFacetSupport.MISSING_BLOB_SKIP_NEGATIVE_CACHE;
-import static org.sonatype.nexus.repository.proxy.ProxyFacetSupport.PROXY_THROTTLED_ANALYTICS_MARKED;
 import static org.sonatype.nexus.repository.replication.PullReplicationSupport.IS_REPLICATION_REQUEST;
 
 /**
@@ -114,12 +113,6 @@ import static org.sonatype.nexus.repository.replication.PullReplicationSupport.I
 public class ProxyFacetSupportTest
 {
   private static final String SHARED_PATH = "/com/example/artifact/1.0/artifact-1.0.pom";
-
-  @Mock
-  ThrottlerInterceptor contentUsageThrottlerInterceptor;
-
-  @Mock
-  GracePeriodInterceptor gracePeriodInterceptor;
 
   @Spy
   @InjectMocks
@@ -202,9 +195,6 @@ public class ProxyFacetSupportTest
   @Mock
   private AntiSsrfService antiSsrfService;
 
-  private final ArgumentCaptor<ProxyThrottledRequestEvent> captor =
-      ArgumentCaptor.forClass(ProxyThrottledRequestEvent.class);
-
   @Before
   public void setUp() throws Exception {
     OutboundRequestContext.remove();
@@ -226,8 +216,6 @@ public class ProxyFacetSupportTest
     when(format.getValue()).thenReturn("raw");
     when(repository.getFormat()).thenReturn(format);
 
-    when(cachedContextAttributesMap.get("proxy.remote-fetch.skip")).thenReturn(false);
-    when(missingContextAttributesMap.get("proxy.remote-fetch.skip")).thenReturn(false);
     when(cachedContext.getAttributes()).thenReturn(cachedContextAttributesMap);
     when(missingContext.getAttributes()).thenReturn(missingContextAttributesMap);
 
@@ -329,46 +317,6 @@ public class ProxyFacetSupportTest
     Field field = ProxyFacetSupport.class.getDeclaredField(fieldName);
     field.setAccessible(true);
     field.set(target, value);
-  }
-
-  @Test
-  public void testGetRemoteFetchSkipNoContentHasFound() throws Exception {
-    doReturn(null).when(underTest).getCachedContent(cachedContext);
-    when(cachedContextAttributesMap.get("proxy.remote-fetch.skip"))
-        .thenReturn(true);
-
-    Content actual = underTest.get(cachedContext);
-    assertNull(actual);
-    verify(underTest, never()).fetch(any(), any(), any());
-    verify(underTest, never()).store(any(), any());
-  }
-
-  @Test
-  public void testGetRemoteFetchSkipContentHasFound() throws Exception {
-    when(cachedContextAttributesMap.get("proxy.remote-fetch.skip"))
-        .thenReturn(true);
-    doReturn(content).when(underTest).getCachedContent(cachedContext);
-
-    when(cacheController.isStale(cacheInfo)).thenReturn(false);
-
-    Content actual = underTest.get(cachedContext);
-    assertThat(actual, is(content));
-    verify(underTest, never()).fetch(any(), any(), any());
-    verify(underTest, never()).store(any(), any());
-  }
-
-  @Test
-  public void testGetRemoteFetchSkipContentHasFoundWithInvalidCache() throws Exception {
-    when(cachedContextAttributesMap.get("proxy.remote-fetch.skip"))
-        .thenReturn(true);
-    doReturn(content).when(underTest).getCachedContent(cachedContext);
-
-    when(cacheController.isStale(cacheInfo)).thenReturn(true);
-
-    Content actual = underTest.get(cachedContext);
-    assertThat(actual, is(content));
-    verify(underTest, never()).fetch(any(), any(), any());
-    verify(underTest, never()).store(any(), any());
   }
 
   @Test
@@ -627,35 +575,6 @@ public class ProxyFacetSupportTest
   }
 
   @Test
-  public void testGetPostsBlockedEvents() throws IOException {
-    when(contentUsageThrottlerInterceptor.shouldBlock()).thenReturn(true);
-    when(gracePeriodInterceptor.isInGracePeriod()).thenReturn(false);
-    doReturn(null).when(underTest).getCachedContent(cachedContext);
-
-    underTest.get(cachedContext);
-
-    verify(eventManager).post(any(ProxyRequestEvent.class));
-    verify(eventManager).post(captor.capture());
-    assertThat(captor.getValue().isBlocked(), is(true));
-  }
-
-  @Test
-  public void testGetPostsGracePeriodEvents() throws IOException {
-    when(contentUsageThrottlerInterceptor.shouldBlock()).thenReturn(true);
-    when(gracePeriodInterceptor.isInGracePeriod()).thenReturn(true);
-
-    doReturn(content).when(underTest).getCachedContent(cachedContext);
-    when(cacheController.isStale(cacheInfo)).thenReturn(true);
-    doReturn(content).when(underTest).get(cachedContext, content);
-
-    underTest.get(cachedContext);
-
-    verify(eventManager).post(any(ProxyRequestEvent.class));
-    verify(eventManager).post(captor.capture());
-    assertThat(captor.getValue().isBlocked(), is(false));
-  }
-
-  @Test
   public void extractUrls_singleLinkHeader() {
     HttpResponse response = mock(HttpResponse.class);
     Header header = new BasicHeader(HttpHeaders.LINK, "<http://example.com>");
@@ -753,34 +672,6 @@ public class ProxyFacetSupportTest
     Content result = underTest.handle300MultipleChoicesError(cachedContext, content, uri, response);
 
     assertNull(result);
-  }
-
-  @Test
-  public void testGetSendProxyThrottledRequestEvent() throws Exception {
-    when(cachedContextAttributesMap.contains(PROXY_THROTTLED_ANALYTICS_MARKED))
-        .thenReturn(false);
-    doReturn(content).when(underTest).fetch(any(), any(), any());
-
-    when(cacheController.isStale(cacheInfo)).thenReturn(true);
-    when(gracePeriodInterceptor.isInGracePeriod()).thenReturn(true);
-    when(contentUsageThrottlerInterceptor.shouldBlock()).thenReturn(true);
-
-    Content actual = underTest.get(cachedContext);
-    verify(eventManager).post(any(ProxyThrottledRequestEvent.class));
-  }
-
-  @Test
-  public void testGetDoNotSendProxyThrottledRequestEventWhenAlreadyMarked() throws Exception {
-    when(cachedContextAttributesMap.contains(PROXY_THROTTLED_ANALYTICS_MARKED))
-        .thenReturn(true);
-    doReturn(content).when(underTest).fetch(any(), any(), any());
-
-    when(cacheController.isStale(cacheInfo)).thenReturn(true);
-    when(gracePeriodInterceptor.isInGracePeriod()).thenReturn(true);
-    when(contentUsageThrottlerInterceptor.shouldBlock()).thenReturn(true);
-
-    Content actual = underTest.get(cachedContext);
-    verify(eventManager, never()).post(any(ProxyThrottledRequestEvent.class));
   }
 
   @Test

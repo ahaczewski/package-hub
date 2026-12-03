@@ -16,9 +16,7 @@ import java.io.IOException;
 import java.net.URI;
 
 import org.sonatype.nexus.common.collect.AttributesMap;
-import org.sonatype.nexus.repository.Format;
 import org.sonatype.nexus.repository.Repository;
-import org.sonatype.nexus.repository.Type;
 import org.sonatype.nexus.repository.cache.CacheInfo;
 import org.sonatype.nexus.repository.content.Asset;
 import org.sonatype.nexus.repository.content.fluent.FluentAsset;
@@ -90,12 +88,6 @@ public class ContentProxyFacetSupportTest
 
   @Mock
   private HttpClient httpClient;
-
-  @Mock
-  private Format format;
-
-  @Mock
-  private Type type;
 
   private ContentProxyFacetSupport underTest;
 
@@ -181,10 +173,6 @@ public class ContentProxyFacetSupportTest
     when(response.getStatusLine()).thenReturn(statusLine);
     when(statusLine.getStatusCode()).thenReturn(HttpStatus.SC_OK);
     when(response.getEntity()).thenReturn(entity);
-    when(repository.getFormat()).thenReturn(format);
-    when(repository.getType()).thenReturn(type);
-    when(format.getValue()).thenReturn("maven2");
-    when(type.getValue()).thenReturn("proxy");
 
     Payload result = underTest.getPayload(repository, uri);
 
@@ -202,10 +190,6 @@ public class ContentProxyFacetSupportTest
     when(httpClient.execute(any(HttpGet.class), any(HttpContext.class))).thenReturn(response);
     when(response.getStatusLine()).thenReturn(statusLine);
     when(statusLine.getStatusCode()).thenReturn(HttpStatus.SC_NOT_FOUND);
-    when(repository.getFormat()).thenReturn(format);
-    when(repository.getType()).thenReturn(type);
-    when(format.getValue()).thenReturn("maven2");
-    when(type.getValue()).thenReturn("proxy");
 
     try (MockedStatic<HttpClientUtils> utils = mockStatic(HttpClientUtils.class)) {
       Payload result = underTest.getPayload(repository, uri);
@@ -226,10 +210,6 @@ public class ContentProxyFacetSupportTest
     when(httpClient.execute(any(HttpGet.class), any(HttpContext.class))).thenReturn(response);
     when(response.getStatusLine()).thenReturn(statusLine);
     when(statusLine.getStatusCode()).thenReturn(HttpStatus.SC_INTERNAL_SERVER_ERROR);
-    when(repository.getFormat()).thenReturn(format);
-    when(repository.getType()).thenReturn(type);
-    when(format.getValue()).thenReturn("npm");
-    when(type.getValue()).thenReturn("proxy");
 
     try (MockedStatic<HttpClientUtils> utils = mockStatic(HttpClientUtils.class)) {
       Payload result = underTest.getPayload(repository, uri);
@@ -251,53 +231,8 @@ public class ContentProxyFacetSupportTest
     when(response.getStatusLine()).thenReturn(statusLine);
     when(statusLine.getStatusCode()).thenReturn(HttpStatus.SC_OK);
     when(response.getEntity()).thenReturn(null);
-    when(repository.getFormat()).thenReturn(format);
-    when(repository.getType()).thenReturn(type);
-    when(format.getValue()).thenReturn("maven2");
-    when(type.getValue()).thenReturn("proxy");
 
     assertThrows(IllegalStateException.class, () -> underTest.getPayload(repository, uri));
-  }
-
-  @Test
-  public void getPayload_withNullFormat_doesNotPopulateContext() throws IOException {
-    URI uri = URI.create("http://remote.example.com/artifact.jar");
-    HttpResponse response = mock(HttpResponse.class);
-    StatusLine statusLine = mock(StatusLine.class);
-    HttpEntity entity = mock(HttpEntity.class);
-
-    when(repository.facet(HttpClientFacet.class)).thenReturn(httpClientFacet);
-    when(httpClientFacet.getHttpClient()).thenReturn(httpClient);
-    when(httpClient.execute(any(HttpGet.class), any(HttpContext.class))).thenReturn(response);
-    when(response.getStatusLine()).thenReturn(statusLine);
-    when(statusLine.getStatusCode()).thenReturn(HttpStatus.SC_OK);
-    when(response.getEntity()).thenReturn(entity);
-    when(repository.getFormat()).thenReturn(null);
-
-    Payload result = underTest.getPayload(repository, uri);
-
-    assertThat(result, is(instanceOf(HttpEntityPayload.class)));
-  }
-
-  @Test
-  public void getPayload_withNullType_doesNotPopulateContext() throws IOException {
-    URI uri = URI.create("http://remote.example.com/artifact.jar");
-    HttpResponse response = mock(HttpResponse.class);
-    StatusLine statusLine = mock(StatusLine.class);
-    HttpEntity entity = mock(HttpEntity.class);
-
-    when(repository.facet(HttpClientFacet.class)).thenReturn(httpClientFacet);
-    when(httpClientFacet.getHttpClient()).thenReturn(httpClient);
-    when(httpClient.execute(any(HttpGet.class), any(HttpContext.class))).thenReturn(response);
-    when(response.getStatusLine()).thenReturn(statusLine);
-    when(statusLine.getStatusCode()).thenReturn(HttpStatus.SC_OK);
-    when(response.getEntity()).thenReturn(entity);
-    when(repository.getFormat()).thenReturn(format);
-    when(repository.getType()).thenReturn(null);
-
-    Payload result = underTest.getPayload(repository, uri);
-
-    assertThat(result, is(instanceOf(HttpEntityPayload.class)));
   }
 
   @Test
@@ -311,10 +246,6 @@ public class ContentProxyFacetSupportTest
     when(httpClient.execute(any(HttpGet.class), any(HttpContext.class))).thenReturn(response);
     when(response.getStatusLine()).thenReturn(statusLine);
     when(statusLine.getStatusCode()).thenReturn(HttpStatus.SC_UNAUTHORIZED);
-    when(repository.getFormat()).thenReturn(format);
-    when(repository.getType()).thenReturn(type);
-    when(format.getValue()).thenReturn("maven2");
-    when(type.getValue()).thenReturn("proxy");
 
     try (MockedStatic<HttpClientUtils> utils = mockStatic(HttpClientUtils.class)) {
       Payload result = underTest.getPayload(repository, uri);
@@ -332,10 +263,6 @@ public class ContentProxyFacetSupportTest
     when(httpClientFacet.getHttpClient()).thenReturn(httpClient);
     when(httpClient.execute(any(HttpGet.class), any(HttpContext.class)))
         .thenThrow(new IOException("Connection refused"));
-    when(repository.getFormat()).thenReturn(format);
-    when(repository.getType()).thenReturn(type);
-    when(format.getValue()).thenReturn("maven2");
-    when(type.getValue()).thenReturn("proxy");
 
     assertThrows(IOException.class, () -> underTest.getPayload(repository, uri));
   }

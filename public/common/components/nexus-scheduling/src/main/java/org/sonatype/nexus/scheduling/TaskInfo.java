@@ -152,7 +152,7 @@ public interface TaskInfo
   String getTriggerSource();
 
   /**
-   * Currently this context is passed through as-is to analytics, keep this in mind when adding data to the map
+   * Free-form context of the current execution, such as its duration.
    *
    * @since 3.24
    */

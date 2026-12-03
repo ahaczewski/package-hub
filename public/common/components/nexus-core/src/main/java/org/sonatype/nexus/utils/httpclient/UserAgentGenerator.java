@@ -13,7 +13,6 @@
 package org.sonatype.nexus.utils.httpclient;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.sonatype.nexus.capability.CapabilityReference;
 import org.sonatype.nexus.common.app.ApplicationVersion;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,12 +29,6 @@ import org.springframework.stereotype.Component;
 public class UserAgentGenerator
 {
   protected final Logger log = LoggerFactory.getLogger(getClass());
-
-  private static final String PAU = "; pau)";
-
-  private static final String PAE = "; pae)";
-
-  private static final String PAD = "; pad)";
 
   private final ApplicationVersion applicationVersion;
 
@@ -64,18 +57,5 @@ public class UserAgentGenerator
     }
 
     return value;
-  }
-
-  public String buildUserAgentForAnalytics(CapabilityReference capabilityReference) {
-    String ua = generate();
-    if (capabilityReference == null) {
-      return ua.replace(")", PAU);
-    }
-    else if (capabilityReference.context().isEnabled()) {
-      return ua.replace(")", PAE);
-    }
-    else {
-      return ua.replace(")", PAD);
-    }
   }
 }

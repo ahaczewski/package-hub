@@ -17,10 +17,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.Charset;
 
-import org.sonatype.nexus.common.app.ApplicationVersion;
-import org.sonatype.nexus.common.collect.AttributesMap;
 import org.sonatype.nexus.common.io.CooperationException;
-import org.sonatype.nexus.common.node.NodeAccess;
 import org.sonatype.nexus.repository.Format;
 import org.sonatype.nexus.repository.Repository;
 import org.sonatype.nexus.repository.http.HttpMethods;
@@ -41,13 +38,10 @@ import org.junit.Test;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 
-import static java.lang.Boolean.TRUE;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
-import static org.sonatype.nexus.repository.proxy.ProxyFacetSupport.PROXY_REMOTE_FETCH_SKIP_MARKER;
-import static org.sonatype.nexus.repository.proxy.ProxyFacetSupport.PROXY_TELEMETRY_BLOCKING_MARKER;
 import org.junit.runner.RunWith;
 import org.mockito.junit.MockitoJUnitRunner;
 
@@ -76,13 +70,7 @@ public class ProxyHandlerTest
   private Request request;
 
   @Mock
-  private NodeAccess nodeAccess;
-
-  @Mock
   private Format format;
-
-  @Mock
-  private ApplicationVersion applicationVersion;
 
   @InjectMocks
   private final ProxyHandler underTest = new ProxyHandler();
@@ -94,7 +82,6 @@ public class ProxyHandlerTest
     when(repository.facet(ProxyFacet.class)).thenReturn(proxyFacet);
     when(httpResponse.getStatusLine()).thenReturn(statusLine);
     when(statusLine.toString()).thenReturn("status line");
-    when(nodeAccess.getId()).thenReturn("123-456-789");
     when(repository.getFormat()).thenReturn(format);
     when(format.getValue()).thenReturn("npm");
   }
@@ -116,39 +103,6 @@ public class ProxyHandlerTest
   public void testPayloaAbsentReturns404Response() throws Exception {
     when(request.getAction()).thenReturn(HttpMethods.GET);
     assertStatusCode(underTest.handle(context), HttpStatus.NOT_FOUND);
-  }
-
-  @Test
-  public void testPayloaAbsentSkipMarkerTrueReturns402Response() throws Exception {
-    AttributesMap attributes = new AttributesMap();
-    attributes.set(PROXY_REMOTE_FETCH_SKIP_MARKER, TRUE);
-    when(request.getAction()).thenReturn(HttpMethods.GET);
-    when(context.getAttributes()).thenReturn(attributes);
-    assertStatusCode(underTest.handle(context), HttpStatus.FORBIDDEN);
-  }
-
-  @Test
-  public void testTelemetryBlockingMarkerRecommendsSupportOutsideCommunityEdition() throws Exception {
-    givenTelemetryBlockingMarkerSet();
-    when(applicationVersion.isCommunityEdition()).thenReturn(false);
-
-    Response response = underTest.handle(context);
-
-    assertStatusCode(response, HttpStatus.FORBIDDEN);
-    assertStatusMessage(response,
-        "Nexus Repository is now in read-only mode because base telemetry (https://links.sonatype.com/products/nxrm3/nexus-telemetry) data could not be uploaded within the grace period. Check your network configuration and verify that the server can reach the telemetry service. If the problem persists, contact Sonatype Support. To retry the upload now, run the Upload Retry task.");
-  }
-
-  @Test
-  public void testTelemetryBlockingMarkerRecommendsCommunityResourcesInCommunityEdition() throws Exception {
-    givenTelemetryBlockingMarkerSet();
-    when(applicationVersion.isCommunityEdition()).thenReturn(true);
-
-    Response response = underTest.handle(context);
-
-    assertStatusCode(response, HttpStatus.FORBIDDEN);
-    assertStatusMessage(response,
-        "Nexus Repository is now in read-only mode because base telemetry (https://links.sonatype.com/products/nxrm3/nexus-telemetry) data could not be uploaded within the grace period. Check your network configuration and verify that the server can reach the telemetry service. If the problem persists, visit the Sonatype Community (https://links.sonatype.com/products/nexus/community-chat) or contact us (https://links.sonatype.com/contact-sales). To retry the upload now, run the Upload Retry task.");
   }
 
   @Test
@@ -274,13 +228,6 @@ public class ProxyHandlerTest
     try (InputStream inputStream = response.getPayload().openInputStream()) {
       assertThat(IOUtils.toString(inputStream, Charset.defaultCharset()), is("body"));
     }
-  }
-
-  private void givenTelemetryBlockingMarkerSet() {
-    AttributesMap attributes = new AttributesMap();
-    attributes.set(PROXY_TELEMETRY_BLOCKING_MARKER, TRUE);
-    when(request.getAction()).thenReturn(HttpMethods.GET);
-    when(context.getAttributes()).thenReturn(attributes);
   }
 
   private void assertStatusCode(final Response response, final int statusCode) {

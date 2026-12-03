@@ -23,7 +23,6 @@ import org.sonatype.nexus.common.sequence.NumberSequence;
 import org.sonatype.nexus.repository.httpclient.AutoBlockConfiguration;
 import org.sonatype.nexus.repository.httpclient.FilteredHttpClientSupport;
 import org.sonatype.nexus.repository.httpclient.HttpClientConfig;
-import org.sonatype.nexus.repository.httpclient.OutboundRequestMetricRecorder;
 import org.sonatype.nexus.repository.httpclient.RemoteBlockedIOException;
 import org.sonatype.nexus.repository.httpclient.RemoteConnectionStatus;
 import org.sonatype.nexus.repository.httpclient.RemoteConnectionStatusObserver;
@@ -36,7 +35,6 @@ import org.apache.http.client.methods.HttpHead;
 import org.apache.http.conn.ConnectionPoolTimeoutException;
 import org.apache.http.impl.EnglishReasonPhraseCatalog;
 import org.apache.http.impl.client.CloseableHttpClient;
-import org.apache.http.protocol.HttpContext;
 import org.joda.time.DateTime;
 import org.joda.time.Duration;
 import org.slf4j.Logger;
@@ -82,13 +80,8 @@ public class BlockingHttpClient
 
   private final RemoteConnectionStatusObserver statusObserver;
 
-  private final OutboundRequestMetricRecorder outboundRequestRecorder;
-
   private RemoteConnectionStatus status = new RemoteConnectionStatus(UNINITIALISED);
 
-  /**
-   * Constructor without outbound request metric recording.
-   */
   public BlockingHttpClient(
       final CloseableHttpClient delegate,
       final HttpClientConfig config,
@@ -96,22 +89,10 @@ public class BlockingHttpClient
       final boolean repositoryOnline,
       final AutoBlockConfiguration autoBlockConfiguration)
   {
-    this(delegate, config, statusObserver, repositoryOnline, autoBlockConfiguration, null);
-  }
-
-  public BlockingHttpClient(
-      final CloseableHttpClient delegate,
-      final HttpClientConfig config,
-      final RemoteConnectionStatusObserver statusObserver,
-      final boolean repositoryOnline,
-      final AutoBlockConfiguration autoBlockConfiguration,
-      final OutboundRequestMetricRecorder outboundRequestRecorder)
-  {
     super(delegate);
     requireNonNull(config);
     this.statusObserver = requireNonNull(statusObserver);
     this.autoBlockConfiguration = requireNonNull(autoBlockConfiguration);
-    this.outboundRequestRecorder = outboundRequestRecorder;
 
     blocked = config.blocked != null ? config.blocked : false;
     autoBlock = config.autoBlock != null ? config.autoBlock : false;
@@ -156,8 +137,6 @@ public class BlockingHttpClient
       }
       else {
         updateStatusToAvailable();
-        // Record non-blocked outbound request for telemetry
-        recordOutboundRequest(filterable);
       }
       return response;
     }
@@ -166,32 +145,6 @@ public class BlockingHttpClient
         updateStatusToUnavailable(getReason(e), null, target);
       }
       throw e;
-    }
-  }
-
-  private void recordOutboundRequest(final Filterable filterable) {
-    if (outboundRequestRecorder == null) {
-      return;
-    }
-    try {
-      HttpContext context = filterable.getContext();
-      String format = "unknown";
-      String repositoryType = "unknown";
-
-      if (context != null) {
-        Object formatAttr = context.getAttribute(OutboundRequestMetricRecorder.CONTEXT_FORMAT);
-        format = formatAttr instanceof String ? (String) formatAttr : "unknown";
-
-        Object repositoryTypeAttr = context.getAttribute(OutboundRequestMetricRecorder.CONTEXT_REPOSITORY_TYPE);
-        repositoryType = repositoryTypeAttr instanceof String ? (String) repositoryTypeAttr : "unknown";
-      }
-
-      String httpMethod = filterable.getRequest().getRequestLine().getMethod();
-
-      outboundRequestRecorder.record(format, repositoryType, httpMethod);
-    }
-    catch (Exception e) {
-      log.warn("Failed to record outbound request metric", e);
     }
   }
 

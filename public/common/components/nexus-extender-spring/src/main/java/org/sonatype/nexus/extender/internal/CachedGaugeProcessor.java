@@ -36,9 +36,9 @@ import static java.lang.Boolean.parseBoolean;
 public class CachedGaugeProcessor
     extends AbstractGaugeProcessor<CachedGauge>
 {
-  private static final String CACHE_DISABLE_ALL = "nexus.analytics.cache.disableAll";
+  private static final String CACHE_DISABLE_ALL = "nexus.metrics.cache.disableAll";
 
-  private static final String CACHE_DISABLE_PREFIX = "nexus.analytics.cache.disable.";
+  private static final String CACHE_DISABLE_PREFIX = "nexus.metrics.cache.disable.";
 
   private static final String CACHE_TIMEOUT_SUFFIX = ".cache.timeout";
 
@@ -62,7 +62,7 @@ public class CachedGaugeProcessor
       final String metricName)
   {
     if (parseBoolean(nexusProperties.getProperty(metricName + GAUGE_DISABLE_SUFFIX))) {
-      log.info("Removed Analytics for {} as directed in nexus.properties", metricName);
+      log.info("Removed gauge {} as directed in nexus.properties", metricName);
       return;
     }
     registerGaugeAsCachedIfEnabled(bean, metricName, method, gauge);
@@ -97,7 +97,7 @@ public class CachedGaugeProcessor
   {
     if (parseBoolean(nexusProperties.getProperty(CACHE_DISABLE_ALL))
         || parseBoolean(nexusProperties.getProperty(CACHE_DISABLE_PREFIX + metricName))) {
-      log.info("Disabled Analytics Cache for {} as directed in nexus.properties", metricName);
+      log.info("Disabled gauge cache for {} as directed in nexus.properties", metricName);
       registerMetricAsGauge(bean, metricName, method);
     }
     else {
@@ -124,7 +124,7 @@ public class CachedGaugeProcessor
     }
 
     if (timeout != annotation.timeout() || !timeUnit.equals(annotation.timeoutUnit())) {
-      log.info("Updated Analytics Cache for {} to {} {} as directed in nexus.properties", metricName, timeout,
+      log.info("Updated gauge cache for {} to {} {} as directed in nexus.properties", metricName, timeout,
           timeUnit);
     }
 
@@ -149,7 +149,7 @@ public class CachedGaugeProcessor
         return Optional.of(Long.parseLong(value.toString()));
       }
       catch (Exception ex) {
-        log.warn("Failed to parse Analytics Cache configuration in nexus.properties: {} = {}",
+        log.warn("Failed to parse gauge cache configuration in nexus.properties: {} = {}",
             metricName + CACHE_TIMEOUT_SUFFIX, value);
         if (log.isDebugEnabled()) {
           log.debug("Stack Trace:", ex);
@@ -166,7 +166,7 @@ public class CachedGaugeProcessor
         return Optional.of(TimeUnit.valueOf(value.toString().toUpperCase()));
       }
       catch (Exception ex) {
-        log.warn("Failed to parse Analytics Cache configuration in nexus.properties: {} = {}",
+        log.warn("Failed to parse gauge cache configuration in nexus.properties: {} = {}",
             metricName + CACHE_TIMEUNIT_SUFFIX, value);
         if (log.isDebugEnabled()) {
           log.debug("Stack Trace:", ex);
