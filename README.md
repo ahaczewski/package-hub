@@ -10,7 +10,8 @@ trademarks of Sonatype, Inc.
 Differences from upstream:
 
 - builds from a clean checkout (upstream release sources do not);
-- no telemetry or usage analytics of any kind.
+- no telemetry or usage analytics of any kind;
+- can store its data in PostgreSQL instead of the embedded H2 database.
 
 ## Supported formats
 
@@ -50,6 +51,43 @@ The server listens on port 8081 and keeps its data in
 `public/selfhosted/assemblies/nexus-repository-core/target/sonatype-work`, including the initial
 `admin` password in `nexus3/admin.password`. To use another port, put `application-port=<port>` in
 `sonatype-work/nexus3/etc/nexus.properties`.
+
+### PostgreSQL
+
+By default all data lives in an embedded H2 database. To keep it in PostgreSQL instead, configure
+the `nexus` data store in `sonatype-work/nexus3/etc/nexus.properties`:
+
+```properties
+nexus.datastore.nexus.jdbcUrl=jdbc:postgresql://db.example.com:5432/nexus
+nexus.datastore.nexus.username=nexus
+nexus.datastore.nexus.password=secret
+nexus.datastore.nexus.maximumPoolSize=20
+```
+
+Each setting can also come from a `-D` JVM option with the same name, or from an environment
+variable, which takes precedence: `NEXUS_DATASTORE_NEXUS_JDBCURL`, `NEXUS_DATASTORE_NEXUS_USERNAME`,
+`NEXUS_DATASTORE_NEXUS_PASSWORD`, `NEXUS_DATASTORE_NEXUS_MAXIMUMPOOLSIZE`.
+`$data-dir/etc/fabric/nexus-store.properties` with plain keys (`jdbcUrl=...`) is read as a last
+resort, as Sonatype distributions do.
+
+Optional settings:
+
+- `schema`: a schema to use instead of the user's default; it must already exist.
+- `advanced`: connection pool settings, one `name=value` per line, limited to `minimumIdle`,
+  `connectionTimeout`, `idleTimeout`, `maxLifetime`, `keepaliveTime`, `validationTimeout`,
+  `leakDetectionThreshold`, `initializationFailTimeout`, `autoCommit`, `transactionIsolation` and
+  `poolName`; anything else stops the server from starting. PostgreSQL driver options such as
+  `sslmode` or `socketTimeout` go into the JDBC URL instead
+  (`jdbc:postgresql://db.example.com:5432/nexus?sslmode=verify-full`).
+
+Notes:
+
+- Create an empty database owned by the configured user before the first start; the tables, and
+  the `pg_trgm` extension used by search, are created on first start.
+- The connection pool holds `maximumPoolSize` connections (100 if unset), so keep it below the
+  server's `max_connections`, which is 100 on a stock PostgreSQL.
+- Switching an existing instance from H2 to PostgreSQL does not migrate its data.
+- Clustering several nodes on one database is not supported.
 
 ## Tracking upstream
 
