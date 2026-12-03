@@ -584,6 +584,12 @@
 
       <dependency>
         <groupId>org.sonatype.nexus.common.components</groupId>
+        <artifactId>nexus-repository-pypi</artifactId>
+        <version>3.98.1-01</version>
+      </dependency>
+
+      <dependency>
+        <groupId>org.sonatype.nexus.common.components</groupId>
         <artifactId>nexus-repository-raw</artifactId>
         <version>3.98.1-01</version>
       </dependency>

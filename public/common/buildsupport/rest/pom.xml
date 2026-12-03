@@ -107,6 +107,12 @@
         <version>${snakeyaml.version}</version>
       </dependency>
 
+      <dependency>
+        <groupId>org.jsoup</groupId>
+        <artifactId>jsoup</artifactId>
+        <version>1.23.2</version>
+      </dependency>
+
       <!-- NEXUS-46395: OpenAPI 3.x annotations and JAX-RS 2/3 integration (jakarta variants).
            These replace io.swagger:swagger-jaxrs:1.x. The legacy io.swagger:swagger-annotations:1.x
            artifact has been removed entirely — the @Api*/@ApiOperation/@ApiModelProperty

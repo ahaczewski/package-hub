@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+
+    Sonatype Nexus (TM) Open Source Version
+    Copyright (c) 2008-present Sonatype, Inc.
+    All rights reserved. Includes the third-party code listed at http://links.sonatype.com/products/nexus/oss/attributions.
+
+    This program and the accompanying materials are made available under the terms of the Eclipse Public License Version 1.0,
+    which accompanies this distribution and is available at http://www.eclipse.org/legal/epl-v10.html.
+
+    Sonatype Nexus (TM) Professional Version is available from Sonatype, Inc. "Sonatype" and "Sonatype Nexus" are trademarks
+    of Sonatype, Inc. Apache Maven is a trademark of the Apache Software Foundation. M2eclipse is a trademark of the
+    Eclipse Foundation. All other trademarks are the property of their respective owners.
+
+-->
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.sonatype.nexus.repository.pypi.datastore.internal.store.PypiComponentDAO">
+
+  <!-- Correlated, so each component probes the asset component index instead of scanning every package. -->
+  <select id="browseProjectNames" resultType="String">
+    SELECT DISTINCT C.name FROM pypi_component C
+    WHERE C.repository_id = #{repositoryId} AND C.namespace = ''
+      <if test="trashAvailable">AND C.deleted_on IS NULL</if>
+      AND EXISTS (
+        SELECT 1 FROM pypi_asset A
+        WHERE A.component_id = C.component_id AND A.kind = #{kind}
+          <if test="trashAvailable">AND A.deleted_on IS NULL</if>
+      )
+    ORDER BY C.name
+  </select>
+
+</mapper>
