@@ -11,13 +11,15 @@ Differences from upstream:
 
 - builds from a clean checkout (upstream release sources do not);
 - no telemetry or usage analytics of any kind;
-- can store its data in PostgreSQL instead of the embedded H2 database.
+- can store its data in PostgreSQL instead of the embedded H2 database;
+- PyPI repositories, which the open source edition dropped, are back.
 
 ## Supported formats
 
 - Maven
 - Raw
 - APT
+- PyPI (hosted, proxy and group; pip, uv and twine compatible)
 
 ## Build requirements
 
