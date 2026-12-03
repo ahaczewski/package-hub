@@ -120,6 +120,8 @@
       --add-exports=java.base/sun.security.x509=ALL-UNNAMED
       --add-exports=java.base/sun.security.rsa=ALL-UNNAMED
       --add-exports=java.base/sun.security.pkcs=ALL-UNNAMED
+      -Duser.language=en
+      -Duser.country=US
     </test.argLine>
 
     <test.includedGroups></test.includedGroups>

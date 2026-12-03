@@ -29,3 +29,6 @@ variables.properties
 # Yarn / Node.js
 node_modules/
 .yarn/
+
+# Claude Code agent worktrees
+.claude/worktrees/
