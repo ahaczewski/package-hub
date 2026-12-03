@@ -129,6 +129,19 @@ Notes:
 - Switching an existing instance from H2 to PostgreSQL does not migrate its data.
 - Clustering several nodes on one database is not supported.
 
+### Proxying registries on a private network
+
+New installations refuse remote URLs that resolve to private or local addresses. Allow the hosts you
+need as an administrator (there is no settings page for this); the request replaces the whole list:
+
+```sh
+curl -u admin -X PUT -H 'Content-Type: application/json' \
+  http://localhost:8081/service/rest/v1/security/ssrf-protection \
+  -d '{"enabled": true, "allowedIPs": ["192.168.1.10"], "allowedDomains": ["npm.internal"]}'
+```
+
+`"enabled": false` allows every private address.
+
 ### LDAP
 
 Add LDAP servers under Settings > Security > LDAP (or through
