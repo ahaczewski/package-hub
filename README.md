@@ -144,10 +144,15 @@ group privileges by creating a role with the LDAP group as its external mapping,
 Hub roles to LDAP users on the Users page with source LDAP. LDAP credentials work for the UI, the
 REST API and package clients (basic auth, `npm login`).
 
+A group whose name equals the id of any Package Hub role grants that role, `nx-admin` included, so
+whoever manages groups in the directory can make administrators. The same holds for the groups an
+OpenID Connect provider reports.
+
 For `ldaps` with a certificate the JVM does not trust, add the certificate to the Package Hub trust
 store and enable the trust store option on the LDAP server. The server certificate has to match the
 configured host name. User lookups and group lists are cached for 10 minutes
-(`nexus.ldap.cache.ttlSeconds`); "Clear cache" drops them. The verify actions need the LDAP create
+(`nexus.ldap.cache.ttlSeconds`); "Clear cache" drops them. After a password change the old password
+can keep working for 2 minutes (`nexus.shiro.cache.defaultTimeToLive`). The verify actions need the LDAP create
 or update privilege, and update when they use a saved server's stored system password, since that
 account can usually read the whole directory.
 
@@ -184,8 +189,11 @@ menu > User Token; administrators reset other users' tokens from the Users page.
 
 Resetting a token also revokes the user's npm and Docker tokens. Tokens are stored
 encrypted (not hashed), since the UI can show an existing token again. Package Hub does not learn
-when a user leaves the OpenID Connect provider, so their token keeps working until it expires or is
-reset: set an expiry, or reset the token when offboarding.
+when a user leaves the OpenID Connect provider, and the npm and Docker tokens a user obtained do not
+expire with their user token: reset the user's token when offboarding.
+
+"Protect content" does not apply to browser sessions, so links in the UI keep working after a
+password sign-in.
 
 ## Tracking upstream
 
