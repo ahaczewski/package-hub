@@ -12,24 +12,17 @@
  */
 package org.sonatype.nexus.oauth2.internal;
 
-import java.util.Map;
-
-import org.sonatype.nexus.common.wonderland.AuthTicketService;
 import org.sonatype.nexus.rest.Resource;
 import org.sonatype.nexus.rest.WebApplicationMessageException;
 
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.Response.Status;
-import org.apache.shiro.SecurityUtils;
 import org.apache.shiro.authz.annotation.RequiresAuthentication;
 import org.apache.shiro.authz.annotation.RequiresPermissions;
-import org.apache.shiro.session.Session;
-import org.apache.shiro.subject.Subject;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -47,16 +40,13 @@ import static org.sonatype.nexus.rest.APIConstants.INTERNAL_API_PREFIX;
 public class OAuth2ApiResource
     implements Resource
 {
-  public static final String RESOURCE_URI = INTERNAL_API_PREFIX + "/oauth2";
+  public static final String RESOURCE_URI = INTERNAL_API_PREFIX + "/ui/oauth2";
 
   private final OAuth2ConfigurationManager configuration;
 
-  private final AuthTicketService authTickets;
-
   @Autowired
-  public OAuth2ApiResource(final OAuth2ConfigurationManager configuration, final AuthTicketService authTickets) {
+  public OAuth2ApiResource(final OAuth2ConfigurationManager configuration) {
     this.configuration = requireNonNull(configuration);
-    this.authTickets = requireNonNull(authTickets);
   }
 
   @GET
@@ -79,24 +69,5 @@ public class OAuth2ApiResource
     catch (IllegalArgumentException e) {
       throw new WebApplicationMessageException(Status.BAD_REQUEST, e.getMessage(), APPLICATION_JSON);
     }
-  }
-
-  /**
-   * An authentication ticket for a user who signed in through the identity provider. Such users have no password to
-   * re-enter before sensitive actions (like revealing their user token); signing in through the provider stands in.
-   */
-  @POST
-  @Path("/authentication-token")
-  @RequiresAuthentication
-  public Map<String, String> authenticationToken() {
-    Subject subject = SecurityUtils.getSubject();
-    // only a browser session the callback started; a user token or npm token of the same user must not mint tickets
-    Session session = subject.getSession(false);
-    if (!subject.getPrincipals().getRealmNames().contains(OAuth2Realm.NAME) || session == null
-        || session.getAttribute(OidcLoginServlet.ID_TOKEN_ATTRIBUTE) == null) {
-      throw new WebApplicationMessageException(Status.FORBIDDEN, "Not signed in through the identity provider",
-          APPLICATION_JSON);
-    }
-    return Map.of("token", authTickets.createTicket());
   }
 }
