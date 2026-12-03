@@ -239,14 +239,6 @@ export default {
                 }
             }
         },
-      NPM: {
-        REMOVE_QUARANTINED: {
-          LABEL: 'Remove Quarantined Versions',
-          SUBLABEL: 'IQ Audit and Quarantine capability must be enabled for this feature to take effect.',
-          DESCR: 'Remove quarantined versions from the package metadata',
-          WARNING: 'This feature requires IQ Server Release 134 or higher'
-        },
-      },
       RAW: {
         QUERY_PARAMS: {
           CAPTION: 'Query Parameter Forwarding',
