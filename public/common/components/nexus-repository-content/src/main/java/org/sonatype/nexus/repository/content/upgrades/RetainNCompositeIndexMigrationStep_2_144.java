@@ -36,7 +36,7 @@ import org.springframework.stereotype.Component;
 public class RetainNCompositeIndexMigrationStep_2_144
     implements DatabaseMigrationStep
 {
-  private static final Set<String> RETAIN_FORMATS = Set.of(
+  static final Set<String> RETAIN_FORMATS = Set.of(
       "maven2", "docker", "npm", "pypi", "go", "helm", "nuget",
       "yum", "rubygems", "terraform", "swift", "apt", "pub");
 
