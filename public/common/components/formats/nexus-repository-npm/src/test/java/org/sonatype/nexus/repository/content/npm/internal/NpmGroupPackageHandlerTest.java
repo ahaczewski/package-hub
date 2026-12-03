@@ -94,6 +94,13 @@ class NpmGroupPackageHandlerTest
     assertThat(mergeCached(), is(false));
   }
 
+  @Test
+  void aHostedMemberThatCouldNotAnswerIsNotLeftOutOfTheMerge() throws Exception {
+    respond(HttpResponses.serviceUnavailable(), HttpResponses.ok(packageRoot()));
+
+    assertThat(underTest.doGet(context, new DispatchedRepositories()).getStatus().getCode(), is(503));
+  }
+
   private void respond(final Response fromHosted, final Response fromProxy) {
     responses.put(hosted, fromHosted);
     responses.put(proxy, fromProxy);

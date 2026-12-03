@@ -25,6 +25,7 @@ import org.sonatype.nexus.repository.npm.internal.NpmPackageId;
 import org.sonatype.nexus.repository.npm.internal.NpmPaths;
 import org.sonatype.nexus.repository.npm.internal.NpmResponses;
 import org.sonatype.nexus.repository.types.HostedType;
+import org.sonatype.nexus.repository.types.ProxyType;
 import org.sonatype.nexus.repository.view.Content;
 import org.sonatype.nexus.repository.view.Context;
 import org.sonatype.nexus.repository.view.Response;
@@ -55,6 +56,12 @@ public class NpmGroupPackageHandler
     }
 
     Map<Repository, Response> responses = getAll(context, groupFacet.members(), dispatched);
+    for (Map.Entry<Repository, Response> entry : responses.entrySet()) {
+      // without a hosted member's versions, a public package of the same name would take over
+      if (!ProxyType.NAME.equals(entry.getKey().getType().getValue()) && entry.getValue().getStatus().getCode() >= 500) {
+        return entry.getValue();
+      }
+    }
     List<Content> packageRoots = successfulPayloads(responses);
     if (packageRoots.isEmpty()) {
       return cached != null ? HttpResponses.ok(cached) : NpmResponses.packageNotFound(packageId);

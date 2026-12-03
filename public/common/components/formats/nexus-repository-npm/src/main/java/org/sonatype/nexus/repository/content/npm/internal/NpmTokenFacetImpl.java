@@ -63,7 +63,12 @@ public class NpmTokenFacetImpl
       }
 
       NestedAttributesMap request = NpmJsonUtils.parse(payload::openInputStream);
-      String token = npmTokenManager.login(request.get("name", String.class), request.get("password", String.class));
+      String name = request.get("name", String.class);
+      String password = request.get("password", String.class);
+      if (name == null || password == null) {
+        return NpmResponses.badRequest("Missing name or password");
+      }
+      String token = npmTokenManager.login(name, password);
       if (null != token) {
         NestedAttributesMap response = new NestedAttributesMap("response", Maps.newHashMap());
         response.set("ok", Boolean.TRUE.toString());

@@ -227,7 +227,8 @@ public final class NpmPaths
 
     String version = state.getTokens().get(T_PACKAGE_VERSION);
     if (!isBlank(version)) {
-      packageName += "-" + version;
+      // no package name contains an @ here, so this cannot be the id of another package
+      packageName += "@" + version;
     }
 
     String packageScope = state.getTokens().get(T_PACKAGE_SCOPE);

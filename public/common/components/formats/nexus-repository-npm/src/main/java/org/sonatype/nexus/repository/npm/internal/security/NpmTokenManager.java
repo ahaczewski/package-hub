@@ -65,6 +65,6 @@ public class NpmTokenManager
    * Removes any npm API Key token for current user, if exists, and returns {@code true}.
    */
   public boolean logout() {
-    return super.deleteToken();
+    return securityHelper.subject().getPrincipals() != null && super.deleteToken();
   }
 }

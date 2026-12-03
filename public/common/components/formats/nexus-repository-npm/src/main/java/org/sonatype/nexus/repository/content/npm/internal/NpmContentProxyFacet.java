@@ -45,6 +45,7 @@ import org.sonatype.nexus.repository.npm.internal.NpmMetadataUtils;
 import org.sonatype.nexus.repository.npm.internal.NpmPackageId;
 import org.sonatype.nexus.repository.npm.internal.NpmPackageParser;
 import org.sonatype.nexus.repository.npm.internal.NpmProxyFacet;
+import org.sonatype.nexus.repository.npm.internal.httpclient.NpmRedirectStrategy;
 import org.sonatype.nexus.repository.proxy.ProxyFacet;
 import org.sonatype.nexus.repository.view.Content;
 import org.sonatype.nexus.repository.view.Context;
@@ -109,7 +110,8 @@ public class NpmContentProxyFacet
       throws IOException
   {
     String bearerToken = getRepository().facet(HttpClientFacet.class).getBearerToken();
-    if (isNotBlank(bearerToken)) {
+    // tarball URLs come from the remote's metadata and can name any host
+    if (isNotBlank(bearerToken) && NpmRedirectStrategy.sameOrigin(getRemoteUrl(), request.getURI())) {
       request.setHeader("Authorization", "Bearer " + bearerToken);
     }
     return super.execute(context, client, request);

@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.locks.Lock;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 
@@ -53,6 +54,7 @@ import org.sonatype.nexus.repository.view.payloads.StreamPayload;
 import org.sonatype.nexus.repository.view.payloads.TempBlob;
 
 import com.google.common.base.Strings;
+import com.google.common.util.concurrent.Striped;
 import org.slf4j.Logger;
 
 import static java.util.stream.Collectors.toList;
@@ -71,10 +73,28 @@ public abstract class NpmFacetSupport
 {
   protected static final List<HashAlgorithm> HASH_ALGORITHMS = Collections.singletonList(SHA1);
 
+  private static final Striped<Lock> PACKAGE_LOCKS = Striped.lock(256);
+
   protected final NpmPackageParser npmPackageParser;
 
   protected NpmFacetSupport(final NpmPackageParser npmPackageParser) {
     this.npmPackageParser = npmPackageParser;
+  }
+
+  /**
+   * Held while a package root is read, changed and written back, so that concurrent changes are not lost. Reentrant.
+   */
+  protected interface PackageLock
+      extends AutoCloseable
+  {
+    @Override
+    void close();
+  }
+
+  protected PackageLock lock(final NpmPackageId packageId) {
+    Lock lock = PACKAGE_LOCKS.get(getRepository().getName() + '/' + packageId.id());
+    lock.lock();
+    return lock::unlock;
   }
 
   /**
@@ -163,6 +183,20 @@ public abstract class NpmFacetSupport
     asset.withAttribute(NpmAttributes.P_NPM_LAST_MODIFIED, date);
   }
 
+  /**
+   * Clients send the revision they read back with a full package root, which is refused when it is no longer current.
+   */
+  protected static void updateRevision(
+      final NpmPackageId packageId,
+      final NestedAttributesMap packageRoot,
+      final boolean created)
+  {
+    String revision = created ? null : packageRoot.get(NpmMetadataUtils.META_REV, String.class);
+    packageRoot.set(NpmMetadataUtils.META_ID, packageId.id());
+    packageRoot.set(NpmMetadataUtils.META_REV,
+        revision == null ? "1" : Integer.toString(Integer.parseInt(revision) + 1));
+  }
+
   protected Iterable<String> findPackageTarballComponents(final NpmPackageId packageId) {
     return content().components().versions(Strings.nullToEmpty(packageId.scope()), packageId.name());
   }
@@ -183,14 +217,17 @@ public abstract class NpmFacetSupport
       final String tag,
       final Object version) throws IOException
   {
-    Optional<NestedAttributesMap> optPackageRoot = loadPackageRoot(packageId, content());
-    if (optPackageRoot.isPresent()) {
-      NestedAttributesMap packageRoot = optPackageRoot.get();
+    try (PackageLock lock = lock(packageId)) {
+      Optional<NestedAttributesMap> optPackageRoot = loadPackageRoot(packageId, content());
+      if (optPackageRoot.isPresent()) {
+        NestedAttributesMap packageRoot = optPackageRoot.get();
 
-      NestedAttributesMap distTags = packageRoot.child(NpmMetadataUtils.DIST_TAGS);
-      distTags.set(tag, version);
+        NestedAttributesMap distTags = packageRoot.child(NpmMetadataUtils.DIST_TAGS);
+        distTags.set(tag, version);
 
-      savePackageRoot(packageId, packageRoot);
+        updateRevision(packageId, packageRoot, false);
+        savePackageRoot(packageId, packageRoot);
+      }
     }
   }
 
@@ -198,16 +235,19 @@ public abstract class NpmFacetSupport
    * Deletes the {@param tag} from the packageRoot
    */
   protected void deleteDistTags(final NpmPackageId packageId, final String tag) throws IOException {
-    Optional<NestedAttributesMap> optPackageRoot = loadPackageRoot(packageId, content());
-    if (!optPackageRoot.isPresent()) {
-      return;
-    }
-    NestedAttributesMap packageRoot = optPackageRoot.get();
+    try (PackageLock lock = lock(packageId)) {
+      Optional<NestedAttributesMap> optPackageRoot = loadPackageRoot(packageId, content());
+      if (!optPackageRoot.isPresent()) {
+        return;
+      }
+      NestedAttributesMap packageRoot = optPackageRoot.get();
 
-    if (packageRoot.contains(NpmMetadataUtils.DIST_TAGS)) {
-      NestedAttributesMap distTags = packageRoot.child(NpmMetadataUtils.DIST_TAGS);
-      distTags.remove(tag);
-      savePackageRoot(packageId, packageRoot);
+      if (packageRoot.contains(NpmMetadataUtils.DIST_TAGS)) {
+        NestedAttributesMap distTags = packageRoot.child(NpmMetadataUtils.DIST_TAGS);
+        distTags.remove(tag);
+        updateRevision(packageId, packageRoot, false);
+        savePackageRoot(packageId, packageRoot);
+      }
     }
   }
 

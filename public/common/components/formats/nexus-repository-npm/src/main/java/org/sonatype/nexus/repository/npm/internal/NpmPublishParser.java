@@ -156,7 +156,7 @@ public class NpmPublishParser
   }
 
   private String getDistTagVersion(final NestedAttributesMap packageRoot) {
-    if (packageRoot.contains(DIST_TAGS)) {
+    if (packageRoot.contains(DIST_TAGS) && !packageRoot.child(DIST_TAGS).isEmpty()) {
       NestedAttributesMap distTag = packageRoot.child(DIST_TAGS);
       return (String) distTag.iterator().next().getValue();
     }
@@ -169,6 +169,9 @@ public class NpmPublishParser
     if (nonNull(maintainersObject)) {
       if(maintainersObject instanceof List) {
         List maintainers = (List) maintainersObject;
+        if (maintainers.isEmpty()) {
+          return;
+        }
 
         Object maintainer = maintainers.get(0);
         if (maintainer instanceof Map) {

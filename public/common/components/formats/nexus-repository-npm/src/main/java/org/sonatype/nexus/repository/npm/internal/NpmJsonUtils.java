@@ -78,12 +78,10 @@ public final class NpmJsonUtils
       // fallback
       if (e.getMessage().contains("Invalid UTF-8")) {
         // try again, but assume ISO8859-1 encoding now, that is illegal for JSON
-        final Map<String, Object> backing =
-            mapper.<HashMap<String, Object>>readValue(
-                new InputStreamReader(streamSupplier.get(), StandardCharsets.ISO_8859_1),
-                rawMapJsonTypeRef
-            );
-        return new NestedAttributesMap(String.valueOf(backing.get(NpmMetadataUtils.NAME)), backing);
+        try (InputStreamReader in = new InputStreamReader(streamSupplier.get(), StandardCharsets.ISO_8859_1)) {
+          final Map<String, Object> backing = mapper.<HashMap<String, Object>>readValue(in, rawMapJsonTypeRef);
+          return new NestedAttributesMap(String.valueOf(backing.get(NpmMetadataUtils.NAME)), backing);
+        }
       }
       throw new InvalidContentException("Invalid JSON input", e);
     }

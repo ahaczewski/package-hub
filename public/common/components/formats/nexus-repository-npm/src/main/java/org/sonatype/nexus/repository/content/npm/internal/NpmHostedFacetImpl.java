@@ -20,8 +20,13 @@ import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -49,11 +54,11 @@ import org.apache.commons.io.IOUtils;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkNotNull;
 import static java.util.Arrays.asList;
+import static java.util.stream.Collectors.toSet;
 import static org.sonatype.nexus.repository.npm.internal.NpmFieldFactory.REMOVE_ID_MATCHER;
 import static org.sonatype.nexus.repository.npm.internal.NpmFieldFactory.missingRevFieldMatcher;
 import static org.sonatype.nexus.repository.npm.internal.NpmFieldFactory.rewriteTarballUrlMatcher;
 import static org.sonatype.nexus.repository.npm.internal.NpmMetadataUtils.DIST_TAGS;
-import static org.sonatype.nexus.repository.npm.internal.NpmMetadataUtils.META_ID;
 import static org.sonatype.nexus.repository.npm.internal.NpmMetadataUtils.META_REV;
 import static org.sonatype.nexus.repository.npm.internal.NpmMetadataUtils.selectVersionByTarballName;
 import static org.sonatype.nexus.repository.npm.internal.NpmPackageRootMetadataUtils.createFullPackageMetadata;
@@ -87,12 +92,7 @@ public class NpmHostedFacetImpl
       throw new IOException("Unable to delete latest");
     }
 
-    try {
-      deleteDistTags(packageId, tag);
-    }
-    catch (IOException e) {
-      log.info("Unable to obtain dist-tags for {}", packageId.id(), e);
-    }
+    deleteDistTags(packageId, tag);
   }
 
   @Override
@@ -108,6 +108,12 @@ public class NpmHostedFacetImpl
   {
     checkNotNull(packageId);
 
+    try (PackageLock lock = lock(packageId)) {
+      return doDeletePackage(packageId, revision);
+    }
+  }
+
+  private Set<String> doDeletePackage(final NpmPackageId packageId, @Nullable final String revision) throws IOException {
     Optional<NestedAttributesMap> oldPackageRoot = loadPackageRoot(packageId, content());
     if (revision != null) {
       oldPackageRoot.ifPresent(attr -> checkArgument(revision.equals(attr.get(META_REV, String.class))));
@@ -220,7 +226,7 @@ public class NpmHostedFacetImpl
   {
     Optional<Content> packageRootAsset = content().get(packageId);
     if (!packageRootAsset.isPresent()) {
-      return;
+      throw new IOException("package " + packageId.id() + " is not present in repository " + getRepository().getName());
     }
 
     if (!findPackageTarballComponent(packageId, version).isPresent()) {
@@ -229,12 +235,7 @@ public class NpmHostedFacetImpl
               getRepository().getName()));
     }
 
-    try {
-      updateDistTags(packageId, tag, version);
-    }
-    catch (IOException e) {
-      log.error("Unable to update dist-tags for {}", packageId.id(), e);
-    }
+    updateDistTags(packageId, tag, version);
   }
 
 
@@ -268,8 +269,6 @@ public class NpmHostedFacetImpl
     NpmPackageId packageId = NpmPackageId.parse((String) checkNotNull(packageJson.get(NpmAttributes.P_NAME)));
     Map<String, Object> npmAttributes = maybeExtractFormatAttributes(packageId.id(), version, tempBlob);
 
-    Content tarball = content().put(packageId, version, npmAttributes, tempBlob);
-
     NestedAttributesMap metadata = createFullPackageMetadata(
         new NestedAttributesMap("metadata", packageJson),
         getRepository().getName(),
@@ -277,10 +276,11 @@ public class NpmHostedFacetImpl
         "",
         extractAlwaysPackageVersion);
 
-    putPackageRoot(packageId, null, metadata);
-
-    return tarball;
-
+    try (PackageLock lock = lock(packageId)) {
+      Content tarball = content().put(packageId, version, npmAttributes, tempBlob);
+      putPackageRoot(packageId, null, metadata);
+      return tarball;
+    }
   }
 
   @Override
@@ -289,28 +289,28 @@ public class NpmHostedFacetImpl
       final String revision,
       final NestedAttributesMap newPackageRoot) throws IOException
   {
+    try (PackageLock lock = lock(packageId)) {
+      doPutPackageRoot(packageId, revision, newPackageRoot);
+    }
+  }
+
+  private void doPutPackageRoot(
+      final NpmPackageId packageId,
+      @Nullable final String revision,
+      final NestedAttributesMap newPackageRoot) throws IOException
+  {
     boolean update = false;
     NestedAttributesMap packageRoot = newPackageRoot;
     NestedAttributesMap oldPackageRoot = loadPackageRoot(packageId, content()).orElse(null);
 
     if (oldPackageRoot != null) {
-      String rev = revision;
-      if (rev == null) {
-        rev = packageRoot.get(META_REV, String.class);
-      }
-      // ensure revision is expected, client updates package that is in expected state
-      if (rev != null) {
-        // if revision is present, full document is being sent, no overlay must occur
-        checkArgument(rev.equals(oldPackageRoot.get(META_REV, String.class)));
-        update = true;
-      }
-      else {
-        // if no revision present, snippet is being sent, overlay it (if old exists)
+      update = isFullDocument(revision, packageRoot, oldPackageRoot);
+      if (!update) {
         packageRoot = NpmMetadataUtils.overlay(oldPackageRoot, packageRoot);
       }
     }
 
-    updateRevision(packageRoot, NpmContentFacet.metadataPath(packageId), oldPackageRoot == null);
+    updateRevision(packageId, packageRoot, oldPackageRoot == null);
 
     savePackageRoot(packageId, packageRoot);
 
@@ -319,32 +319,20 @@ public class NpmHostedFacetImpl
     }
   }
 
-  private void updateRevision(final NestedAttributesMap packageRoot,
-                              final String path,
-                              final boolean createdPackageRoot)
+  /**
+   * Clients that send the full package root name the revision it is based on, others send a snippet to overlay.
+   *
+   * @throws IllegalArgumentException when the package has changed since that revision
+   */
+  private static boolean isFullDocument(
+      @Nullable final String revision,
+      final NestedAttributesMap packageRoot,
+      final NestedAttributesMap oldPackageRoot)
   {
-    String newRevision = "1";
-
-    if (!createdPackageRoot) {
-      if (packageRoot.contains(META_REV)) {
-        String rev = packageRoot.get(META_REV, String.class);
-        newRevision = Integer.toString(Integer.parseInt(rev) + 1);
-      }
-      else {
-        /*
-          This is covering the edge case when a new package is uploaded to a repository where the packageRoot already
-          exists.
-
-          If that packageRoot was created using an earlier version of NXRM where we didn't store the rev then we need
-          to add it in. We also add the rev in on download but it is possible that someone is uploading a package where
-          the packageRoot has never been downloaded before.
-         */
-        newRevision = "1"; // TODO previously this used Orient's document version
-      }
-    }
-
-    packageRoot.set(META_ID, path.substring(1));
-    packageRoot.set(META_REV, newRevision);
+    String basedOn = revision != null ? revision : packageRoot.get(META_REV, String.class);
+    checkArgument(basedOn == null || basedOn.equals(oldPackageRoot.get(META_REV, String.class)),
+        "Revision %s is not the current one", basedOn);
+    return basedOn != null;
   }
 
   /**
@@ -384,17 +372,73 @@ public class NpmHostedFacetImpl
 
     NestedAttributesMap packageRoot = request.getPackageRoot();
 
-    // process attachments, if any
+    String name = packageRoot.get(NpmAttributes.P_NAME, String.class);
+    checkArgument(name == null || name.equals(packageId.id()), "Package %s cannot be published as %s", name, packageId);
+
     NestedAttributesMap attachments = packageRoot.child("_attachments");
-    if (!attachments.isEmpty()) {
-      for (String name : attachments.keys()) {
-        NestedAttributesMap attachment = attachments.child(name);
-        NestedAttributesMap packageVersion = selectVersionByTarballName(packageRoot, name);
-        putTarball(packageId, packageVersion, attachment, request);
-      }
+    Map<String, NestedAttributesMap> attachedVersions = new LinkedHashMap<>();
+    for (String attachment : attachments.keys()) {
+      NestedAttributesMap packageVersion = selectVersionByTarballName(packageRoot, attachment);
+      checkArgument(packageVersion != null, "No version lists the attachment %s", attachment);
+      checkArgument(packageVersion.getKey().equals(packageVersion.get(NpmMetadataUtils.VERSION, String.class)),
+          "Version %s is listed as another version", packageVersion.getKey());
+      attachedVersions.put(attachment, packageVersion);
     }
 
-    putPackageRoot(packageId, revision, packageRoot);
+    try (PackageLock lock = lock(packageId)) {
+      Optional<NestedAttributesMap> oldPackageRoot = loadPackageRoot(packageId, content());
+      if (oldPackageRoot.isPresent()) {
+        isFullDocument(revision, packageRoot, oldPackageRoot.get()); // refuse before a tarball is replaced
+        keepPublishedVersions(oldPackageRoot.get(), packageRoot, attachedVersions.values());
+      }
+
+      List<String> added = new ArrayList<>();
+      try {
+        for (Map.Entry<String, NestedAttributesMap> attached : attachedVersions.entrySet()) {
+          String version = attached.getValue().get(NpmMetadataUtils.VERSION, String.class);
+          boolean replaces = findAsset(NpmContentFacet.tarballPath(packageId, version)).isPresent();
+          putTarball(packageId, attached.getValue(), attachments.child(attached.getKey()), request);
+          if (!replaces) {
+            added.add(version);
+          }
+        }
+        putPackageRoot(packageId, revision, packageRoot);
+      }
+      catch (IOException | RuntimeException e) {
+        // an unlisted tarball would make every retry fail when redeploy is disabled
+        for (String version : added) {
+          content().delete(packageId, version);
+        }
+        throw e;
+      }
+    }
+  }
+
+  /**
+   * When redeploy is disabled, the metadata of a published version is as final as its tarball, except for deprecation.
+   */
+  private void keepPublishedVersions(
+      final NestedAttributesMap oldPackageRoot,
+      final NestedAttributesMap packageRoot,
+      final Collection<NestedAttributesMap> attachedVersions)
+  {
+    String writePolicy = getRepository().getConfiguration().attributes("storage").get("writePolicy", String.class);
+    if (writePolicy == null || "ALLOW".equalsIgnoreCase(writePolicy)) {
+      return;
+    }
+    Set<String> attached = attachedVersions.stream().map(NestedAttributesMap::getKey).collect(toSet());
+    NestedAttributesMap published = oldPackageRoot.child(NpmMetadataUtils.VERSIONS);
+    NestedAttributesMap versions = packageRoot.child(NpmMetadataUtils.VERSIONS);
+    for (String version : List.copyOf(versions.keys())) {
+      if (published.contains(version) && !attached.contains(version) && versions.get(version) instanceof Map<?, ?> sent) {
+        Map<String, Object> kept = new HashMap<>(published.child(version).backing());
+        kept.remove(NpmMetadataUtils.DEPRECATED);
+        if (sent.get(NpmMetadataUtils.DEPRECATED) != null) {
+          kept.put(NpmMetadataUtils.DEPRECATED, sent.get(NpmMetadataUtils.DEPRECATED));
+        }
+        versions.set(version, kept);
+      }
+    }
   }
 
   private void putTarball(
@@ -408,6 +452,9 @@ public class NpmHostedFacetImpl
     log.debug("Storing tarball: {}@{} ({})", packageId, version, tarballName);
 
     try (TempBlob tempBlob = request.requireBlob(attachment.require("data", String.class))) {
+      String shasum = packageVersion.child(NpmMetadataUtils.DIST).get("shasum", String.class);
+      checkArgument(shasum == null || shasum.equals(tempBlob.getHashes().get(HashAlgorithm.SHA1).toString()),
+          "The tarball of version %s does not match its shasum", version);
       Map<String, Object> npmAttributes = maybeExtractFormatAttributes(packageId.id(), version, tempBlob);
       content().put(packageId, version, npmAttributes, tempBlob);
     }

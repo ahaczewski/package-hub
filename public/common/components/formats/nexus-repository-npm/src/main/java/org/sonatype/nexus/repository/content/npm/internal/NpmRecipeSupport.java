@@ -164,10 +164,9 @@ abstract class NpmRecipeSupport
             "npm audit is not supported by this registry"))
         .create());
 
-    // DELETE /-/user/token/{token} (npm logout)
+    // DELETE /-/user/token/{token} (npm logout); only deletes the caller's own token, so it needs no privilege
     builder.route(tokenMatcher(DELETE)
         .handler(timingHandler)
-        .handler(securityHandler)
         .handler(NpmHandlers.npmErrorHandler)
         .handler(NpmHandlers.deleteToken)
         .create());

@@ -144,6 +144,14 @@ public class NpmHostedMaintenanceFacet
         NpmPackageId.parse(assetNameWithoutStartingSlash.substring(0, assetNameWithoutStartingSlash.indexOf("/-/")));
     String tarballName = NpmMetadataUtils.extractTarballName(assetNameWithoutStartingSlash);
 
+    try (PackageLock lock = lock(packageId)) {
+      return deleteTarball(asset, packageId, tarballName);
+    }
+  }
+
+  private Set<String> deleteTarball(final Asset asset, final NpmPackageId packageId, final String tarballName)
+      throws IOException
+  {
     Optional<NestedAttributesMap> nestedAttributesMapOptional = findPackageRootAsset(packageId).isPresent()
         ? loadPackageRoot(packageId, getRepository().facet(NpmContentFacet.class))
         : Optional.empty();
@@ -168,6 +176,7 @@ public class NpmHostedMaintenanceFacet
 
       packageRoot.child(NpmMetadataUtils.TIME).remove(version.getKey());
       NpmMetadataUtils.maintainTime(packageRoot);
+      updateRevision(packageId, packageRoot, false);
       savePackageRoot(packageId, packageRoot);
       return deleteTarballOnly(packageId, tarballName);
     }

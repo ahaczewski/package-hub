@@ -97,6 +97,9 @@ public class NpmRequestParser
         }
         throw new InvalidContentException("Invalid JSON input", e);
       }
+      catch (IllegalStateException e) {
+        throw new InvalidContentException("Invalid publish request", e);
+      }
     }
   }
 
