@@ -141,7 +141,7 @@ public class DatabaseExtension
     // 14 is the minimum support version as of November 2025
     // switch to alpine images due to policy violations
     postgres = new PostgreSQLContainer<>(
-        DockerImageName.parse("sonatype.repo.sonatype.app/docker-all/postgres:15.15-alpine")
+        DockerImageName.parse("postgres:15.15-alpine")
             .asCompatibleSubstituteFor("postgres"));
 
     postgres.withLogConsumer(new Slf4jLogConsumer(getLogger("postgres")))
