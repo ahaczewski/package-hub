@@ -415,6 +415,27 @@ describe('useTasksApi', () => {
       expect(task?.name).toBe('New Task');
     });
 
+    it('sends the time zone of a cron schedule, which has no start date', async () => {
+      mockRestClientPost.mockResolvedValueOnce({ id: 'cron-task' });
+      const { result } = renderHook(() => useTasksApi());
+
+      await act(async () => {
+        await result.current.createTask({
+          ...mockTaskFormData,
+          schedule: 'advanced',
+          startDate: null,
+          cronExpression: '0 0 1 * * ?',
+          timeZoneOffset: '-05:00',
+        });
+      });
+
+      expect(mockRestClientPost.mock.lastCall[1].frequency).toEqual({
+        schedule: 'cron',
+        cronExpression: '0 0 1 * * ?',
+        timeZoneOffset: '-05:00',
+      });
+    });
+
     describe('checkbox property normalization', () => {
       it('AT-001: serializes empty-string checkbox as "false" on create', async () => {
         mockRestClientPost.mockResolvedValueOnce({

@@ -167,9 +167,11 @@ function toRestFrequency(
     schedule: apiSchedule,
   };
 
-  if (apiSchedule !== 'manual' && startDate) {
-    frequency.startDate = startDate.getTime();
+  if (apiSchedule !== 'manual') {
     frequency.timeZoneOffset = timeZoneOffset || getTimezoneOffset();
+    if (startDate) {
+      frequency.startDate = startDate.getTime();
+    }
   }
 
   if ((apiSchedule === 'weekly' || apiSchedule === 'monthly') && recurringDays?.length) {
