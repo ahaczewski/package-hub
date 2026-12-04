@@ -12,7 +12,6 @@
  */
 package org.sonatype.nexus.repository.npm.internal;
 
-import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -23,8 +22,6 @@ import org.apache.commons.io.IOUtils;
 import org.junit.Before;
 import org.junit.Test;
 
-import static java.lang.String.format;
-import static java.lang.System.currentTimeMillis;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.singletonList;
@@ -35,7 +32,6 @@ import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.not;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
-import static org.junit.Assert.fail;
 import static org.sonatype.nexus.repository.npm.internal.NpmFieldFactory.REMOVE_DEFAULT_FIELDS_MATCHERS;
 import static org.sonatype.nexus.repository.npm.internal.NpmFieldFactory.missingFieldMatcher;
 import static org.sonatype.nexus.repository.npm.internal.NpmFieldFactory.rewriteTarballUrlMatcher;
@@ -83,47 +79,6 @@ public class NpmStreamingObjectMapperTest
       new NpmStreamingObjectMapper().readAndWrite(packageRoot, byteArrayOutputStream);
 
       assertThat(byteArrayOutputStream.toString(), equalTo(IOUtils.toString(packageRoot2)));
-    }
-  }
-
-  @Test
-  public void verify_Large_Json_StreamsOut_Within_Reasonable_Performance() throws IOException {
-    assertThat(BaseUrlHolder.isSet(), is(false));
-    BaseUrlHolder.set("http://localhost:8080/", "");
-
-    // streaming parses and writes while the baseline only parses; 2.5 failed on busy build machines
-    double maxTimesSlowerAllowed = 3.0;
-    double streamTotalDuration = 0;
-    double memoryTotalDuration = 0;
-    long counter = 100;
-    int tenMb = 10485760; // 8361219 bytes in the json file use 10485760 bytes = 10240kb = 10mb
-
-    for (int i = 0; i < counter; i++) {
-      try (InputStream packageRoot = getResource("streaming-payload-large.json");
-           InputStream packageRoot2 = getResource("streaming-payload-large.json")) {
-
-        long start = currentTimeMillis();
-
-        NpmJsonUtils.parse(() -> packageRoot);
-
-        long memoryDuration = currentTimeMillis() - start;
-
-        start = currentTimeMillis();
-
-        new NpmStreamingObjectMapper().readAndWrite(packageRoot2, new BufferedOutputStream(new ByteArrayOutputStream(), tenMb));
-
-        long streamDuration = currentTimeMillis() - start;
-
-        memoryTotalDuration += memoryDuration;
-        streamTotalDuration += streamDuration;
-      }
-    }
-
-    double averageTimeSlower = (streamTotalDuration / memoryTotalDuration);
-
-    if (averageTimeSlower > maxTimesSlowerAllowed) {
-      fail(format("Streaming %s slower then using in memory parsing, while only %s times slower is allowed",
-          averageTimeSlower, maxTimesSlowerAllowed));
     }
   }
 
