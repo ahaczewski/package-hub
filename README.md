@@ -53,6 +53,18 @@ source build profile.
 
 ## Running
 
+With Docker, from the image that GitHub Actions publishes for every push to `main` (`latest`) and
+every new release tag (`<version>` for `v<version>`), for amd64 and arm64:
+
+```shell
+docker run -d --name package-hub -p 8081:8081 -v package-hub-data:/nexus-data ghcr.io/ahaczewski/package-hub
+docker exec package-hub cat /nexus-data/admin.password
+```
+
+Set JVM options with `-e INSTALL4J_ADD_VM_PARAMS="-Xms2g -Xmx2g"`.
+
+From a local build:
+
 ```shell
 cd public/selfhosted/assemblies/nexus-repository-core/target/assembly
 bin/nexus run
