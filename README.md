@@ -54,7 +54,7 @@ source build profile.
 ## Running
 
 With Docker, from the image that GitHub Actions publishes for every push to `main` (`latest`) and
-every new release tag (`<version>` for `v<version>`), for amd64 and arm64:
+every release (`3.98.1-01-ph1` for the tag `v3.98.1-01-ph1`), for amd64 and arm64:
 
 ```shell
 docker run -d --name package-hub -p 8081:8081 -v package-hub-data:/nexus-data ghcr.io/ahaczewski/package-hub

@@ -54,7 +54,11 @@ Upstream release branches `release-<version>` form a linear history; `upstream/m
    product hooks, strip them, then commit the merge:
    `git diff HEAD --stat -G 'telemetry|analytics|scarf|isCommunityEdition|isProFamily|PRO_FAMILY_EDITIONS|PRO_AND_COMMUNITY_EDITIONS|[Ee]ula|[Ll]icens|IqServer|[Ff]irewall|[Mm]alware|links\.sonatype\.com'`
 4. Build and test (`./mvnw clean install`), smoke-run the assembly.
-5. Push `main`, tag `v<version>` and push the tag. Do not push upstream's `release-*` tags.
+5. Push `main`, tag `v<version>-ph1` and push the tag. Do not push upstream's `release-*` tags.
+
+Release tags are `v<upstream version>-ph<n>`, annotated: `n` starts at 1 for each upstream version
+and counts the Package Hub releases made on it. Pushing one publishes the image `<upstream
+version>-ph<n>`.
 
 ## CI
 
