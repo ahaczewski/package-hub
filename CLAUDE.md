@@ -49,7 +49,8 @@ Upstream release branches `release-<version>` form a linear history; `upstream/m
 1. `git fetch upstream --tags`
 2. `git merge --no-commit upstream/release-<version>`, then `.package-hub/strip-upstream` to
    re-delete the stripped paths upstream touched; resolve the remaining conflicts keeping
-   Package Hub changes.
+   Package Hub changes. Upstream bumps the version only in its own modules: set the new version
+   in the modules Package Hub added (formats, LDAP, OAuth2 and others) as well.
 3. Check what the merge brings in for telemetry and for edition, licensing and commercial
    product hooks, strip them, then commit the merge:
    `git diff HEAD --stat -G 'telemetry|analytics|scarf|isCommunityEdition|isProFamily|PRO_FAMILY_EDITIONS|PRO_AND_COMMUNITY_EDITIONS|[Ee]ula|[Ll]icens|IqServer|[Ff]irewall|[Mm]alware|links\.sonatype\.com'`
