@@ -3,7 +3,7 @@
 Fork of Sonatype Nexus Repository OSS (`upstream` = github.com/sonatype/nexus-public). Name:
 "Package Hub" in prose, UI and docs; `package-hub` only for the repository, directories and other
 identifiers. Goal: track upstream releases, restore formats the OSS edition dropped, keep it
-telemetry-free. Push to `origin` (self-hosted Gitea), never to `upstream`.
+telemetry-free. Push to `origin` (github.com/ahaczewski/package-hub), never to `upstream`.
 
 ## Build
 
@@ -62,6 +62,6 @@ version>-ph<n>`.
 
 ## CI
 
-Gitea mirrors every push to github.com/ahaczewski/package-hub, where `.github/workflows/build.yml`
-builds, tests and publishes `ghcr.io/ahaczewski/package-hub`. Never push to GitHub directly: the
-mirror overwrites it.
+`.github/workflows/build.yml` builds and tests every push and pull request, and publishes
+`ghcr.io/ahaczewski/package-hub` from `main` and release tags. A self-hosted Gitea keeps a pull
+mirror; `.gitea/workflows` keeps it from running the workflow.

@@ -1,1 +1,1 @@
-Gitea ignores `.github/workflows` while this directory exists. CI runs on the GitHub mirror only.
+Gitea ignores `.github/workflows` while this directory exists, so the Gitea mirror of this repository runs no CI.
