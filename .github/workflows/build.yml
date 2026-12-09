@@ -53,7 +53,8 @@ jobs:
           retention-days: 7
 
   publish:
-    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
+    # Copies of this repository, such as forks, build and test but don't publish.
+    if: github.repository == 'ahaczewski/package-hub' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
