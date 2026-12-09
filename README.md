@@ -61,7 +61,9 @@ docker run -d --name package-hub -p 8081:8081 -v package-hub-data:/nexus-data gh
 docker exec package-hub cat /nexus-data/admin.password
 ```
 
-Set JVM options with `-e INSTALL4J_ADD_VM_PARAMS="-Xms2g -Xmx2g"`.
+Set JVM options with `-e INSTALL4J_ADD_VM_PARAMS="-Xms2g -Xmx2g"`. The image runs as uid 200 and also has the
+`/opt/sonatype/nexus` and `/opt/sonatype/sonatype-work/nexus3` paths of `sonatype/nexus3`, so
+setups written for that image work unchanged.
 
 From a local build:
 
